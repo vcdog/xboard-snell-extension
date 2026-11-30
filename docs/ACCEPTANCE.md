@@ -1,0 +1,16 @@
+# Acceptance gates (development preview)
+
+Current tests cover pure Go configuration, cumulative counter handling and mock HTTPS, PHP syntax and pure formatter helpers, synthetic patch apply/restore, JS and shell syntax. They do NOT exercise a running Laravel installation, real firewall/systemd/Snell binaries or actual clients. CI builds are not releases.
+
+| Area | Required staging verification |
+|---|---|
+| Panel | Run migration on the real supported database, verify existing subscriptions and native nodes remain unchanged, reject unauthorized admin/agent access, validate enrollment retry and expiry. Test custom Surge/ClashMeta PHP generators separately. |
+| Agent | Check service ownership, versioned executable paths, port conflicts/exhaustion, no changes to existing listeners, service stop on lease expiry, graceful/crash restart and server reboot. |
+| Client | Test real Surge and Mihomo cores for each protocol version and mode, with and without Shadow-TLS. Verify PSK and port match, no access with another user's credentials, and DNS/UDP behavior. Unsupported clients must not receive Snell. |
+| User lifecycle | Group change, banned/expired user, quota reached by existing protocols, disable node/agent, renewal preserves assigned credentials. Users with speed or device limits are intentionally excluded until enforcement exists. |
+| Metering | Compare upload/download wire bytes against independent captures; exercise retry, disconnect, system reboot, missing counters, rule modifications and lost responses. Count only public port, not loopback traffic. Audit-only by default. |
+| Billing | Verify transaction rollback, Redis side effects and all Xboard statistics and quota checks against actual database/queue behavior. Test reset boundary, rates, refunds, concurrent native traffic, failure recovery; do not enable experimental path before acceptance. |
+| Load | Measure memory/CPU and sync latency at intended users x nodes. A process per assignment and 1000-entry cap are not a capacity guarantee. No automatic port recycling in this preview. |
+| Security | Verify HTTPS and token redaction, log retention, secrets permissions, process argv visibility (Shadow-TLS password), dedicated service user isolation, firewall scope, dependency integrity and license obligations. |
+
+Known limitations: native React menu integration is not implemented; separate admin page and manual token entry. Local state is atomic JSON rather than SQLite. No automated binary download/upgrade or transactional version rollback, no traffic shaping or device-limit implementation, no automatic reuse of retired ports, no machine-mode WebSocket integration, no production health probes (listener ownership is not protocol connectivity). No promised compatibility for untested client versions. No commercial billing claim: nftables counts wire bytes including retransmission and overhead; crash/reboot boundaries may lose bytes. The experimental billing path uses synchronous Xboard jobs within the report transaction but Redis effects and actual DB driver behavior are not certified. Keep `XSE_ALLOW_BILLING=false` and agent billing off until reviewed. Do not enable production subscriptions until these gates pass.

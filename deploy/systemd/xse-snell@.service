@@ -1,0 +1,19 @@
+[Unit]
+Description=Xboard Snell user instance %i
+BindsTo=xboard-snell-agent.service
+PartOf=xboard-snell-agent.service
+After=xboard-snell-agent.service
+
+[Service]
+Type=simple
+User=xboard-snell
+Group=xboard-snell
+ExecStart=/usr/local/bin/xboard-snell-agent exec snell %i
+Restart=on-failure
+RestartSec=2
+UMask=0077
+LimitNOFILE=32768
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict

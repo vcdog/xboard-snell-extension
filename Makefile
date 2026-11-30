@@ -1,0 +1,21 @@
+.PHONY: test build dist
+
+test:
+	go test ./... -count=1 -cover
+	go vet ./...
+	find panel/files -name '*.php' -print0 | xargs -0 -n1 php -l
+	php panel/tests/format_test.php
+	python3 tests/test_patch.py
+	node --check panel/files/public/snell-extension/app.js
+	bash -n deploy/install.sh
+	sh -n deploy/snellctl
+
+build:
+	mkdir -p bin
+	CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o bin/xboard-snell-agent ./agent
+
+dist:
+	mkdir -p dist
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o dist/xboard-snell-agent-linux-amd64 ./agent
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags='-s -w' -o dist/xboard-snell-agent-linux-arm64 ./agent
+	cd dist && sha256sum xboard-snell-agent-linux-* > SHA256SUMS.txt

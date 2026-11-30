@@ -1,0 +1,24 @@
+name: Validate and build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Unit tests and static checks
+        run: make test
+      - name: Build both Linux architectures
+        run: make dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xboard-snell-extension-dev-linux
+          path: dist/

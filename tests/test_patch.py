@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Synthetic PHP fixture tests. Exact upstream anchors separately checked through GitHub."""
+import pathlib, subprocess, sys, tempfile, unittest
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+FIXTURES={
+'app/Models/Server.php':'''<?php
+class Server {
+    public const TYPE_MIERU = 'mieru';
+    public const VALID_TYPES = [
+        self::TYPE_MIERU,
+    ];
+    private const PROTOCOL_CONFIGURATIONS = [
+    ];
+}
+''',
+'app/Services/ServerService.php':'''<?php
+class ServerService {
+    function a($machine) {return Server::where('machine_id', $machine->id)->get();}
+    function b($servers,$user) {
+        $servers = collect($servers)->map(function ($server) use ($user) {
+            return $server;
+        })->toArray();
+        return $servers;
+    }
+    function c($serverType) {
+        return Server::query()
+            ->when($serverType, fn() => true)->first();
+    }
+}
+''',
+'app/Http/Controllers/V2/Admin/Server/ManageController.php':'''<?php
+class ManageController {function a(){return ServerService::getAllServers()->map(function ($item) {return $item;});}}
+''',
+'app/Http/Routes/V2/AdminRoute.php':'''<?php
+class AdminRoute {function map($router) {
+            // Config
+            $router->group([
+                'prefix' => 'server/manage'
+            ], function ($router) {});
+}}
+''',
+'app/Http/Routes/V2/ServerRoute.php':'''<?php
+class ServerRoute {function map($router) {
+        $router->group([
+            'prefix' => 'server/machine',
+        ], function ($router) {});
+}}
+''',
+'app/Protocols/Surge.php':'''<?php
+class Surge {
+    public $allowedProtocols = [
+        Server::TYPE_HTTP,
+    ];
+    function a($servers) {
+        foreach ($servers as $item) {
+        }
+    }
+}
+''',
+'app/Protocols/ClashMeta.php':'''<?php
+class ClashMeta {
+    public $allowedProtocols = [
+        Server::TYPE_MIERU,
+    ];
+    function a($servers) {
+        foreach ($servers as $item) {
+        }
+    }
+}
+''',
+}
+class TestPatch(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory();self.root=pathlib.Path(self.tmp.name)/'app';self.root.mkdir();(self.root/'artisan').touch();self.backup=pathlib.Path(self.tmp.name)/'backup'
+        for path,s in FIXTURES.items():
+            f=self.root/path;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(s)
+    def tearDown(self): self.tmp.cleanup()
+    def run_patch(self,mode):
+        return subprocess.run([sys.executable,str(ROOT/'panel/apply.py'),str(self.root),'--backup',str(self.backup),'--allow-non-git',mode],capture_output=True,text=True)
+    def test_apply_restore(self):
+        r=self.run_patch('--check');self.assertEqual(r.returncode,0,r.stderr);self.assertFalse(self.backup.exists())
+        r=self.run_patch('--apply');self.assertEqual(r.returncode,0,r.stderr);self.assertTrue((self.root/'app/SnellExtension/Panel.php').exists());self.assertIn('TYPE_SNELL',(self.root/'app/Models/Server.php').read_text())
+        r=self.run_patch('--restore');self.assertEqual(r.returncode,0,r.stderr);self.assertFalse((self.root/'app/SnellExtension/Panel.php').exists())
+        for path,s in FIXTURES.items():self.assertEqual((self.root/path).read_text(),s)
+    def test_fail_closed(self):
+        f=self.root/'app/Models/Server.php';f.write_text(f.read_text().replace('TYPE_MIERU','TYPE_CHANGED'));before=f.read_bytes();r=self.run_patch('--apply');self.assertNotEqual(r.returncode,0);self.assertEqual(f.read_bytes(),before);self.assertFalse(self.backup.exists())
+    def test_restore_refuses_external_edit(self):
+        r=self.run_patch('--apply');self.assertEqual(r.returncode,0,r.stderr);f=self.root/'app/Models/Server.php';f.write_text(f.read_text()+'\n// external edit\n');r=self.run_patch('--restore');self.assertNotEqual(r.returncode,0);self.assertIn('external edit',f.read_text())
+if __name__=='__main__': unittest.main(verbosity=2)

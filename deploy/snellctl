@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+case "${1:-status}" in
+  status|versions|version|validate|register) exec /usr/local/bin/xboard-snell-agent "${1:-status}" ;;
+  logs) exec journalctl -u xboard-snell-agent -n 100 --no-pager ;;
+  start|stop|restart) exec systemctl "$1" xboard-snell-agent.service ;;
+  *) echo 'Usage: snellctl {status|versions|version|validate|register|logs|start|stop|restart}' >&2; exit 2 ;;
+esac

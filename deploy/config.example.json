@@ -1,0 +1,19 @@
+{
+  "panel_url": "https://panel.example.com",
+  "agent_id": 1,
+  "token_file": "/etc/xboard-snell-agent/agent.secret",
+  "enrollment_file": "/etc/xboard-snell-agent/enrollment.secret",
+  "state_dir": "/var/lib/xboard-snell-agent",
+  "runtime_dir": "/etc/xboard-snell-agent/instances",
+  "binaries": {
+    "4": "/usr/local/bin/snell-server-v4",
+    "5": "/usr/local/bin/snell-server-v5",
+    "6": "/usr/local/bin/snell-server-v6"
+  },
+  "shadow_tls_binary": "/usr/local/bin/shadow-tls",
+  "poll_seconds": 30,
+  "public_start": 43000,
+  "public_end": 43049,
+  "backend_start": 44000,
+  "backend_end": 44049
+}

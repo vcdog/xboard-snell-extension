@@ -1,0 +1,17 @@
+[Unit]
+Description=Xboard Snell Extension Agent
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/xboard-snell-agent run
+Restart=on-failure
+RestartSec=5
+UMask=0077
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

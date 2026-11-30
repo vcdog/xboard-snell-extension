@@ -1,0 +1,7 @@
+/bin/
+/dist/
+*.local.json
+*.secret
+.env
+__pycache__/
+*.pyc

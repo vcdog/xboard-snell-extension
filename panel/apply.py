@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Anchor-checked installer for Xboard e68fec5; no database or service mutations."""
+import argparse, hashlib, json, os, pathlib, shutil, subprocess, sys
+BASE=pathlib.Path(__file__).resolve().parent
+BASELINE='e68fec50ef48d86f7666c5ff5e758f2a6e9fa313'
+
+def digest(b): return hashlib.sha256(b).hexdigest()
+
+def replace(s, old, new, label):
+    n=s.count(old)
+    if n!=1: raise ValueError(f'{label}: expected exactly one anchor, found {n}; manual merge required')
+    return s.replace(old,new,1)
+
+def patches(root):
+    result={}
+    def patch(path, edits):
+        orig=(root/path).read_text(encoding='utf-8')
+        s=orig
+        for old,new in edits: s=replace(s,old,new,path)
+        result[path]=s.encode()
+    patch('app/Models/Server.php',[
+        ("    public const TYPE_MIERU = 'mieru';", "    public const TYPE_MIERU = 'mieru';\n    public const TYPE_SNELL = 'snell';"),
+        ('        self::TYPE_MIERU,','        self::TYPE_MIERU,\n        self::TYPE_SNELL,'),
+        ('    private const PROTOCOL_CONFIGURATIONS = [', '''    private const PROTOCOL_CONFIGURATIONS = [
+        self::TYPE_SNELL => [
+            'agent_id' => ['type' => 'integer', 'default' => 0],
+            'version' => ['type' => 'integer', 'default' => 6],
+            'mode' => ['type' => 'string', 'default' => 'default'],
+            'shadow_tls' => ['type' => 'boolean', 'default' => false],
+            'shadow_host' => ['type' => 'string', 'default' => ''],
+            'surge' => ['type' => 'boolean', 'default' => false],
+            'mihomo' => ['type' => 'boolean', 'default' => false],
+        ],''')])
+    patch('app/Services/ServerService.php',[
+        ("return Server::where('machine_id', $machine->id)","return Server::where('machine_id', $machine->id)\n            ->where('type', '!=', 'snell')"),
+        ('$servers = collect($servers)->map(function ($server) use ($user) {', '''$servers = collect($servers)->map(function ($server) use ($user) {
+            if ($server->type === 'snell') {
+                return \\App\\SnellExtension\\Panel::credential($server, $user);
+            }'''),
+        ('            return $server;\n        })->toArray();','            return $server;\n        })->filter(fn($server) => $server !== null)->values()->toArray();'),
+        ("        return Server::query()\n            ->when($serverType", "        return Server::query()\n            ->where('type', '!=', 'snell')\n            ->when($serverType")])
+    patch('app/Http/Controllers/V2/Admin/Server/ManageController.php',[
+        ('ServerService::getAllServers()->map(function ($item) {', "ServerService::getAllServers()->filter(fn($node) => $node->type !== 'snell')->values()->map(function ($item) {")])
+    patch('app/Http/Routes/V2/AdminRoute.php',[
+        ('            // Config\n', '''            // Snell Extension: inherits existing Xboard admin and audit middleware.
+            $router->get('/snell/index', [\\App\\SnellExtension\\AdminController::class, 'index']);
+            $router->post('/snell/agent/create', [\\App\\SnellExtension\\AdminController::class, 'createAgent']);
+            $router->post('/snell/agent/enrollment', [\\App\\SnellExtension\\AdminController::class, 'renewEnrollment']);
+            $router->post('/snell/agent/update', [\\App\\SnellExtension\\AdminController::class, 'updateAgent']);
+            $router->post('/snell/node/save', [\\App\\SnellExtension\\AdminController::class, 'saveNode']);
+            // Config
+'''),
+        ("'prefix' => 'server/manage'", "'prefix' => 'server/manage',\n                'middleware' => [\\App\\SnellExtension\\NativeGuard::class]")])
+    patch('app/Http/Routes/V2/ServerRoute.php',[
+        ("        $router->group([\n            'prefix' => 'server/machine',", '''        // Separate scoped bearer credentials; never use the global server token.
+        $router->post('server/snell/register', [\\App\\SnellExtension\\AgentController::class, 'register'])->middleware('throttle:10,1');
+        $router->post('server/snell/sync', [\\App\\SnellExtension\\AgentController::class, 'sync'])->middleware('throttle:120,1');
+        $router->group([
+            'prefix' => 'server/machine',''')])
+    # Add only a new branch to the existing generation loop. Preserve custom templates.
+    patch('app/Protocols/Surge.php',[
+        ('        Server::TYPE_HTTP,','        Server::TYPE_HTTP,\n        Server::TYPE_SNELL,'),
+        ('        foreach ($servers as $item) {', '''        foreach ($servers as $item) {
+            if (($item['type'] ?? '') === 'snell') {
+                if (request()->query('snell') === '1' && !empty($item['protocol_settings']['surge'])) {
+                    $line = \\App\\SnellExtension\\Format::surge($item);
+                    if ($line !== null) {
+                        $proxies .= $line;
+                        $proxyGroup .= $item['name'] . ', ';
+                    }
+                }
+                continue;
+            }''')])
+    patch('app/Protocols/ClashMeta.php',[
+        ('        Server::TYPE_MIERU,','        Server::TYPE_MIERU,\n        Server::TYPE_SNELL,'),
+        ('        foreach ($servers as $item) {', '''        foreach ($servers as $item) {
+            if (($item['type'] ?? '') === 'snell') {
+                if (request()->query('snell') === '1' && !empty($item['protocol_settings']['mihomo'])) {
+                    $entry = \\App\\SnellExtension\\Format::mihomo($item);
+                    if ($entry !== null) {
+                        $proxy[] = $entry;
+                        $proxies[] = $item['name'];
+                    }
+                }
+                continue;
+            }''')])
+    for file in (BASE/'files').rglob('*'):
+        if not file.is_file(): continue
+        path=str(file.relative_to(BASE/'files'))
+        if (root/path).exists(): raise ValueError(f'additive file already exists: {path}')
+        result[path]=file.read_bytes()
+    return result
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('root',type=pathlib.Path);p.add_argument('--backup',type=pathlib.Path,required=True)
+    p.add_argument('--allow-non-git',action='store_true');g=p.add_mutually_exclusive_group(required=True);g.add_argument('--check',action='store_true');g.add_argument('--apply',action='store_true');g.add_argument('--restore',action='store_true');a=p.parse_args()
+    root=a.root.resolve(); backup=a.backup.resolve()
+    if root==backup or root in backup.parents: raise ValueError('backup must be outside Xboard source root')
+    if not (root/'artisan').is_file(): raise ValueError('not an Xboard Laravel application root')
+    if a.restore:
+        manifest=json.loads((backup/'manifest.json').read_text());
+        if manifest['root']!=str(root): raise ValueError('backup belongs to a different root')
+        for rel,m in manifest['files'].items():
+            dst=root/rel
+            if not dst.is_file() or digest(dst.read_bytes())!=m['patched_sha256']: raise ValueError(f'{rel} changed since patch; refusing overwrite')
+            if m['original'] and digest((backup/'original'/rel).read_bytes())!=m['original_sha256']: raise ValueError(f'backup corrupt: {rel}')
+        for rel,m in manifest['files'].items():
+            dst=root/rel
+            if m['original']: shutil.copy2(backup/'original'/rel,dst)
+            else: dst.unlink()
+        print('Source restored. Database tables untouched. Stop agents / disable nodes before removing source.'); return
+    try: commit=subprocess.check_output(['git','-C',str(root),'rev-parse','HEAD'],text=True,stderr=subprocess.DEVNULL).strip()
+    except (OSError,subprocess.CalledProcessError): commit=None
+    if commit!=BASELINE and not a.allow_non_git: raise ValueError('base commit not e68fec5; --allow-non-git is explicit opt-in for verified image/source')
+    result=patches(root)
+    # Lint every resulting PHP file in a temporary directory; never overwrite on failed preflight.
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        for rel,b in result.items():
+            if rel.endswith('.php'):
+                f=pathlib.Path(td)/'lint.php';f.write_bytes(b)
+                subprocess.run(['php','-l',str(f)],check=True,stdout=subprocess.DEVNULL)
+    print('Preflight OK:',len(result),'files; no database changes.')
+    for rel in sorted(result): print(' ',rel)
+    if a.check: return
+    if backup.exists(): raise ValueError('backup path already exists; use a fresh directory')
+    backup.mkdir(parents=True,mode=0o700); os.chmod(backup,0o700)
+    manifest={'root':str(root),'baseline':BASELINE,'files':{}}
+    for rel,b in result.items():
+        dst=root/rel; exists=dst.exists(); orig=dst.read_bytes() if exists else b''
+        if exists:
+            out=backup/'original'/rel;out.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(dst,out)
+        manifest['files'][rel]={'original':exists,'original_sha256':digest(orig),'patched_sha256':digest(b)}
+    (backup/'manifest.json').write_text(json.dumps(manifest,indent=2))
+    written=[]
+    try:
+        for rel,b in result.items():
+            dst=root/rel;dst.parent.mkdir(parents=True,exist_ok=True);tmp=dst.with_name(dst.name+'.xse.tmp');tmp.write_bytes(b)
+            if dst.exists(): shutil.copystat(dst,tmp)
+            os.replace(tmp,dst);written.append(rel)
+    except Exception:
+        for rel in reversed(written):
+            if manifest['files'][rel]['original']: shutil.copy2(backup/'original'/rel,root/rel)
+            else: (root/rel).unlink()
+        raise
+    print('Applied. Review diff, run the dedicated migration, clear Laravel cache and restart application/queue workers in staging.')
+
+if __name__=='__main__':
+    try: main()
+    except Exception as e: print('ERROR:',e,file=sys.stderr);sys.exit(1)
