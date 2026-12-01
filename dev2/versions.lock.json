@@ -227,6 +227,14 @@
     "native_preview_default": false,
     "receipt_only": true,
     "real_billing": false,
-    "public_subscription": false
+    "public_subscription": false,
+    "node": "31d7f4d94f72a9bff2bf8b69343084edfef1892e",
+    "node_run_id": 46614694051,
+    "node_contract_ci": "success",
+    "native_runtime_ci": "pending",
+    "panel_first_commit": "68f1d339f7de5772daf7b33f590c89cae5530cb1",
+    "panel_first_run_id": 46614162185,
+    "panel_first_ci": "success",
+    "panel_first_build_run_id": 46614154596
   }
 }

@@ -30,5 +30,7 @@ jobs:
           extensions: pdo_sqlite, mbstring, curl, xml, zip, intl, pcntl, posix, sockets, gd, bcmath
           tools: composer:v2
       - run: python3 panel/apply.py upstream-panel --backup "$RUNNER_TEMP/xse-backup" --check
+      - run: python3 panel/apply.py upstream-panel --backup "$RUNNER_TEMP/xse-backup" --apply
       - run: composer install --working-dir=upstream-panel --no-interaction --prefer-dist --no-scripts --no-dev
       - run: php panel/tests/native_receipt_sqlite_test.php upstream-panel
+      - run: php panel/tests/native_policy_sqlite_test.php upstream-panel

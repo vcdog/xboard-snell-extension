@@ -28,7 +28,7 @@ return new class extends Migration {
             $t->unsignedBigInteger('node_id');
             $t->string('report_id',32);
             $t->string('digest',64);
-            $t->text('payload');
+            $t->longText('payload');
             $t->unsignedBigInteger('received_at');
             $t->unique(['scope_id','report_id']);
             $t->index(['node_id','received_at']);
