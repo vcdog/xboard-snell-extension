@@ -268,7 +268,8 @@
       "run_id": 46619142491,
       "checkpoint": "success",
       "abrupt_process_exit": "success",
-      "native_runtime_ci": "success"
+      "native_runtime_ci": "success",
+      "automatic_tcp_udp_reporting_mock_verified": true
     },
     "monthly": "daily-rollup",
     "quota": {
@@ -290,7 +291,44 @@
       "mysql_connection_driver": "mysql",
       "innodb_required": true,
       "version_assertion": true,
-      "status": "pending"
+      "status": "success",
+      "commit": "6342429230ac3738267b5e5c0f6845d17e5197b4",
+      "run_id": 46620535501,
+      "build_run_id": 46620535491,
+      "build_ci": "success",
+      "versions": [
+        {
+          "engine": "sqlite",
+          "version": "3.46.1",
+          "job_id": 142548790374,
+          "ci": "success"
+        },
+        {
+          "engine": "mysql",
+          "version": "5.7.44",
+          "job_id": 142548790317,
+          "ci": "success",
+          "concurrency": "success",
+          "stat_rate_scale": 2
+        },
+        {
+          "engine": "mysql",
+          "version": "8.0.46",
+          "job_id": 142548790530,
+          "ci": "success",
+          "concurrency": "success",
+          "stat_rate_scale": 2
+        },
+        {
+          "engine": "mariadb",
+          "version": "10.7.3-MariaDB-1:10.7.3+maria~focal",
+          "job_id": 142548790330,
+          "ci": "success",
+          "concurrency": "success",
+          "stat_rate_scale": 2,
+          "exact_reported_production_version": true
+        }
+      ]
     }
   }
 }
