@@ -132,9 +132,11 @@
     "node": {
       "commit": "72600e0947af7eda8381dad4fddf6d6a9814be3e",
       "run_id": 46608521399,
-      "ci": "pending",
+      "ci": "success",
       "previous_verified_commit": "6844c8a7cd843f5eba37db854667958379114af1",
-      "previous_verified_run": 46607916642
+      "previous_verified_run": 46607916642,
+      "native_tracker_delta_restore_verified": true,
+      "udp_limit_cancel_verified": true
     },
     "performance": {
       "serial": {
@@ -210,6 +212,13 @@
     },
     "surge": {
       "real_device_verified": false
+    },
+    "panel_fixture": {
+      "commit": "4a9be93f4c44d2edd9dc6df250c56c876228c7be",
+      "contract_run_id": 46608757365,
+      "contract_ci": "success",
+      "build_run_id": 46608757271,
+      "build_ci": "pending"
     }
   }
 }
