@@ -1,5 +1,5 @@
 {
-  "stage": "v1.0.0-dev.2-m5-control-plane",
+  "stage": "v1.0.0-dev.2-m5.3-transactional-accounting",
   "production_ready": false,
   "branch": "feature/snell-m5-dev2",
   "panel_upstream": {
@@ -225,16 +225,59 @@
     "core": "7c011db9784758099c8ad24f2d728a2b11fc7088",
     "node_base": "72600e0947af7eda8381dad4fddf6d6a9814be3e",
     "native_preview_default": false,
-    "receipt_only": true,
+    "receipt_only": false,
     "real_billing": false,
     "public_subscription": false,
     "node": "31d7f4d94f72a9bff2bf8b69343084edfef1892e",
     "node_run_id": 46614694051,
     "node_contract_ci": "success",
-    "native_runtime_ci": "pending",
+    "native_runtime_ci": "success",
     "panel_first_commit": "68f1d339f7de5772daf7b33f590c89cae5530cb1",
     "panel_first_run_id": 46614162185,
     "panel_first_ci": "success",
-    "panel_first_build_run_id": 46614154596
+    "panel_first_build_run_id": 46614154596,
+    "phase_closure": {
+      "m51": "local-verified",
+      "m52": "local-verified",
+      "panel": "1b1a8fb9e526ea97a86bceae6ca9b66c52f9a957",
+      "panel_runs": [
+        46615009720,
+        46615009713
+      ],
+      "node": "31d7f4d94f72a9bff2bf8b69343084edfef1892e",
+      "node_run": 46614694051
+    },
+    "billing_preview": {
+      "implemented": true,
+      "enabled_by_default": false,
+      "synthetic_allowlist_required": true
+    }
+  },
+  "m53": {
+    "panel": {
+      "commit": "23ab7c55b4be1499db0cb794fc1d8382cf8651f1",
+      "run_id": 46618873718,
+      "build_run_id": 46618873959,
+      "sqlite": "success",
+      "mysql8": "success",
+      "mysql_concurrency": "success",
+      "native_stat_rate_scale": 2
+    },
+    "node": {
+      "commit": "01a01afa6a78edef049dc20f083d3522ee308cb1",
+      "run_id": 46619142491,
+      "checkpoint": "success",
+      "abrupt_process_exit": "success",
+      "native_runtime_ci": "pending"
+    },
+    "monthly": "daily-rollup",
+    "quota": {
+      "shared_db_snapshot_verified": true,
+      "redis_ws_bridge": false,
+      "distributed_device_reservations": false
+    },
+    "production_ready": false,
+    "actual_laravel_http_e2e": false,
+    "uncheckpointed_crash_bytes_durable": false
   }
 }
