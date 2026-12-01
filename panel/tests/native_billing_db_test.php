@@ -8,6 +8,7 @@ use App\Services\ServerService;
 use App\SnellExtension\NativeBilling;
 use App\SnellExtension\NativeReceipt;
 use App\SnellExtension\NativeLedger;
+use App\SnellExtension\NativeQuotaBridge;
 use Illuminate\Config\Repository;
 use Illuminate\Container\Container;
 use Illuminate\Database\Capsule\Manager;
@@ -151,6 +152,14 @@ settle(1,11,str_repeat('9',32),$renewRows,[2=>$renew[2]]);
 check(totals(2)===[$before[0]+5,$before[1]+5],'same-period delayed report settles after renewal');
 DB::table('v2_user')->where('id',2)->update(['plan_id'=>2]);
 reject(fn()=>settle(1,11,str_repeat('f',32),$renewRows,[2=>$renew[2]]),'plan change still requires reconciliation');
+// Failed handoff must retain durable SQL quota markers.
+$pending=DB::table('xse_native_quota_pending')->count();
+try{NativeQuotaBridge::flush(fn($ids)=>throw new DomainException('fixture Redis failure'));throw new RuntimeException('failed publish accepted');}
+catch(DomainException $e){}
+check(DB::table('xse_native_quota_pending')->count()===$pending,'failed Redis publish preserves markers');
+$sent=[];$n=NativeQuotaBridge::flush(function($ids)use(&$sent){$sent=$ids;});
+check($n===$pending&&count($sent)===$pending&&DB::table('xse_native_quota_pending')->count()===0,'durable quota handoff and cleanup');
+check(NativeQuotaBridge::flush(fn($ids)=>throw new RuntimeException('empty queue published'))===0,'empty quota handoff');
 // Archive old payloads while retaining identity and digest for exact retries.
 DB::table('xse_native_receipts')->where('scope_id',1)->update(['received_at'=>$now-172800]);
 $prior=totals(1);$prior2=totals(2);

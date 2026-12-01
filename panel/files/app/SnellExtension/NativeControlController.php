@@ -174,4 +174,20 @@ final class NativeControlController
         $v=$r->validate(['kind'=>'required|in:user,server','id'=>'required|integer|min:1','month'=>'required|date_format:Y-m']);
         return self::reply(NativeBilling::monthly($v['kind'],(int)$v['id'],strtotime($v['month'].'-01')));
     }
+    public function archiveReceipts(Request $r)
+    {
+        self::gate();
+        $v=$r->validate(['scope_id'=>'required|integer|min:1','cutoff'=>'required|integer|min:1','limit'=>'sometimes|integer|between:1,500']);
+        try{return self::reply(['archived'=>NativeLedger::archive((int)$v['scope_id'],(int)$v['cutoff'],(int)($v['limit']??200))]);}
+        catch(\InvalidArgumentException $e){abort(422,'Invalid archive request');}
+        catch(\DomainException $e){abort(409,'Archive reconciliation required');}
+    }
+
+    public function receiptDetail(Request $r)
+    {
+        self::gate();
+        $v=$r->validate(['scope_id'=>'required|integer|min:1','report_id'=>'required|regex:/^[a-f0-9]{32}$/D']);
+        try{return self::reply(NativeLedger::detail((int)$v['scope_id'],$v['report_id']));}
+        catch(\DomainException $e){abort(409,'Receipt unavailable or reconciliation required');}
+    }
 }

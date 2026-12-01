@@ -49,6 +49,8 @@ def patches(root):
             $router->post('/snell/native/node/create', [\\App\\SnellExtension\\NativeControlController::class, 'createNode']);
             $router->post('/snell/native/enable', [\\App\\SnellExtension\\NativeControlController::class, 'setEnabled']);
             $router->get('/snell/native/monthly', [\\App\\SnellExtension\\NativeControlController::class, 'monthly']);
+            $router->post('/snell/native/receipts/archive', [\\App\\SnellExtension\\NativeControlController::class, 'archiveReceipts']);
+            $router->get('/snell/native/receipts/detail', [\\App\\SnellExtension\\NativeControlController::class, 'receiptDetail']);
             // Snell Extension: inherits existing Xboard admin and audit middleware.
             $router->get('/snell/index', [\\App\\SnellExtension\\AdminController::class, 'index']);
             $router->post('/snell/agent/create', [\\App\\SnellExtension\\AdminController::class, 'createAgent']);
