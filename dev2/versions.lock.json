@@ -15,14 +15,14 @@
   "kernel": {
     "repository": "vcdog/sing-box",
     "base": "2e665cb7e295949ba7c5536f9b7754f94ab78cee",
-    "preview": "3885424b07fd009103d46ae8af8bb834ffe0f97e",
+    "preview": "db330f4ffd39b9358fa1ab270a7c9018668b9759",
     "cedar_current_dependency": "2e665cb7e295949ba7c5536f9b7754f94ab78cee",
     "sing_snell_dependency": "6dfe590430a8606dd314df961af87e715695eb91",
     "parent": "cedar2025/sing-box",
     "base_branch": "cedar-base",
     "feature_branch": "feature/snell-dev2",
     "original_sing_dependency": "v0.8.2",
-    "dependency_probe": "blocked-initial-mvs-conflict; candidate-matrix-pending",
+    "dependency_probe": "legacy-backport-wire-candidate-pending",
     "runtime_integrated": false,
     "supersedes_deleted_official_fork": true,
     "previous_probe": {
@@ -30,8 +30,27 @@
       "managed_users": "success",
       "dependency_probe": "failure",
       "reason": "sing-tun v0.8.3 freelru.NewSharded incompatible with sing v0.9.7"
+    },
+    "rejected_profiles": {
+      "run_id": 46591015936,
+      "legacy_sing": "missing N.ErrPacketTooBig",
+      "aligned_tun": "missing tun.DirectRouteContext / DirectRouteDestination",
+      "aligned_core": "missing tun.DirectRouteContext / DirectRouteDestination",
+      "cedar_baseline": "success",
+      "managed_users": "success"
     }
   },
   "auth_mode": "userkey-experimental",
-  "standard_psk_multi_user_verified": false
+  "standard_psk_multi_user_verified": false,
+  "deployment": {
+    "edition": "Xboard-Node Snell Edition",
+    "implemented": false,
+    "binary": "/usr/local/bin/xboard-node-snell",
+    "config_dir": "/etc/xboard-node-snell",
+    "systemd_service": "xboard-node-snell.service",
+    "cli": "/usr/local/bin/xbctl-snell",
+    "release_repository": "vcdog/Xboard-Node",
+    "independent_binding_required": true,
+    "independent_ports_required": true
+  }
 }
