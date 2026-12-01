@@ -1,5 +1,5 @@
 {
-  "stage": "v1.0.0-dev.2-m3-tcp-preview",
+  "stage": "v1.0.0-dev.2-m2.4-psk-integration",
   "production_ready": false,
   "branch": "feature/snell-dev2",
   "panel_upstream": {
@@ -15,7 +15,7 @@
       "implemented": true,
       "loopback_only": true,
       "tcp_only": true,
-      "ci": "pending",
+      "ci": "success",
       "run_id": 46595032752
     }
   },
@@ -93,6 +93,32 @@
     },
     "integrated": false,
     "actual_surge_verified": false,
-    "security_performance_review": "required"
+    "security_performance_review": "required",
+    "research_ci": {
+      "run_id": 46595167370,
+      "result": "success"
+    },
+    "integration_branch": "feature/snell-psk-dev2"
+  },
+  "psk_integration": {
+    "branch": "feature/snell-psk-dev2",
+    "core": "6328da758f7548a8f62897d35805ba115c581c1f",
+    "core_run_id": 46601396543,
+    "node": "02090f16076b7a0b23b7e549b8d4105942f0a1b5",
+    "node_run_id": 46601447904,
+    "candidate": "96ee7c6bc2e172915030a504af06942f117d4b51",
+    "auth_mode": "independent-psk",
+    "ci": "pending",
+    "loopback_only": true,
+    "tcp_only": true,
+    "client_fixture_only": true,
+    "real_client_verified": false,
+    "production_ready": false,
+    "provisional_limits": {
+      "users_per_inbound": 2000,
+      "pending_handshakes_per_inbound": 32,
+      "expensive_scans_per_process": 4,
+      "handshake_read_deadline_seconds": 15
+    }
   }
 }
