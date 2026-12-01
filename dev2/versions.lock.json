@@ -15,14 +15,14 @@
   "kernel": {
     "repository": "vcdog/sing-box",
     "base": "2e665cb7e295949ba7c5536f9b7754f94ab78cee",
-    "preview": "e3777c034ffba75e6730086b74b7f8d8c3209c1e",
+    "preview": "958a15eb73abcb60f229688b4d4e7393565bcbbf",
     "cedar_current_dependency": "2e665cb7e295949ba7c5536f9b7754f94ab78cee",
     "sing_snell_dependency": "6dfe590430a8606dd314df961af87e715695eb91",
     "parent": "cedar2025/sing-box",
     "base_branch": "cedar-base",
     "feature_branch": "feature/snell-dev2",
     "original_sing_dependency": "v0.8.2",
-    "dependency_probe": "legacy-vectorised-backport-candidate-pending",
+    "dependency_probe": "legacy-vectorised-backport-syntax-fixed-ci-pending",
     "runtime_integrated": false,
     "supersedes_deleted_official_fork": true,
     "previous_probe": {
@@ -45,6 +45,10 @@
       "cedar_baseline": "success",
       "legacy_backport": "failure",
       "reason": "sing v0.8.2 lacks N.VectorisedWriteCreator"
+    },
+    "previous_vectorised_probe": {
+      "run_id": 46592902524,
+      "reason": "generated probe shell quoting error; compile not reached"
     }
   },
   "auth_mode": "userkey-experimental",
