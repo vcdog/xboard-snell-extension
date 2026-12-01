@@ -34,6 +34,15 @@ final class NativeBilling
             (int)($u->reset_count??0),(int)($u->last_reset_at??0)],JSON_THROW_ON_ERROR));
     }
 
+    // Expiry extension alone is not a quota reset. Keep a stable grant
+    // within the same UUID, plan/group/quota, lifetime kind and reset period.
+    // Legacy grants still use strict epoch matching.
+    private static function period(object $u): string {
+        return hash('sha256',json_encode([(string)$u->uuid,(int)($u->plan_id??0),
+            (int)($u->group_id??0),(int)$u->transfer_enable,$u->expired_at===null,
+            (int)($u->reset_count??0),(int)($u->last_reset_at??0)],JSON_THROW_ON_ERROR));
+    }
+
     private static function requireGate(object $binding,Server $node): int {
         if(!$binding->billing_enabled||!filter_var(config('snell-extension.native_billing_preview',false),FILTER_VALIDATE_BOOLEAN)
             ||$node->type!=='snell'||$node->show||$node->enabled||$node->machine_id||$node->parent_id
@@ -86,11 +95,12 @@ final class NativeBilling
                 ||(int)$u->d >= (int)$u->transfer_enable-(int)$u->u
                 ||!in_array((string)$u->group_id,array_map('strval',$node->group_ids??[]),true))continue;
             $epoch=self::epoch($u);
-            $id=hash('sha256',implode(':',[(int)$binding->scope_id,(int)$binding->node_id,$uid,$epoch,$units]));
+            $period=self::period($u);
+            $id=hash('sha256',implode(':',['v2',(int)$binding->scope_id,(int)$binding->node_id,$uid,$period,$units]));
             if(!DB::table('xse_native_billing_grants')->where('grant_id',$id)->exists()){
                 if(DB::table('xse_native_billing_grants')->where('node_id',$binding->node_id)->count()>=100000)throw new \OverflowException('Grant capacity exhausted');
                 DB::table('xse_native_billing_grants')->insert(['grant_id'=>$id,'scope_id'=>$binding->scope_id,'node_id'=>$binding->node_id,
-                    'user_id'=>$uid,'epoch_hash'=>$epoch,'rate_units'=>$units,'created_at'=>time()]);
+                    'user_id'=>$uid,'epoch_hash'=>$epoch,'period_hash'=>$period,'rate_units'=>$units,'created_at'=>time()]);
             }
             $entry['grant_id']=$id;
             $out[]=$entry;
@@ -149,7 +159,7 @@ final class NativeBilling
             $g=DB::table('xse_native_billing_grants')->where('grant_id',$r['grant_id'])->where('scope_id',$scope)
                 ->where('node_id',$nodeId)->where('user_id',$uid)->lockForUpdate()->first();
             $u=DB::table('v2_user')->where('id',$uid)->lockForUpdate()->first();
-            if(!$g||!$u||(int)$g->rate_units!==$units||!hash_equals($g->epoch_hash,self::epoch($u)))throw new \DomainException('Unknown or changed billing grant; reconcile pending report');
+            if(!$g||!$u||(int)$g->rate_units!==$units||!(($g->period_hash??null)!==null?hash_equals($g->period_hash,self::period($u)):hash_equals($g->epoch_hash,self::epoch($u))))throw new \DomainException('Unknown or changed billing grant; reconcile pending report');
             [$up,$ur]=self::weighted($r['upload'],$units,(int)$g->up_remainder);
             [$down,$dr]=self::weighted($r['download'],$units,(int)$g->down_remainder);
             if((int)$u->u<0||(int)$u->d<0||(int)$u->u>PHP_INT_MAX-$up||(int)$u->d>PHP_INT_MAX-$down)throw new \DomainException('User counter overflow');

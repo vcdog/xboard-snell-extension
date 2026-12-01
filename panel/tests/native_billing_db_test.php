@@ -50,7 +50,7 @@ $trafficMigration=require $argv[1].'/database/migrations/2026_03_28_161536_add_t
 // Avoid unrelated Artisan backfill jobs in the isolated test harness.
 Schema::table('v2_user',function(Blueprint $t){$t->integer('device_limit')->nullable();$t->integer('reset_count')->default(0);$t->integer('last_reset_at')->nullable();});
 Schema::table('v2_server',function(Blueprint $t){$t->boolean('enabled')->default(false);$t->integer('machine_id')->nullable();$t->boolean('rate_time_enable')->default(false);});
-foreach(['2026_12_01_000002_create_xse_native_tables.php','2026_12_01_000003_create_xse_billing_tables.php'] as $p){$m=require $argv[1].'/database/migrations/'.$p;$m->up();}
+foreach(['2026_12_01_000002_create_xse_native_tables.php','2026_12_01_000003_create_xse_billing_tables.php','2026_12_01_000004_add_xse_period_hash.php'] as $p){$m=require $argv[1].'/database/migrations/'.$p;$m->up();}
 function check($v,$label){if(!$v)throw new RuntimeException($label);echo "PASS $label\n";}
 function reject(callable $fn,string $label){try{$fn();throw new RuntimeException('Accepted '.$label);}catch(DomainException $e){echo "PASS rejected $label\n";}}
 function totals(int $id):array{$u=DB::table('v2_user')->where('id',$id)->first();return [(int)$u->u,(int)$u->d];}
@@ -142,5 +142,13 @@ if($driver==='mysql'){
     DB::reconnect();
     check(totals(2)===[18,18]&&DB::table('xse_native_receipts')->where('charged',true)->count()===8,'concurrent duplicate and cross-scope user locks');
 }
+$renew=grants(11,1);$before=totals(2);
+DB::table('v2_user')->where('id',2)->update(['expired_at'=>$now+7200]);
+check(grants(11,1)[2]===$renew[2],'same-period expiry renewal preserves grant');
+$renewRows=[['user_id'=>2,'upload'=>4,'download'=>4]];
+settle(1,11,str_repeat('9',32),$renewRows,[2=>$renew[2]]);
+check(totals(2)===[$before[0]+5,$before[1]+5],'same-period delayed report settles after renewal');
+DB::table('v2_user')->where('id',2)->update(['plan_id'=>2]);
+reject(fn()=>settle(1,11,str_repeat('f',32),$renewRows,[2=>$renew[2]]),'plan change still requires reconciliation');
 echo "PASS $driver transactional billing suite\n";
 if($driver==='mysql'){echo "PASS actual database version $version\n";}
