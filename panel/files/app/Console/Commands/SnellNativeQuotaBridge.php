@@ -4,7 +4,6 @@ namespace App\Console\Commands;
 
 use App\SnellExtension\NativeQuotaBridge;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Redis;
 
 final class SnellNativeQuotaBridge extends Command
 {
@@ -17,10 +16,7 @@ final class SnellNativeQuotaBridge extends Command
             return self::SUCCESS;
         }
         try {
-            $n=NativeQuotaBridge::flush(function(array $ids){
-                $result=Redis::sadd('traffic:pending_check',...array_map('strval',$ids));
-                if(!is_int($result)||$result<0)throw new \RuntimeException('Redis quota publish failed');
-            },(int)$this->option('limit'));
+            $n=NativeQuotaBridge::flush([NativeQuotaBridge::class,'publishNative'],(int)$this->option('limit'));
             $this->info("Published $n quota markers");
             return self::SUCCESS;
         } catch (\Throwable $e) {

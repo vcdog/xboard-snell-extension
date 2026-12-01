@@ -166,6 +166,7 @@ reject(fn()=>locked(1,fn()=>NativeReconciliation::stageLocked(1,11,$conflictID,[
 reject(fn()=>settle(1,11,$conflictID,[array_replace($renewRows[0],['upload'=>5])],[2=>$renew[2]]),'conflicting pending report debit');
 reject(fn()=>locked(2,fn()=>NativeReconciliation::stageLocked(2,12,str_repeat('e',32),$renewRows,[2=>$renew[2]])),'foreign reconciliation grant');
 check(!DB::table('xse_native_receipts')->where('scope_id',1)->where('report_id',$conflictID)->exists(),'pending evidence not a charged receipt');
+reject(fn()=>locked(1,fn()=>NativeReceipt::recordLocked(1,11,$conflictID,$renewRows)),'reconciliation identity reserved against observational conversion');
 // Failed handoff must retain durable SQL quota markers.
 $pending=DB::table('xse_native_quota_pending')->count();
 try{NativeQuotaBridge::flush(fn($ids)=>throw new DomainException('fixture Redis failure'));throw new RuntimeException('failed publish accepted');}
@@ -174,6 +175,24 @@ check(DB::table('xse_native_quota_pending')->count()===$pending,'failed Redis pu
 $sent=[];$n=NativeQuotaBridge::flush(function($ids)use(&$sent){$sent=$ids;});
 check($n===$pending&&count($sent)===$pending&&DB::table('xse_native_quota_pending')->count()===0,'durable quota handoff and cleanup');
 check(NativeQuotaBridge::flush(fn($ids)=>throw new RuntimeException('empty queue published'))===0,'empty quota handoff');
+// Real local Redis service, isolated DB 15, never a production Redis DSN.
+if(getenv('XSE_CI_REDIS')==='1'){
+    if($driver!=='sqlite')throw new RuntimeException('Unexpected Redis fixture driver');
+    $redis=new \Illuminate\Redis\RedisManager($c,'phpredis',[
+        'default'=>['host'=>'127.0.0.1','port'=>6379,'database'=>15],
+    ]);
+    \Illuminate\Support\Facades\Redis::swap($redis);
+    \Illuminate\Support\Facades\Redis::del('traffic:pending_check');
+    DB::table('xse_native_quota_pending')->insert([['user_id'=>1,'updated_at'=>$now],['user_id'=>2,'updated_at'=>$now]]);
+    try{NativeQuotaBridge::flush(function($ids){NativeQuotaBridge::publishNative($ids);throw new DomainException('simulated lost ACK after Redis SADD');});throw new RuntimeException('Redis failure accepted');}
+    catch(DomainException $e){}
+    check(DB::table('xse_native_quota_pending')->count()===2,'real Redis post-SADD failure retains SQL markers');
+    check((int)\Illuminate\Support\Facades\Redis::scard('traffic:pending_check')===2,'real native Redis set populated');
+    check(NativeQuotaBridge::flush([NativeQuotaBridge::class,'publishNative'])===2,'real Redis retry ACK');
+    $members=array_map('intval',\Illuminate\Support\Facades\Redis::smembers('traffic:pending_check'));sort($members);
+    check($members===[1,2]&&DB::table('xse_native_quota_pending')->count()===0,'real Redis deduped IDs and durable marker cleanup');
+    \Illuminate\Support\Facades\Redis::del('traffic:pending_check');
+}
 // Archive old payloads while retaining identity and digest for exact retries.
 DB::table('xse_native_receipts')->where('scope_id',1)->update(['received_at'=>$now-172800]);
 $prior=totals(1);$prior2=totals(2);
