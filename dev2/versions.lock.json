@@ -15,14 +15,14 @@
   "kernel": {
     "repository": "vcdog/sing-box",
     "base": "2e665cb7e295949ba7c5536f9b7754f94ab78cee",
-    "preview": "958a15eb73abcb60f229688b4d4e7393565bcbbf",
+    "preview": "1aed78d650bbd870d8cc44729631509b2cf3efa4",
     "cedar_current_dependency": "2e665cb7e295949ba7c5536f9b7754f94ab78cee",
     "sing_snell_dependency": "6dfe590430a8606dd314df961af87e715695eb91",
     "parent": "cedar2025/sing-box",
     "base_branch": "cedar-base",
     "feature_branch": "feature/snell-dev2",
     "original_sing_dependency": "v0.8.2",
-    "dependency_probe": "legacy-vectorised-backport-syntax-fixed-ci-pending",
+    "dependency_probe": "legacy-readwait-vectorised-backport-ci-pending",
     "runtime_integrated": false,
     "supersedes_deleted_official_fork": true,
     "previous_probe": {
@@ -49,7 +49,12 @@
     "previous_vectorised_probe": {
       "run_id": 46592902524,
       "reason": "generated probe shell quoting error; compile not reached"
-    }
+    },
+    "previous_readwait_probe": {
+      "run_id": 46593028140,
+      "reason": "missing ReadWaitOptions.NewBufferSize; vectorised and packet batch symbols compiled"
+    },
+    "current_probe_run_id": 46593153307
   },
   "auth_mode": "userkey-experimental",
   "standard_psk_multi_user_verified": false,
