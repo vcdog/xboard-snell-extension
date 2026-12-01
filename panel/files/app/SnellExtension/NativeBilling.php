@@ -43,6 +43,19 @@ final class NativeBilling
         $units=self::rateUnits((string)$node->rate);
         $driver=DB::connection()->getDriverName();
         if(!in_array($driver,['mysql','sqlite'],true))throw new \DomainException('Unsupported billing database');
+        if($driver==='mysql'){
+            // All participant tables must support transactions and row locks.
+            // PDO mysql is also the pinned Xboard's MariaDB connection driver.
+            $tables=['v2_user','v2_server','v2_stat_user','v2_stat_server',
+                'xse_native_scopes','xse_native_nodes','xse_native_receipts',
+                'xse_native_billing_grants','xse_native_quota_pending'];
+            $placeholders=implode(',',array_fill(0,count($tables),'?'));
+            $engines=DB::select("SELECT TABLE_NAME AS table_name, ENGINE AS engine_name FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ($placeholders)",$tables);
+            if(count($engines)!==count($tables))throw new \DomainException('Billing tables missing');
+            foreach($engines as $table){
+                if(strcasecmp((string)$table->engine_name,'InnoDB')!==0)throw new \DomainException('Billing requires InnoDB tables');
+            }
+        }
         if($driver==='mysql'&&$units%100!==0){
             // Older deployed DECIMAL columns may silently round server_rate.
             // Never change production native schema automatically.

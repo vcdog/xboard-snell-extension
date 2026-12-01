@@ -36,11 +36,22 @@ jobs:
       - run: php panel/tests/native_policy_sqlite_test.php upstream-panel
       - run: php panel/tests/native_billing_db_test.php upstream-panel sqlite
   mysql-billing:
+    name: SQL billing (${{ matrix.database }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - database: mysql-5.7.44
+            image: mysql:5.7.44
+          - database: mysql-8.0
+            image: mysql:8.0
+          - database: mariadb-10.7.3
+            image: mariadb:10.7.3
     services:
       mysql:
-        image: mysql:8.0
+        image: ${{ matrix.image }}
         env:
           MYSQL_ROOT_PASSWORD: ci-root-not-production
           MYSQL_DATABASE: xse_billing_ci
@@ -68,7 +79,8 @@ jobs:
           tools: composer:v2
       - run: python3 panel/apply.py upstream-panel --backup "$RUNNER_TEMP/xse-backup" --apply
       - run: composer install --working-dir=upstream-panel --no-interaction --prefer-dist --no-scripts --no-dev
-      - name: Actual MySQL 8 transactional native billing
+      - name: Actual ${{ matrix.database }} transactional native billing
         env:
           XSE_CI_MYSQL_PASSWORD: ci-billing-not-production
+          XSE_CI_DB_EXPECTED: ${{ matrix.database }}
         run: php panel/tests/native_billing_db_test.php upstream-panel mysql

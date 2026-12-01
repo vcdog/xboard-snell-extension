@@ -268,7 +268,7 @@
       "run_id": 46619142491,
       "checkpoint": "success",
       "abrupt_process_exit": "success",
-      "native_runtime_ci": "pending"
+      "native_runtime_ci": "success"
     },
     "monthly": "daily-rollup",
     "quota": {
@@ -278,6 +278,19 @@
     },
     "production_ready": false,
     "actual_laravel_http_e2e": false,
-    "uncheckpointed_crash_bytes_durable": false
+    "uncheckpointed_crash_bytes_durable": false,
+    "database_matrix": {
+      "required": [
+        "sqlite",
+        "mysql-5.7.44",
+        "mysql-8.0",
+        "mariadb-10.7.3"
+      ],
+      "production_target": "10.7.3-MariaDB-1:10.7.3+maria~focal",
+      "mysql_connection_driver": "mysql",
+      "innodb_required": true,
+      "version_assertion": true,
+      "status": "pending"
+    }
   }
 }

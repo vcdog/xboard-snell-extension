@@ -26,7 +26,23 @@ $db->addConnection($driver==='sqlite'?['driver'=>'sqlite','database'=>':memory:'
 ]);
 $db->setAsGlobal();$db->bootEloquent();
 DB::swap($db->getDatabaseManager());Schema::swap($db->schema());
-if($driver==='mysql'&&count(DB::select('SHOW TABLES'))!==0)throw new RuntimeException('Expected empty CI database');
+if($driver==='mysql'){
+    if(count(DB::select('SHOW TABLES'))!==0)throw new RuntimeException('Expected empty CI database');
+    $version=(string)DB::selectOne('SELECT VERSION() AS server_version')->server_version;
+    $expected=getenv('XSE_CI_DB_EXPECTED');
+    if($expected!==false&&$expected!==''){
+        $match=match($expected){
+            'mysql-5.7.44'=>preg_match('/^5\.7\.44(?:$|[-+])/D',$version)&&stripos($version,'MariaDB')===false,
+            'mysql-8.0'=>preg_match('/^8\.0\.\d+(?:$|[-+])/D',$version)&&stripos($version,'MariaDB')===false,
+            'mariadb-10.7.3'=>preg_match('/^10\.7\.3(?:$|[-+])/D',$version)&&stripos($version,'MariaDB')!==false,
+            default=>false,
+        };
+        if(!$match)throw new RuntimeException("Wrong database engine/version: expected $expected, got $version");
+    }
+    echo "INFO database PDO=mysql server_version=$version expected=$expected\n";
+}else{
+    echo "INFO database PDO=sqlite server_version=".DB::selectOne('SELECT sqlite_version() AS server_version')->server_version."\n";
+}
 $migration=require $argv[1].'/database/migrations/2023_03_19_000000_create_v2_tables.php';$migration->up();
 $serverMigration=require $argv[1].'/database/migrations/2025_01_05_131425_create_v2_server_table.php';$serverMigration->up();
 $trafficMigration=require $argv[1].'/database/migrations/2026_03_28_161536_add_traffic_fields_to_servers.php';$trafficMigration->up();
@@ -55,6 +71,14 @@ function grants(int $node,int $scope):array{return locked($scope,function()use($
 function settle(int $scope,int $node,string $id,array $rows,array $grants):array{return locked($scope,fn()=>NativeBilling::settleLocked($scope,$node,$id,$rows,$grants));}
 $g=grants(11,1);$g2=grants(12,2);
 check(count($g)===2&&$g[1]!==$g2[1]&&grants(11,1)===$g,'native eligible grants, allowlist and scope isolation');
+if($driver==='mysql'){
+    // Verify the real server rejects a nontransactional participant before
+    // any debit. This ALTER is confined to the disposable CI database.
+    DB::statement('ALTER TABLE xse_native_quota_pending ENGINE=MyISAM');
+    reject(fn()=>grants(11,1),'nontransactional billing table');
+    DB::statement('ALTER TABLE xse_native_quota_pending ENGINE=InnoDB');
+    check(grants(11,1)===$g,'InnoDB restored and grants unchanged');
+}
 $a=['user_id'=>1,'upload'=>3,'download'=>9];$b=['user_id'=>2,'upload'=>7,'download'=>19];
 $report=str_repeat('b',32);
 $first=settle(1,11,$report,[$b,$a],$g);
@@ -119,3 +143,4 @@ if($driver==='mysql'){
     check(totals(2)===[18,18]&&DB::table('xse_native_receipts')->where('charged',true)->count()===8,'concurrent duplicate and cross-scope user locks');
 }
 echo "PASS $driver transactional billing suite\n";
+if($driver==='mysql'){echo "PASS actual database version $version\n";}
