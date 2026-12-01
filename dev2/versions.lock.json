@@ -1,5 +1,5 @@
 {
-  "stage": "v1.0.0-dev.2-m1",
+  "stage": "v1.0.0-dev.2-m2-foundation",
   "production_ready": false,
   "branch": "feature/snell-dev2",
   "panel_upstream": {
@@ -14,10 +14,17 @@
   },
   "kernel": {
     "repository": "vcdog/sing-box",
-    "base": "725409714cdf5fbe60a987b0691e1a801a99973c",
-    "preview": "42cbf1732c0cee54c6636ef2de7b9652b6631363",
+    "base": "2e665cb7e295949ba7c5536f9b7754f94ab78cee",
+    "preview": "6030bf5a7e77a8480e2019b2a4fe1642c1dc5996",
     "cedar_current_dependency": "2e665cb7e295949ba7c5536f9b7754f94ab78cee",
-    "sing_snell_dependency": "6dfe590430a8606dd314df961af87e715695eb91"
+    "sing_snell_dependency": "6dfe590430a8606dd314df961af87e715695eb91",
+    "parent": "cedar2025/sing-box",
+    "base_branch": "cedar-base",
+    "feature_branch": "feature/snell-dev2",
+    "original_sing_dependency": "v0.8.2",
+    "dependency_probe": "pending",
+    "runtime_integrated": false,
+    "supersedes_deleted_official_fork": true
   },
   "auth_mode": "userkey-experimental",
   "standard_psk_multi_user_verified": false
