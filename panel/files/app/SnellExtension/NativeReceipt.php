@@ -55,7 +55,7 @@ final class NativeReceipt
             }
             return ['node_id'=>$nodeId,'report_id'=>$reportId,'digest'=>$digest,'status'=>'duplicate','charged'=>false];
         }
-        if (DB::table('xse_native_receipts')->where('scope_id',$scopeId)->count() >= self::MAX_RECEIPTS) {
+        if (DB::table('xse_native_receipts')->where('scope_id',$scopeId)->where('archived_at',0)->count() >= self::MAX_RECEIPTS) {
             throw new \OverflowException('Receipt capacity exhausted; export and reconcile');
         }
         DB::table('xse_native_receipts')->insert([

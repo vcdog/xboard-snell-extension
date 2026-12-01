@@ -52,19 +52,9 @@ final class NativeBilling
         $units=self::rateUnits((string)$node->rate);
         $driver=DB::connection()->getDriverName();
         if(!in_array($driver,['mysql','sqlite'],true))throw new \DomainException('Unsupported billing database');
-        if($driver==='mysql'){
-            // All participant tables must support transactions and row locks.
-            // PDO mysql is also the pinned Xboard's MariaDB connection driver.
-            $tables=['v2_user','v2_server','v2_stat_user','v2_stat_server',
-                'xse_native_scopes','xse_native_nodes','xse_native_receipts',
-                'xse_native_billing_grants','xse_native_quota_pending'];
-            $placeholders=implode(',',array_fill(0,count($tables),'?'));
-            $engines=DB::select("SELECT TABLE_NAME AS table_name, ENGINE AS engine_name FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ($placeholders)",$tables);
-            if(count($engines)!==count($tables))throw new \DomainException('Billing tables missing');
-            foreach($engines as $table){
-                if(strcasecmp((string)$table->engine_name,'InnoDB')!==0)throw new \DomainException('Billing requires InnoDB tables');
-            }
-        }
+        NativeLedger::requireTransactional(['v2_user','v2_server','v2_stat_user','v2_stat_server',
+            'xse_native_scopes','xse_native_nodes','xse_native_receipts','xse_native_receipt_archive',
+            'xse_native_billing_grants','xse_native_quota_pending']);
         if($driver==='mysql'&&$units%100!==0){
             // Older deployed DECIMAL columns may silently round server_rate.
             // Never change production native schema automatically.
@@ -145,7 +135,7 @@ final class NativeBilling
             if(!$old->charged||(int)$old->node_id!==$nodeId||!hash_equals($old->digest,$digest))throw new \DomainException('Report identity conflict');
             return ['node_id'=>$nodeId,'report_id'=>$reportId,'digest'=>$digest,'status'=>'duplicate','charged'=>true];
         }
-        if(DB::table('xse_native_receipts')->where('scope_id',$scope)->count()>=NativeReceipt::MAX_RECEIPTS)throw new \OverflowException('Receipt capacity exhausted');
+        if(DB::table('xse_native_receipts')->where('scope_id',$scope)->where('archived_at',0)->count()>=NativeReceipt::MAX_RECEIPTS)throw new \OverflowException('Receipt capacity exhausted');
         $node=Server::where('id',$nodeId)->lockForUpdate()->first();
         if(!$node)throw new \DomainException('Unknown node');
         $units=self::requireGate($b,$node);

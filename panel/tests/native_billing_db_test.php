@@ -7,6 +7,7 @@ use App\Models\Server;
 use App\Services\ServerService;
 use App\SnellExtension\NativeBilling;
 use App\SnellExtension\NativeReceipt;
+use App\SnellExtension\NativeLedger;
 use Illuminate\Config\Repository;
 use Illuminate\Container\Container;
 use Illuminate\Database\Capsule\Manager;
@@ -50,7 +51,7 @@ $trafficMigration=require $argv[1].'/database/migrations/2026_03_28_161536_add_t
 // Avoid unrelated Artisan backfill jobs in the isolated test harness.
 Schema::table('v2_user',function(Blueprint $t){$t->integer('device_limit')->nullable();$t->integer('reset_count')->default(0);$t->integer('last_reset_at')->nullable();});
 Schema::table('v2_server',function(Blueprint $t){$t->boolean('enabled')->default(false);$t->integer('machine_id')->nullable();$t->boolean('rate_time_enable')->default(false);});
-foreach(['2026_12_01_000002_create_xse_native_tables.php','2026_12_01_000003_create_xse_billing_tables.php','2026_12_01_000004_add_xse_period_hash.php'] as $p){$m=require $argv[1].'/database/migrations/'.$p;$m->up();}
+foreach(['2026_12_01_000002_create_xse_native_tables.php','2026_12_01_000003_create_xse_billing_tables.php','2026_12_01_000004_add_xse_period_hash.php','2026_12_01_000005_archive_xse_receipts.php'] as $p){$m=require $argv[1].'/database/migrations/'.$p;$m->up();}
 function check($v,$label){if(!$v)throw new RuntimeException($label);echo "PASS $label\n";}
 function reject(callable $fn,string $label){try{$fn();throw new RuntimeException('Accepted '.$label);}catch(DomainException $e){echo "PASS rejected $label\n";}}
 function totals(int $id):array{$u=DB::table('v2_user')->where('id',$id)->first();return [(int)$u->u,(int)$u->d];}
@@ -150,5 +151,22 @@ settle(1,11,str_repeat('9',32),$renewRows,[2=>$renew[2]]);
 check(totals(2)===[$before[0]+5,$before[1]+5],'same-period delayed report settles after renewal');
 DB::table('v2_user')->where('id',2)->update(['plan_id'=>2]);
 reject(fn()=>settle(1,11,str_repeat('f',32),$renewRows,[2=>$renew[2]]),'plan change still requires reconciliation');
+// Archive old payloads while retaining identity and digest for exact retries.
+DB::table('xse_native_receipts')->where('scope_id',1)->update(['received_at'=>$now-172800]);
+$prior=totals(1);$prior2=totals(2);
+$count=DB::table('xse_native_receipts')->where('scope_id',1)->count();
+check(NativeLedger::archive(1,$now-86400,500)===$count,'archive old scope payloads');
+check(DB::table('xse_native_receipts')->where('scope_id',1)->where('archived_at',0)->count()===0,'archive releases hot capacity');
+check(NativeLedger::archive(1,$now-86400,500)===0,'archive retry idempotent');
+$detail=NativeLedger::detail(1,$report);
+check($detail['charged']&&$detail['archived_at']>0&&$detail['digest']===$first['digest']&&count($detail['rows'])===2,'archived charged receipt audit');
+$archivedGrants=[1=>$detail['rows'][0]['grant_id'],2=>$detail['rows'][1]['grant_id']];
+check(settle(1,11,$report,[$a,$b],$archivedGrants)['status']==='duplicate','archived charged receipt retry');
+check(locked(1,fn()=>NativeReceipt::recordLocked(1,11,$obs,[$a]))['status']==='duplicate','archived observational retry');
+reject(fn()=>settle(1,11,$report,[array_replace($a,['upload'=>4]),$b],$archivedGrants),'archived receipt changed digest');
+check(totals(1)===$prior&&totals(2)===$prior2,'archived retries never debit again');
+$archiveId=DB::table('xse_native_receipts')->where('scope_id',1)->where('report_id',$report)->value('id');
+DB::table('xse_native_receipt_archive')->where('receipt_id',$archiveId)->update(['payload'=>'corrupt']);
+reject(fn()=>NativeLedger::detail(1,$report),'archive corruption');
 echo "PASS $driver transactional billing suite\n";
 if($driver==='mysql'){echo "PASS actual database version $version\n";}
