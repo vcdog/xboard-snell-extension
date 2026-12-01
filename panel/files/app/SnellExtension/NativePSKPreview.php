@@ -48,21 +48,35 @@ final class NativePSKPreview
         return $version === 6 ? $line . ', mode=' . $mode : $line;
     }
 
-    /** v5 TCP-only client fixture; v6 client support requires separate validation. */
-    public static function mihomoV5(
+    /** Tested TCP-only fixture for Mihomo v1.19.34; not a public API. */
+    public static function mihomo(
         int $nodeId, int $userId, string $uuid, string $derivationKey,
-        string $name, string $host, int $port
+        string $name, string $host, int $port, int $version, string $mode = ''
     ): array {
-        self::validate($name, $host, $port, 5, '');
-        return [
+        if ($version === 6 && $mode === '') {
+            $mode = 'default';
+        }
+        self::validate($name, $host, $port, $version, $mode);
+        $proxy = [
             'name' => $name,
             'type' => 'snell',
             'server' => $host,
             'port' => $port,
-            'version' => 5,
+            'version' => $version,
             'psk' => self::psk($nodeId, $userId, $uuid, $derivationKey),
             'udp' => false,
             'reuse' => false,
         ];
+        if ($version === 6) {
+            $proxy['mode'] = $mode;
+        }
+        return $proxy;
+    }
+
+    public static function mihomoV5(
+        int $nodeId, int $userId, string $uuid, string $derivationKey,
+        string $name, string $host, int $port
+    ): array {
+        return self::mihomo($nodeId, $userId, $uuid, $derivationKey, $name, $host, $port, 5);
     }
 }

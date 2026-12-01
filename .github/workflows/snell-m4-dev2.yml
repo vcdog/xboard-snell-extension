@@ -1,0 +1,16 @@
+name: Snell M4 panel contract
+on:
+  push:
+    branches: ["feature/snell-m4-dev2"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: php -l panel/files/app/SnellExtension/NativePSKPreview.php
+      - run: php panel/tests/native_psk_preview_test.php
+      - run: php panel/tests/native_preview_test.php
+      - run: php panel/tests/format_test.php

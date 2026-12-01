@@ -1,7 +1,7 @@
 {
-  "stage": "v1.0.0-dev.2-m2.4-psk-integration",
+  "stage": "v1.0.0-dev.2-m4-local-integration",
   "production_ready": false,
-  "branch": "feature/snell-dev2",
+  "branch": "feature/snell-m4-dev2",
   "panel_upstream": {
     "repository": "cedar2025/Xboard",
     "commit": "e68fec50ef48d86f7666c5ff5e758f2a6e9fa313"
@@ -71,7 +71,7 @@
       "auth_mode": "userkey-experimental"
     }
   },
-  "auth_mode": "userkey-experimental",
+  "auth_mode": "independent-psk-preview",
   "standard_psk_multi_user_verified": false,
   "deployment": {
     "edition": "Xboard-Node Snell Edition",
@@ -91,7 +91,7 @@
       "repo": "michongs/sing-box",
       "commit": "f88982450a13a818f680de884663fa914798e84a"
     },
-    "integrated": false,
+    "integrated": "gated-preview",
     "actual_surge_verified": false,
     "security_performance_review": "required",
     "research_ci": {
@@ -108,7 +108,7 @@
     "node_run_id": 46601447904,
     "candidate": "96ee7c6bc2e172915030a504af06942f117d4b51",
     "auth_mode": "independent-psk",
-    "ci": "pending",
+    "ci": "success",
     "loopback_only": true,
     "tcp_only": true,
     "client_fixture_only": true,
@@ -119,6 +119,97 @@
       "pending_handshakes_per_inbound": 32,
       "expensive_scans_per_process": 4,
       "handshake_read_deadline_seconds": 15
+    },
+    "standard_psk_tcp_preview_verified": true
+  },
+  "m4": {
+    "production_ready": false,
+    "core": {
+      "commit": "7c011db9784758099c8ad24f2d728a2b11fc7088",
+      "run_id": 46608334216,
+      "ci": "success"
+    },
+    "node": {
+      "commit": "72600e0947af7eda8381dad4fddf6d6a9814be3e",
+      "run_id": 46608521399,
+      "ci": "pending",
+      "previous_verified_commit": "6844c8a7cd843f5eba37db854667958379114af1",
+      "previous_verified_run": 46607916642
+    },
+    "performance": {
+      "serial": {
+        "run_id": 46607003914,
+        "attempts": 432,
+        "concurrency": 1
+      },
+      "mixed": {
+        "run_id": 46608334216,
+        "job_id": 142506755115,
+        "attempts": 1800,
+        "concurrency": 4,
+        "valid_per_profile": 100,
+        "invalid_per_profile": 100,
+        "v6_default_valid_p95_ms": [
+          38.045738,
+          76.121238,
+          145.939164
+        ],
+        "v6_default_valid_p99_ms": [
+          39.424625,
+          96.011074,
+          152.395119
+        ],
+        "v6_default_invalid_p95_ms": [
+          43.898803,
+          97.503119,
+          169.366909
+        ],
+        "v6_default_mixed_attempts_per_second": [
+          131.58,
+          63.67,
+          33.29
+        ],
+        "populations": [
+          500,
+          1000,
+          2000
+        ],
+        "server_only": false,
+        "sustained": false
+      }
+    },
+    "replay": {
+      "v6_guard_verified": true,
+      "window_seconds": 300,
+      "capacity_per_generation": 65536,
+      "process_local": true
+    },
+    "reuse": {
+      "library_client_tcp_verified": true,
+      "real_client_verified": false
+    },
+    "udp": {
+      "local_node_opt_in": true,
+      "local_node_verified": true,
+      "real_client_verified": false
+    },
+    "entitlement": {
+      "synthetic_snapshot_e2e_verified": true,
+      "real_panel": false,
+      "automatic_refresh": false,
+      "exactly_once_billing": false
+    },
+    "mihomo": {
+      "version": "v1.19.34",
+      "tcp_verified": true,
+      "run_id": 46608334216,
+      "job_id": 142506755066,
+      "asset_sha256": "0c07340a01408d033dda4088ea2a4c1e4d82aeed7b2f84f7c046e93b6ff3290c",
+      "udp": false,
+      "reuse": false
+    },
+    "surge": {
+      "real_device_verified": false
     }
   }
 }

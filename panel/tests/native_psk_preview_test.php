@@ -31,7 +31,16 @@ check(!str_contains($v5, 'mode=') && str_contains($v5, 'version=5'), 'v5 mode om
 check(str_contains(NativePSKPreview::surge(60, 1, $uuid, $secret, 'Snell-UAT', 'node.example.com', 42302, 6, 'unshaped'), 'mode=unshaped'), 'v6 unshaped fixture');
 $m = NativePSKPreview::mihomoV5(60, 1, $uuid, $secret, 'Snell-UAT', 'node.example.com', 42301);
 check($m['psk'] === $psk && $m['udp'] === false && !isset($m['userkey']), 'Mihomo v5 TCP fixture');
+check(!isset($m['mode']), 'Mihomo v5 mode omitted');
+$v6d = NativePSKPreview::mihomo(60, 1, $uuid, $secret, 'Snell-UAT', 'node.example.com', 42302, 6);
+$v6u = NativePSKPreview::mihomo(60, 2, $other, $secret, 'Snell-UAT', 'node.example.com', 42302, 6, 'unshaped');
+check($v6d['version'] === 6 && $v6d['mode'] === 'default' && $v6u['mode'] === 'unshaped', 'Mihomo v6 modes');
+check($v6d['psk'] !== $v6u['psk'] && $v6d['port'] === $v6u['port'], 'Mihomo v6 distinct PSKs');
+check($v6d['udp'] === false && $v6d['reuse'] === false && !isset($v6d['userkey']), 'Mihomo v6 preview gates');
+check(!str_contains(json_encode($v6d, JSON_THROW_ON_ERROR), $secret), 'Mihomo derivation secret excluded');
 foreach ([
+    fn() => NativePSKPreview::mihomo(60, 1, $uuid, $secret, 'test', 'node.example.com', 42302, 6, 'unsafe-raw'),
+    fn() => NativePSKPreview::mihomo(60, 1, $uuid, $secret, 'test', 'node.example.com', 42301, 5, 'unshaped'),
     fn() => NativePSKPreview::psk(0, 1, $uuid, $secret),
     fn() => NativePSKPreview::psk(60, 0, $uuid, $secret),
     fn() => NativePSKPreview::psk(60, 1, 'invalid', $secret),
