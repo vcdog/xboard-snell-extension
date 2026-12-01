@@ -15,16 +15,22 @@
   "kernel": {
     "repository": "vcdog/sing-box",
     "base": "2e665cb7e295949ba7c5536f9b7754f94ab78cee",
-    "preview": "6030bf5a7e77a8480e2019b2a4fe1642c1dc5996",
+    "preview": "3885424b07fd009103d46ae8af8bb834ffe0f97e",
     "cedar_current_dependency": "2e665cb7e295949ba7c5536f9b7754f94ab78cee",
     "sing_snell_dependency": "6dfe590430a8606dd314df961af87e715695eb91",
     "parent": "cedar2025/sing-box",
     "base_branch": "cedar-base",
     "feature_branch": "feature/snell-dev2",
     "original_sing_dependency": "v0.8.2",
-    "dependency_probe": "pending",
+    "dependency_probe": "blocked-initial-mvs-conflict; candidate-matrix-pending",
     "runtime_integrated": false,
-    "supersedes_deleted_official_fork": true
+    "supersedes_deleted_official_fork": true,
+    "previous_probe": {
+      "run_id": 46590070636,
+      "managed_users": "success",
+      "dependency_probe": "failure",
+      "reason": "sing-tun v0.8.3 freelru.NewSharded incompatible with sing v0.9.7"
+    }
   },
   "auth_mode": "userkey-experimental",
   "standard_psk_multi_user_verified": false
