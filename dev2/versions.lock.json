@@ -264,12 +264,14 @@
       "native_stat_rate_scale": 2
     },
     "node": {
-      "commit": "01a01afa6a78edef049dc20f083d3522ee308cb1",
-      "run_id": 46619142491,
+      "commit": "20bb590554086234111f14325ab0fabd6ea9d184",
+      "run_id": 46624605295,
       "checkpoint": "success",
       "abrupt_process_exit": "success",
       "native_runtime_ci": "success",
-      "automatic_tcp_udp_reporting_mock_verified": true
+      "automatic_tcp_udp_reporting_mock_verified": true,
+      "concurrent_checkpoint_sender_verified": true,
+      "final_reserve_verified": true
     },
     "monthly": "daily-rollup",
     "quota": {
@@ -329,6 +331,41 @@
           "exact_reported_production_version": true
         }
       ]
+    },
+    "lifecycle": {
+      "panel": {
+        "commit": "3d6dc988883a939dbfee10b0755373b9c2857b30",
+        "run_id": 46624790296,
+        "build_run_id": 46624790315,
+        "ci": "success"
+      },
+      "node": {
+        "commit": "20bb590554086234111f14325ab0fabd6ea9d184",
+        "run_id": 46624605295,
+        "ci": "success"
+      },
+      "same_period_renewal": true,
+      "legacy_grants_strict": true,
+      "stale_period_evidence": true,
+      "historical_settlement": false,
+      "per_user_period_transition": false,
+      "archive_payload": true,
+      "archive_identity_retained": true,
+      "archive_automatic_retention": false,
+      "native_quota_redis_bridge": true,
+      "redis_version": "6.2.17",
+      "real_redis_retry_verified": true,
+      "scheduled_bridge": false,
+      "snell_realtime_revocation": false,
+      "shared_quota_hard_reservation": false,
+      "distributed_device_reservations": false,
+      "independent_checkpoint_sender": true,
+      "live_pending_limit": 6,
+      "final_pending_limit": 8,
+      "publication_failure_test": true,
+      "power_loss_or_real_enospc_verified": false,
+      "actual_laravel_http_e2e": false,
+      "production_ready": false
     }
   }
 }
