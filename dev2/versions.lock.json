@@ -1,0 +1,24 @@
+{
+  "stage": "v1.0.0-dev.2-m1",
+  "production_ready": false,
+  "branch": "feature/snell-dev2",
+  "panel_upstream": {
+    "repository": "cedar2025/Xboard",
+    "commit": "e68fec50ef48d86f7666c5ff5e758f2a6e9fa313"
+  },
+  "extension_base": "bf9e625c39c1c947d5abe67832128134174f99f9",
+  "node": {
+    "repository": "vcdog/Xboard-Node",
+    "base": "0a29338e1f102a462363ce3527417029f89bab28",
+    "preview": "61ef0f871a67a42186c14c62d739d61ae4a28cb9"
+  },
+  "kernel": {
+    "repository": "vcdog/sing-box",
+    "base": "725409714cdf5fbe60a987b0691e1a801a99973c",
+    "preview": "42cbf1732c0cee54c6636ef2de7b9652b6631363",
+    "cedar_current_dependency": "2e665cb7e295949ba7c5536f9b7754f94ab78cee",
+    "sing_snell_dependency": "6dfe590430a8606dd314df961af87e715695eb91"
+  },
+  "auth_mode": "userkey-experimental",
+  "standard_psk_multi_user_verified": false
+}

@@ -1,0 +1,16 @@
+name: Snell dev2 panel contract tests
+on:
+  push:
+    branches: ["feature/snell-dev2"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: php -v
+      - run: php -l panel/files/app/SnellExtension/NativePreview.php
+      - run: php panel/tests/native_preview_test.php
+      - run: php panel/tests/format_test.php
