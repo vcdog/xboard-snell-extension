@@ -23,6 +23,7 @@ def patches(root):
         ('        self::TYPE_MIERU,','        self::TYPE_MIERU,\n        self::TYPE_SNELL,'),
         ('    private const PROTOCOL_CONFIGURATIONS = [', '''    private const PROTOCOL_CONFIGURATIONS = [
         self::TYPE_SNELL => [
+            'backend' => ['type' => 'string', 'default' => 'legacy'],
             'agent_id' => ['type' => 'integer', 'default' => 0],
             'version' => ['type' => 'integer', 'default' => 6],
             'mode' => ['type' => 'string', 'default' => 'default'],
@@ -42,7 +43,12 @@ def patches(root):
     patch('app/Http/Controllers/V2/Admin/Server/ManageController.php',[
         ('ServerService::getAllServers()->map(function ($item) {', "ServerService::getAllServers()->filter(fn($node) => $node->type !== 'snell')->values()->map(function ($item) {")])
     patch('app/Http/Routes/V2/AdminRoute.php',[
-        ('            // Config\n', '''            // Snell Extension: inherits existing Xboard admin and audit middleware.
+        ('            // Config\n', '''            // Snell native preview: inherited admin auth; no public export or billing.
+            $router->get('/snell/native/index', [\\App\\SnellExtension\\NativeControlController::class, 'index']);
+            $router->post('/snell/native/scope/create', [\\App\\SnellExtension\\NativeControlController::class, 'createScope']);
+            $router->post('/snell/native/node/create', [\\App\\SnellExtension\\NativeControlController::class, 'createNode']);
+            $router->post('/snell/native/enable', [\\App\\SnellExtension\\NativeControlController::class, 'setEnabled']);
+            // Snell Extension: inherits existing Xboard admin and audit middleware.
             $router->get('/snell/index', [\\App\\SnellExtension\\AdminController::class, 'index']);
             $router->post('/snell/agent/create', [\\App\\SnellExtension\\AdminController::class, 'createAgent']);
             $router->post('/snell/agent/enrollment', [\\App\\SnellExtension\\AdminController::class, 'renewEnrollment']);
@@ -52,7 +58,11 @@ def patches(root):
 '''),
         ("'prefix' => 'server/manage'", "'prefix' => 'server/manage',\n                'middleware' => [\\App\\SnellExtension\\NativeGuard::class]")])
     patch('app/Http/Routes/V2/ServerRoute.php',[
-        ("        $router->group([\n            'prefix' => 'server/machine',", '''        // Separate scoped bearer credentials; never use the global server token.
+        ("        $router->group([\n            'prefix' => 'server/machine',", '''        // Native PSK preview uses separately scoped bearer credentials.
+        $router->post('server/snell/native/inventory', [\\App\\SnellExtension\\NativeControlController::class, 'inventory'])->middleware('throttle:120,1');
+        $router->post('server/snell/native/snapshot', [\\App\\SnellExtension\\NativeControlController::class, 'snapshot'])->middleware('throttle:120,1');
+        $router->post('server/snell/native/report', [\\App\\SnellExtension\\NativeControlController::class, 'report'])->middleware('throttle:120,1');
+        // Separate scoped bearer credentials; never use the global server token.
         $router->post('server/snell/register', [\\App\\SnellExtension\\AgentController::class, 'register'])->middleware('throttle:10,1');
         $router->post('server/snell/sync', [\\App\\SnellExtension\\AgentController::class, 'sync'])->middleware('throttle:120,1');
         $router->group([

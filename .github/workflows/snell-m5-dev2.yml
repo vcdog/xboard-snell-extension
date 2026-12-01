@@ -1,0 +1,34 @@
+name: Snell M5 panel control plane
+on:
+  push:
+    branches: ["feature/snell-m5-dev2"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: php panel/tests/native_receipt_test.php
+      - run: php panel/tests/native_psk_preview_test.php
+      - run: python3 tests/test_patch.py
+  pinned-panel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: cedar2025/Xboard
+          ref: e68fec50ef48d86f7666c5ff5e758f2a6e9fa313
+          path: upstream-panel
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_sqlite, mbstring, curl, xml, zip, intl, pcntl, posix, sockets, gd, bcmath
+          tools: composer:v2
+      - run: python3 panel/apply.py upstream-panel --backup "$RUNNER_TEMP/xse-backup" --check
+      - run: composer install --working-dir=upstream-panel --no-interaction --prefer-dist --no-scripts --no-dev
+      - run: php panel/tests/native_receipt_sqlite_test.php upstream-panel

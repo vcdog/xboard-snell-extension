@@ -1,0 +1,149 @@
+<?php
+declare(strict_types=1);
+namespace App\SnellExtension;
+
+use App\Models\Server;
+use App\Services\ServerService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+
+final class NativeControlController
+{
+    private const LEASE = 60;
+    private static function gate(): void
+    {
+        abort_unless(filter_var(config('snell-extension.native_preview',false),FILTER_VALIDATE_BOOLEAN),404);
+        abort_unless(config('app.debug') === false,503,'Disable app debug for native preview');
+    }
+    private static function reply(array $data)
+    {
+        return response()->json($data)->header('Cache-Control','no-store, private');
+    }
+    private static function scope(Request $r): object
+    {
+        self::gate();
+        $token = $r->bearerToken();
+        abort_unless(is_string($token) && preg_match('/^[a-f0-9]{64}$/D',$token),401);
+        $scope = DB::table('xse_native_scopes')->where('token_hash',hash('sha256',$token))->lockForUpdate()->first();
+        abort_unless($scope && $scope->enabled,403);
+        return $scope;
+    }
+    public function index()
+    {
+        self::gate();
+        return self::reply([
+            'scopes'=>DB::table('xse_native_scopes')->select('id','name','kind','enabled','last_seen')->orderBy('id')->get()->all(),
+            'nodes'=>DB::table('xse_native_nodes')->select('node_id','scope_id','enabled')->orderBy('node_id')->get()->all(),
+            'billing_enabled'=>false,
+        ]);
+    }
+    public function createScope(Request $r)
+    {
+        self::gate();
+        $v=$r->validate(['name'=>'required|string|max:100','kind'=>'required|in:node,machine']);
+        $token=bin2hex(random_bytes(32));
+        $id=DB::table('xse_native_scopes')->insertGetId($v+['token_hash'=>hash('sha256',$token)]);
+        return self::reply(['scope_id'=>(int)$id,'token'=>$token,'enabled'=>false]);
+    }
+    public function createNode(Request $r)
+    {
+        self::gate();
+        $v=$r->validate([
+            'scope_id'=>'required|integer|min:1','name'=>'required|string|max:100',
+            'host'=>'required|regex:/^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$/D',
+            'port'=>'required|integer|between:1024,65535','version'=>'required|integer|in:5,6',
+            'mode'=>'required|in:default,unshaped',
+            'group_ids'=>'required|array|min:1|max:50','group_ids.*'=>'required|integer|min:1|distinct|exists:v2_server_group,id',
+            'rate'=>'required|numeric|min:0.01|max:100',
+        ]);
+        abort_if(preg_match('/[\x00-\x1f\x7f,=\[\]]/u',$v['name']) || ((int)$v['version']===5 && $v['mode']!=='default'),422,'Invalid name or mode');
+        $id=DB::transaction(function()use($v){
+            $s=DB::table('xse_native_scopes')->where('id',$v['scope_id'])->lockForUpdate()->first();
+            abort_unless($s,404);
+            $count=DB::table('xse_native_nodes')->where('scope_id',$s->id)->count();
+            abort_if($count>=($s->kind==='node'?1:16),409,'Scope node capacity reached');
+            $host=strtolower($v['host']);
+            abort_if(Server::whereRaw('LOWER(host) = ?',[$host])->where('server_port',(int)$v['port'])->exists(),409,'Endpoint already registered');
+            $n=new Server();
+            $n->type='snell';$n->name=$v['name'];$n->host=$host;$n->port=(string)$v['port'];$n->server_port=(int)$v['port'];
+            $n->machine_id=null;$n->parent_id=null;$n->group_ids=array_map('strval',$v['group_ids']);$n->rate=$v['rate'];
+            // Never expose a preview node through existing subscriptions or machine sync.
+            $n->show=false;$n->enabled=false;
+            $n->protocol_settings=['backend'=>'native_preview','version'=>(int)$v['version'],'mode'=>$v['mode']];
+            $n->saveQuietly();
+            DB::table('xse_native_nodes')->insert(['node_id'=>$n->id,'scope_id'=>$s->id,
+                'endpoint_hash'=>hash('sha256',$host.':'.(int)$v['port']),
+                'derivation_key_enc'=>Crypt::encryptString(bin2hex(random_bytes(32)))]);
+            return (int)$n->id;
+        });
+        return self::reply(['node_id'=>$id,'enabled'=>false,'published'=>false]);
+    }
+    public function setEnabled(Request $r)
+    {
+        self::gate();
+        $v=$r->validate(['scope_id'=>'required|integer|min:1','node_id'=>'nullable|integer|min:1','enabled'=>'required|boolean']);
+        DB::transaction(function()use($v){
+            $s=DB::table('xse_native_scopes')->where('id',$v['scope_id'])->lockForUpdate()->first();
+            abort_unless($s,404);
+            if (!empty($v['node_id'])) {
+                $q=DB::table('xse_native_nodes')->where('scope_id',$s->id)->where('node_id',$v['node_id']);
+                abort_unless($q->exists(),404);
+                $q->update(['enabled'=>(bool)$v['enabled']]);
+            } else {
+                DB::table('xse_native_scopes')->where('id',$s->id)->update(['enabled'=>(bool)$v['enabled']]);
+            }
+        });
+        return self::reply(['ok'=>true]);
+    }
+    public function inventory(Request $r)
+    {
+        return DB::transaction(function()use($r){
+            $s=self::scope($r);
+            return self::reply(['scope_id'=>(int)$s->id,'kind'=>$s->kind,
+                'nodes'=>DB::table('xse_native_nodes')->where('scope_id',$s->id)->where('enabled',true)->orderBy('node_id')->pluck('node_id')->map(fn($id)=>(int)$id)->all()]);
+        });
+    }
+    public function snapshot(Request $r)
+    {
+        self::gate();
+        $v=$r->validate(['node_id'=>'required|integer|min:1','nonce'=>'required|regex:/^[a-f0-9]{32}$/D']);
+        return DB::transaction(function()use($r,$v){
+            $s=self::scope($r);
+            $b=DB::table('xse_native_nodes')->where('scope_id',$s->id)->where('node_id',$v['node_id'])->where('enabled',true)->first();
+            abort_unless($b,404);
+            $n=Server::where('type','snell')->find($b->node_id);
+            abort_unless($n && !$n->show && !$n->enabled && !$n->machine_id && !$n->parent_id && ($n->protocol_settings['backend']??'')==='native_preview',409);
+            $p=$n->protocol_settings;
+            $users=[];
+            // Authoritative native entitlement filter, including configured limits.
+            foreach(ServerService::getAvailableUsers($n) as $u){
+                $uuid=(string)$u->uuid;
+                abort_unless(preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/D',$uuid),409,'Invalid user credential');
+                $users[]=['id'=>(int)$u->id,'uuid'=>$uuid,'speed_limit'=>(int)($u->speed_limit??0),'device_limit'=>(int)($u->device_limit??0)];
+                abort_if(count($users)>2000,409,'Preview user capacity exceeded');
+            }
+            usort($users,fn($a,$b)=>$a['id']<=>$b['id']);
+            $now=time();
+            DB::table('xse_native_scopes')->where('id',$s->id)->update(['last_seen'=>$now]);
+            return self::reply(['scope_id'=>(int)$s->id,'node_id'=>(int)$n->id,'nonce'=>$v['nonce'],
+                'lease_seconds'=>self::LEASE,'version'=>(int)$p['version'],'mode'=>(string)$p['mode'],
+                'port'=>(int)$n->server_port,'derivation_key'=>Crypt::decryptString($b->derivation_key_enc),'users'=>$users]);
+        });
+    }
+    public function report(Request $r)
+    {
+        self::gate();
+        abort_if(strlen($r->getContent())>524288,413);
+        $v=$r->validate(['node_id'=>'required|integer|min:1','report_id'=>'required|regex:/^[a-f0-9]{32}$/D','rows'=>'required|array|min:1|max:2000']);
+        return DB::transaction(function()use($r,$v){
+            $s=self::scope($r);
+            try {
+                $receipt=NativeReceipt::recordLocked((int)$s->id,(int)$v['node_id'],$v['report_id'],$v['rows']);
+            } catch (\InvalidArgumentException $e) { abort(422,'Invalid report'); }
+              catch (\DomainException $e) { abort(409,'Report conflict or node outside scope'); }
+              catch (\OverflowException $e) { abort(507,'Receipt capacity exhausted'); }
+            return self::reply($receipt);
+        });
+    }
+}

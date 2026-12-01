@@ -46,6 +46,7 @@ final class AdminController
         $id=DB::transaction(function()use($v){
             $a=DB::table('xse_agents')->where('id',$v['agent_id'])->lockForUpdate()->first();abort_unless($a,404,'Agent not found');
             $n=empty($v['id'])?new Server():Server::where('type','snell')->where('id',$v['id'])->lockForUpdate()->first();abort_unless($n,404);
+            if ($n->exists) abort_unless(($n->protocol_settings['backend']??'legacy')==='legacy',409,'Use native preview management');
             if ($n->exists) abort_unless((int)($n->protocol_settings['agent_id']??0)===(int)$a->id,409,'Moving an existing node is not supported');
             $n->type='snell';$n->name=$v['name'];$n->host=$v['host'];$n->port=(string)$a->public_start;$n->server_port=(int)$a->public_start;
             $n->machine_id=null;$n->parent_id=null;$n->group_ids=array_map('strval',$v['group_ids']);$n->rate=$v['rate'];$n->show=(bool)$v['show'];$n->enabled=(bool)$v['enabled'];

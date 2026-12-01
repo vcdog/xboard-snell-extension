@@ -1,7 +1,7 @@
 {
-  "stage": "v1.0.0-dev.2-m4-local-integration",
+  "stage": "v1.0.0-dev.2-m5-control-plane",
   "production_ready": false,
-  "branch": "feature/snell-m4-dev2",
+  "branch": "feature/snell-m5-dev2",
   "panel_upstream": {
     "repository": "cedar2025/Xboard",
     "commit": "e68fec50ef48d86f7666c5ff5e758f2a6e9fa313"
@@ -220,5 +220,13 @@
       "build_run_id": 46608757271,
       "build_ci": "pending"
     }
+  },
+  "m5": {
+    "core": "7c011db9784758099c8ad24f2d728a2b11fc7088",
+    "node_base": "72600e0947af7eda8381dad4fddf6d6a9814be3e",
+    "native_preview_default": false,
+    "receipt_only": true,
+    "real_billing": false,
+    "public_subscription": false
   }
 }

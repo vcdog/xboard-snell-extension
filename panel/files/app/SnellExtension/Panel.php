@@ -12,7 +12,7 @@ final class Panel
     public const LEASE=180;
     public static function validNode(Server $node): bool
     {
-        return $node->type==='snell' && $node->enabled && $node->machine_id===null && !$node->parent_id
+        return $node->type==='snell' && ($node->protocol_settings['backend']??'legacy')==='legacy' && $node->enabled && $node->machine_id===null && !$node->parent_id
             && (!$node->transfer_enable || (int)$node->u+(int)$node->d<(int)$node->transfer_enable);
     }
     public static function eligibleUser($user): bool
