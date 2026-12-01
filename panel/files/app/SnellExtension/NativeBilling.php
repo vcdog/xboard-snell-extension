@@ -1,0 +1,169 @@
+<?php
+declare(strict_types=1);
+namespace App\SnellExtension;
+
+use App\Models\Server;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * M5.3 gated UAT settlement. Every debit and both native daily stats
+ * participate in the receipt transaction. Never dispatch native traffic jobs
+ * for these reports. A report is a trusted node's measured delta, not a
+ * client-supplied proof of traffic.
+ */
+final class NativeBilling
+{
+    public static function rateUnits(string $rate): int {
+        if(!preg_match('/^([0-9]{1,3})(?:\.([0-9]{1,2}))?$/D',$rate,$m))throw new \DomainException('Invalid fixed rate');
+        $n=(int)$m[1]*100+(int)str_pad($m[2]??'',2,'0');
+        if($n<1||$n>10000)throw new \DomainException('Rate outside preview bounds');
+        return $n;
+    }
+
+    public static function weighted(int $bytes,int $units,int $remainder): array {
+        if($bytes<0||$bytes>NativeReceipt::MAX_DELTA||$units<1||$units>10000||$remainder<0||$remainder>99)throw new \DomainException('Invalid weighted bytes');
+        $n=$bytes*$units+$remainder;
+        return [intdiv($n,100),$n%100];
+    }
+
+    // Delayed traffic cannot be assigned to a new plan/quota/credential
+    // generation. Conservative rejection requires manual reconciliation.
+    private static function epoch(object $u): string {
+        return hash('sha256',json_encode([(string)$u->uuid,(int)($u->plan_id??0),
+            (int)($u->group_id??0),(int)$u->transfer_enable,$u->expired_at===null?null:(int)$u->expired_at,
+            (int)($u->reset_count??0),(int)($u->last_reset_at??0)],JSON_THROW_ON_ERROR));
+    }
+
+    private static function requireGate(object $binding,Server $node): int {
+        if(!$binding->billing_enabled||!filter_var(config('snell-extension.native_billing_preview',false),FILTER_VALIDATE_BOOLEAN)
+            ||$node->type!=='snell'||$node->show||$node->enabled||$node->machine_id||$node->parent_id
+            ||($node->protocol_settings['backend']??'')!=='native_preview'||$node->rate_time_enable) {
+            throw new \DomainException('Billing preview not enabled or node not fixed-rate');
+        }
+        $units=self::rateUnits((string)$node->rate);
+        $driver=DB::connection()->getDriverName();
+        if(!in_array($driver,['mysql','sqlite'],true))throw new \DomainException('Unsupported billing database');
+        if($driver==='mysql'&&$units%100!==0){
+            // Pinned upstream DECIMAL(10,0) silently rounds server_rate.
+            // Never change production native schema automatically.
+            $col=DB::selectOne("SELECT NUMERIC_SCALE AS scale_value FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='v2_stat_user' AND COLUMN_NAME='server_rate'");
+            if(!$col||(int)$col->scale_value<2)throw new \DomainException('Native stat rate column requires two decimal places');
+        }
+        return $units;
+    }
+
+    private static function allowUser(int $uid): bool {
+        // Explicit synthetic UAT user allowlist, independent of native group.
+        $ids=explode(',',(string)config('snell-extension.native_billing_users',''));
+        return in_array((string)$uid,array_map('trim',$ids),true);
+    }
+
+    /** Caller holds authenticated scope lock and has obtained native eligible users. */
+    public static function issueLocked(object $binding,Server $node,array $users): array {
+        $units=self::requireGate($binding,$node);
+        $out=[];
+        // Stable grants across refreshes; users outside explicit UAT list are not served.
+        foreach($users as $entry){
+            $uid=(int)$entry['id'];
+            if(!self::allowUser($uid))continue;
+            $u=DB::table('v2_user')->where('id',$uid)->lockForUpdate()->first();
+            if(!$u||!hash_equals((string)$u->uuid,(string)$entry['uuid'])||$u->banned
+                ||($u->expired_at!==null&&(int)$u->expired_at<time())
+                ||(int)$u->u >= (int)$u->transfer_enable
+                ||(int)$u->d >= (int)$u->transfer_enable-(int)$u->u
+                ||!in_array((string)$u->group_id,array_map('strval',$node->group_ids??[]),true))continue;
+            $epoch=self::epoch($u);
+            $id=hash('sha256',implode(':',[(int)$binding->scope_id,(int)$binding->node_id,$uid,$epoch,$units]));
+            if(!DB::table('xse_native_billing_grants')->where('grant_id',$id)->exists()){
+                if(DB::table('xse_native_billing_grants')->where('node_id',$binding->node_id)->count()>=100000)throw new \OverflowException('Grant capacity exhausted');
+                DB::table('xse_native_billing_grants')->insert(['grant_id'=>$id,'scope_id'=>$binding->scope_id,'node_id'=>$binding->node_id,
+                    'user_id'=>$uid,'epoch_hash'=>$epoch,'rate_units'=>$units,'created_at'=>time()]);
+            }
+            $entry['grant_id']=$id;
+            $out[]=$entry;
+        }
+        return $out;
+    }
+
+    public static function canonical(array $rows,array $grants): string {
+        $ordered=json_decode(NativeReceipt::canonical($rows),true,512,JSON_THROW_ON_ERROR);
+        if(count($grants)!==count($ordered))throw new \InvalidArgumentException('Grant count mismatch');
+        foreach($ordered as &$row){
+            $g=$grants[$row['user_id']]??null;
+            if(!is_string($g)||!preg_match('/^[a-f0-9]{64}$/D',$g))throw new \InvalidArgumentException('Invalid grant');
+            $row['grant_id']=$g;
+        }
+        unset($row);
+        return json_encode($ordered,JSON_THROW_ON_ERROR);
+    }
+
+    private static function addStats(string $table,array $key,int $u,int $d,int $now): void {
+        $q=DB::table($table)->where($key);
+        $rows=(clone $q)->lockForUpdate()->get();
+        if($rows->count()>1)throw new \DomainException('Duplicate native stat buckets require reconciliation');
+        if($rows->count()===1){
+            $old=$rows[0];
+            if($old->record_type!=='d'||(int)$old->u>PHP_INT_MAX-$u||(int)$old->d>PHP_INT_MAX-$d)throw new \DomainException('Native stat bucket conflict or overflow');
+            DB::table($table)->where('id',$old->id)->incrementEach(['u'=>$u,'d'=>$d],['updated_at'=>$now]);
+        }else{
+            DB::table($table)->insert($key+['record_type'=>'d','u'=>$u,'d'=>$d,'created_at'=>$now,'updated_at'=>$now]);
+        }
+    }
+
+    /** Caller holds scope row lock in same transaction. */
+    public static function settleLocked(int $scope,int $nodeId,string $reportId,array $rows,array $grants): array {
+        if($scope<1||$nodeId<1||!preg_match('/^[a-f0-9]{32}$/D',$reportId))throw new \InvalidArgumentException('Invalid report ID');
+        $b=DB::table('xse_native_nodes')->where('scope_id',$scope)->where('node_id',$nodeId)->first();
+        if(!$b)throw new \DomainException('Wrong scope');
+        $payload=self::canonical($rows,$grants);
+        $digest=hash('sha256',$payload);
+        $old=DB::table('xse_native_receipts')->where('scope_id',$scope)->where('report_id',$reportId)->first();
+        if($old){
+            if(!$old->charged||(int)$old->node_id!==$nodeId||!hash_equals($old->digest,$digest))throw new \DomainException('Report identity conflict');
+            return ['node_id'=>$nodeId,'report_id'=>$reportId,'digest'=>$digest,'status'=>'duplicate','charged'=>true];
+        }
+        if(DB::table('xse_native_receipts')->where('scope_id',$scope)->count()>=NativeReceipt::MAX_RECEIPTS)throw new \OverflowException('Receipt capacity exhausted');
+        $node=Server::where('id',$nodeId)->lockForUpdate()->first();
+        if(!$node)throw new \DomainException('Unknown node');
+        $units=self::requireGate($b,$node);
+        $now=time();$day=strtotime(date('Y-m-d',$now));
+        $rate=sprintf('%d.%02d',intdiv($units,100),$units%100);
+        $rawU=0;$rawD=0;
+        // Canonical ascending user IDs give cross-scope row lock order.
+        foreach(json_decode($payload,true,512,JSON_THROW_ON_ERROR) as $r){
+            $uid=$r['user_id'];
+            if(!self::allowUser($uid))throw new \DomainException('User not in isolated billing allowlist');
+            $g=DB::table('xse_native_billing_grants')->where('grant_id',$r['grant_id'])->where('scope_id',$scope)
+                ->where('node_id',$nodeId)->where('user_id',$uid)->lockForUpdate()->first();
+            $u=DB::table('v2_user')->where('id',$uid)->lockForUpdate()->first();
+            if(!$g||!$u||(int)$g->rate_units!==$units||!hash_equals($g->epoch_hash,self::epoch($u)))throw new \DomainException('Unknown or changed billing grant; reconcile pending report');
+            [$up,$ur]=self::weighted($r['upload'],$units,(int)$g->up_remainder);
+            [$down,$dr]=self::weighted($r['download'],$units,(int)$g->down_remainder);
+            if((int)$u->u<0||(int)$u->d<0||(int)$u->u>PHP_INT_MAX-$up||(int)$u->d>PHP_INT_MAX-$down)throw new \DomainException('User counter overflow');
+            // A revoked user may have legitimate outstanding traffic from its
+            // prior grant. Charge actual bytes even if the quota is now exceeded.
+            DB::table('v2_user')->where('id',$uid)->incrementEach(['u'=>$up,'d'=>$down],['t'=>$now]);
+            self::addStats('v2_stat_user',['user_id'=>$uid,'server_rate'=>$rate,'record_at'=>$day],$up,$down,$now);
+            DB::table('xse_native_billing_grants')->where('grant_id',$g->grant_id)->update(['up_remainder'=>$ur,'down_remainder'=>$dr]);
+            DB::table('xse_native_quota_pending')->upsert([['user_id'=>$uid,'updated_at'=>$now]],['user_id'],['updated_at']);
+            $rawU+=$r['upload'];$rawD+=$r['download'];
+        }
+        if((int)$node->u>PHP_INT_MAX-$rawU||(int)$node->d>PHP_INT_MAX-$rawD)throw new \DomainException('Node counter overflow');
+        DB::table('v2_server')->where('id',$nodeId)->incrementEach(['u'=>$rawU,'d'=>$rawD],['updated_at'=>date('Y-m-d H:i:s',$now)]);
+        self::addStats('v2_stat_server',['server_id'=>$nodeId,'server_type'=>'snell','record_at'=>$day],$rawU,$rawD,$now);
+        DB::table('xse_native_receipts')->insert(['scope_id'=>$scope,'node_id'=>$nodeId,'report_id'=>$reportId,'digest'=>$digest,
+            'payload'=>$payload,'received_at'=>$now,'charged'=>true]);
+        return ['node_id'=>$nodeId,'report_id'=>$reportId,'digest'=>$digest,'status'=>'recorded','charged'=>true];
+    }
+
+    // Native readers often sum all records in the time range, and unique
+    // keys omit record_type. Derive monthly totals from DAILY records only.
+    public static function monthly(string $kind,int $id,int $at): array {
+        if($id<1||!in_array($kind,['user','server'],true))throw new \InvalidArgumentException('Invalid aggregate');
+        $start=strtotime(date('Y-m-01',$at));$end=strtotime('+1 month',$start);
+        $q=DB::table($kind==='user'?'v2_stat_user':'v2_stat_server')
+            ->where($kind==='user'?'user_id':'server_id',$id)->where('record_type','d')->where('record_at','>=',$start)->where('record_at','<',$end);
+        if($kind==='server')$q->where('server_type','snell');
+        return ['upload'=>(int)(clone $q)->sum('u'),'download'=>(int)(clone $q)->sum('d')];
+    }
+}

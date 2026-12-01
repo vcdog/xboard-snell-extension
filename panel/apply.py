@@ -48,6 +48,7 @@ def patches(root):
             $router->post('/snell/native/scope/create', [\\App\\SnellExtension\\NativeControlController::class, 'createScope']);
             $router->post('/snell/native/node/create', [\\App\\SnellExtension\\NativeControlController::class, 'createNode']);
             $router->post('/snell/native/enable', [\\App\\SnellExtension\\NativeControlController::class, 'setEnabled']);
+            $router->get('/snell/native/monthly', [\\App\\SnellExtension\\NativeControlController::class, 'monthly']);
             // Snell Extension: inherits existing Xboard admin and audit middleware.
             $router->get('/snell/index', [\\App\\SnellExtension\\AdminController::class, 'index']);
             $router->post('/snell/agent/create', [\\App\\SnellExtension\\AdminController::class, 'createAgent']);
@@ -62,6 +63,7 @@ def patches(root):
         $router->post('server/snell/native/inventory', [\\App\\SnellExtension\\NativeControlController::class, 'inventory'])->middleware('throttle:120,1');
         $router->post('server/snell/native/snapshot', [\\App\\SnellExtension\\NativeControlController::class, 'snapshot'])->middleware('throttle:120,1');
         $router->post('server/snell/native/report', [\\App\\SnellExtension\\NativeControlController::class, 'report'])->middleware('throttle:120,1');
+        $router->post('server/snell/native/settle', [\\App\\SnellExtension\\NativeControlController::class, 'settle'])->middleware('throttle:120,1');
         // Separate scoped bearer credentials; never use the global server token.
         $router->post('server/snell/register', [\\App\\SnellExtension\\AgentController::class, 'register'])->middleware('throttle:10,1');
         $router->post('server/snell/sync', [\\App\\SnellExtension\\AgentController::class, 'sync'])->middleware('throttle:120,1');

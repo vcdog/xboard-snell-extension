@@ -35,7 +35,7 @@ final class NativeControlController
         return self::reply([
             'scopes'=>DB::table('xse_native_scopes')->select('id','name','kind','enabled','last_seen')->orderBy('id')->get()->all(),
             'nodes'=>DB::table('xse_native_nodes')->select('node_id','scope_id','enabled')->orderBy('node_id')->get()->all(),
-            'billing_enabled'=>false,
+            'billing_enabled'=>filter_var(config('snell-extension.native_billing_preview',false),FILTER_VALIDATE_BOOLEAN),
         ]);
     }
     public function createScope(Request $r)
@@ -107,7 +107,7 @@ final class NativeControlController
     public function snapshot(Request $r)
     {
         self::gate();
-        $v=$r->validate(['node_id'=>'required|integer|min:1','nonce'=>'required|regex:/^[a-f0-9]{32}$/D']);
+        $v=$r->validate(['node_id'=>'required|integer|min:1','nonce'=>'required|regex:/^[a-f0-9]{32}$/D','billing'=>'sometimes|boolean']);
         return DB::transaction(function()use($r,$v){
             $s=self::scope($r);
             $b=DB::table('xse_native_nodes')->where('scope_id',$s->id)->where('node_id',$v['node_id'])->where('enabled',true)->first();
@@ -124,6 +124,11 @@ final class NativeControlController
                 abort_if(count($users)>2000,409,'Preview user capacity exceeded');
             }
             usort($users,fn($a,$b)=>$a['id']<=>$b['id']);
+            if (!empty($v['billing'])) {
+                try {$users=NativeBilling::issueLocked($b,$n,$users);}
+                catch (\DomainException $e){abort(409,'Billing grant unavailable');}
+                catch (\OverflowException $e){abort(507,'Grant capacity exhausted');}
+            } elseif ($b->billing_enabled ?? false) {abort(409,'Billing-enabled node requires billing snapshot');}
             $now=time();
             DB::table('xse_native_scopes')->where('id',$s->id)->update(['last_seen'=>$now]);
             return self::reply(['scope_id'=>(int)$s->id,'node_id'=>(int)$n->id,'nonce'=>$v['nonce'],
@@ -145,5 +150,28 @@ final class NativeControlController
               catch (\OverflowException $e) { abort(507,'Receipt capacity exhausted'); }
             return self::reply($receipt);
         });
+    }
+    public function settle(Request $r)
+    {
+        self::gate();
+        abort_unless(filter_var(config('snell-extension.native_billing_preview',false),FILTER_VALIDATE_BOOLEAN),404);
+        abort_if(strlen($r->getContent())>524288,413);
+        $v=$r->validate(['node_id'=>'required|integer|min:1','report_id'=>'required|regex:/^[a-f0-9]{32}$/D',
+            'rows'=>'required|array|min:1|max:2000','grants'=>'required|array|min:1|max:2000']);
+        return DB::transaction(function()use($r,$v){
+            $s=self::scope($r);
+            try {$receipt=NativeBilling::settleLocked((int)$s->id,(int)$v['node_id'],$v['report_id'],$v['rows'],$v['grants']);}
+            catch (\InvalidArgumentException $e){abort(422,'Invalid billing report');}
+            catch (\DomainException $e){abort(409,'Billing conflict; reconcile pending report');}
+            catch (\OverflowException $e){abort(507,'Receipt capacity exhausted');}
+            return self::reply($receipt);
+        },3);
+    }
+
+    public function monthly(Request $r)
+    {
+        self::gate();
+        $v=$r->validate(['kind'=>'required|in:user,server','id'=>'required|integer|min:1','month'=>'required|date_format:Y-m']);
+        return self::reply(NativeBilling::monthly($v['kind'],(int)$v['id'],strtotime($v['month'].'-01')));
     }
 }
