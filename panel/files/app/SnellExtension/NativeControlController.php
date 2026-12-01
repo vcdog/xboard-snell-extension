@@ -158,15 +158,38 @@ final class NativeControlController
         abort_if(strlen($r->getContent())>524288,413);
         $v=$r->validate(['node_id'=>'required|integer|min:1','report_id'=>'required|regex:/^[a-f0-9]{32}$/D',
             'rows'=>'required|array|min:1|max:2000','grants'=>'required|array|min:1|max:2000']);
-        return DB::transaction(function()use($r,$v){
-            $s=self::scope($r);
-            try {$receipt=NativeBilling::settleLocked((int)$s->id,(int)$v['node_id'],$v['report_id'],$v['rows'],$v['grants']);}
-            catch (\InvalidArgumentException $e){abort(422,'Invalid billing report');}
-            catch (\DomainException $e){abort(409,'Billing conflict; reconcile pending report');}
-            catch (\OverflowException $e){abort(507,'Receipt capacity exhausted');}
-            return self::reply($receipt);
-        },3);
+        try {
+            return DB::transaction(function()use($r,$v){
+                $s=self::scope($r);
+                try {$receipt=NativeBilling::settleLocked((int)$s->id,(int)$v['node_id'],$v['report_id'],$v['rows'],$v['grants']);}
+                catch (NativeBillingPeriodConflict $e){throw $e;}
+                catch (\InvalidArgumentException $e){abort(422,'Invalid billing report');}
+                catch (\DomainException $e){abort(409,'Billing conflict; reconcile pending report');}
+                catch (\OverflowException $e){abort(507,'Receipt capacity exhausted');}
+                return self::reply($receipt);
+            },3);
+        } catch (NativeBillingPeriodConflict $e) {
+            // The debit transaction has completely rolled back. Preserve
+            // evidence in a separate authenticated transaction, NOT an ACK.
+            return DB::transaction(function()use($r,$v){
+                $s=self::scope($r);
+                try{NativeReconciliation::stageLocked((int)$s->id,(int)$v['node_id'],$v['report_id'],$v['rows'],$v['grants']);}
+                catch(\InvalidArgumentException $e){abort(422,'Invalid reconciliation report');}
+                catch(\DomainException $e){abort(409,'Reconciliation conflict');}
+                catch(\OverflowException $e){abort(507,'Reconciliation capacity exhausted');}
+                return self::reply(['status'=>'reconciliation_required'])->setStatusCode(409);
+            },3);
+        }
     }
+
+    public function reconciliationDetail(Request $r)
+    {
+        self::gate();
+        $v=$r->validate(['scope_id'=>'required|integer|min:1','report_id'=>'required|regex:/^[a-f0-9]{32}$/D']);
+        try{return self::reply(NativeReconciliation::detail((int)$v['scope_id'],$v['report_id']));}
+        catch(\DomainException $e){abort(409,'Reconciliation evidence unavailable');}
+    }
+
 
     public function monthly(Request $r)
     {

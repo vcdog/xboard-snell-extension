@@ -54,7 +54,7 @@ final class NativeBilling
         if(!in_array($driver,['mysql','sqlite'],true))throw new \DomainException('Unsupported billing database');
         NativeLedger::requireTransactional(['v2_user','v2_server','v2_stat_user','v2_stat_server',
             'xse_native_scopes','xse_native_nodes','xse_native_receipts','xse_native_receipt_archive',
-            'xse_native_billing_grants','xse_native_quota_pending']);
+            'xse_native_billing_grants','xse_native_quota_pending','xse_native_reconciliation']);
         if($driver==='mysql'&&$units%100!==0){
             // Older deployed DECIMAL columns may silently round server_rate.
             // Never change production native schema automatically.
@@ -135,6 +135,7 @@ final class NativeBilling
             if(!$old->charged||(int)$old->node_id!==$nodeId||!hash_equals($old->digest,$digest))throw new \DomainException('Report identity conflict');
             return ['node_id'=>$nodeId,'report_id'=>$reportId,'digest'=>$digest,'status'=>'duplicate','charged'=>true];
         }
+        NativeReconciliation::assertIdentityLocked($scope,$nodeId,$reportId,$digest);
         if(DB::table('xse_native_receipts')->where('scope_id',$scope)->where('archived_at',0)->count()>=NativeReceipt::MAX_RECEIPTS)throw new \OverflowException('Receipt capacity exhausted');
         $node=Server::where('id',$nodeId)->lockForUpdate()->first();
         if(!$node)throw new \DomainException('Unknown node');
@@ -149,7 +150,9 @@ final class NativeBilling
             $g=DB::table('xse_native_billing_grants')->where('grant_id',$r['grant_id'])->where('scope_id',$scope)
                 ->where('node_id',$nodeId)->where('user_id',$uid)->lockForUpdate()->first();
             $u=DB::table('v2_user')->where('id',$uid)->lockForUpdate()->first();
-            if(!$g||!$u||(int)$g->rate_units!==$units||!(($g->period_hash??null)!==null?hash_equals($g->period_hash,self::period($u)):hash_equals($g->epoch_hash,self::epoch($u))))throw new \DomainException('Unknown or changed billing grant; reconcile pending report');
+            if(!$g)throw new \DomainException('Unknown billing grant');
+            if(!$u||(int)$g->rate_units!==$units||!(($g->period_hash??null)!==null?hash_equals($g->period_hash,self::period($u)):hash_equals($g->epoch_hash,self::epoch($u))))
+                throw new NativeBillingPeriodConflict('Changed billing grant; reconcile pending report');
             [$up,$ur]=self::weighted($r['upload'],$units,(int)$g->up_remainder);
             [$down,$dr]=self::weighted($r['download'],$units,(int)$g->down_remainder);
             if((int)$u->u<0||(int)$u->d<0||(int)$u->u>PHP_INT_MAX-$up||(int)$u->d>PHP_INT_MAX-$down)throw new \DomainException('User counter overflow');
@@ -166,6 +169,7 @@ final class NativeBilling
         self::addStats('v2_stat_server',['server_id'=>$nodeId,'server_type'=>'snell','record_at'=>$day],$rawU,$rawD,$now);
         DB::table('xse_native_receipts')->insert(['scope_id'=>$scope,'node_id'=>$nodeId,'report_id'=>$reportId,'digest'=>$digest,
             'payload'=>$payload,'received_at'=>$now,'charged'=>true]);
+        NativeReconciliation::markSettledLocked($scope,$reportId);
         return ['node_id'=>$nodeId,'report_id'=>$reportId,'digest'=>$digest,'status'=>'recorded','charged'=>true];
     }
 

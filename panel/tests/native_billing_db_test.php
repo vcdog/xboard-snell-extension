@@ -9,6 +9,8 @@ use App\SnellExtension\NativeBilling;
 use App\SnellExtension\NativeReceipt;
 use App\SnellExtension\NativeLedger;
 use App\SnellExtension\NativeQuotaBridge;
+use App\SnellExtension\NativeReconciliation;
+use App\SnellExtension\NativeBillingPeriodConflict;
 use Illuminate\Config\Repository;
 use Illuminate\Container\Container;
 use Illuminate\Database\Capsule\Manager;
@@ -52,7 +54,7 @@ $trafficMigration=require $argv[1].'/database/migrations/2026_03_28_161536_add_t
 // Avoid unrelated Artisan backfill jobs in the isolated test harness.
 Schema::table('v2_user',function(Blueprint $t){$t->integer('device_limit')->nullable();$t->integer('reset_count')->default(0);$t->integer('last_reset_at')->nullable();});
 Schema::table('v2_server',function(Blueprint $t){$t->boolean('enabled')->default(false);$t->integer('machine_id')->nullable();$t->boolean('rate_time_enable')->default(false);});
-foreach(['2026_12_01_000002_create_xse_native_tables.php','2026_12_01_000003_create_xse_billing_tables.php','2026_12_01_000004_add_xse_period_hash.php','2026_12_01_000005_archive_xse_receipts.php'] as $p){$m=require $argv[1].'/database/migrations/'.$p;$m->up();}
+foreach(['2026_12_01_000002_create_xse_native_tables.php','2026_12_01_000003_create_xse_billing_tables.php','2026_12_01_000004_add_xse_period_hash.php','2026_12_01_000005_archive_xse_receipts.php','2026_12_01_000006_create_xse_reconciliation.php'] as $p){$m=require $argv[1].'/database/migrations/'.$p;$m->up();}
 function check($v,$label){if(!$v)throw new RuntimeException($label);echo "PASS $label\n";}
 function reject(callable $fn,string $label){try{$fn();throw new RuntimeException('Accepted '.$label);}catch(DomainException $e){echo "PASS rejected $label\n";}}
 function totals(int $id):array{$u=DB::table('v2_user')->where('id',$id)->first();return [(int)$u->u,(int)$u->d];}
@@ -152,6 +154,18 @@ settle(1,11,str_repeat('9',32),$renewRows,[2=>$renew[2]]);
 check(totals(2)===[$before[0]+5,$before[1]+5],'same-period delayed report settles after renewal');
 DB::table('v2_user')->where('id',2)->update(['plan_id'=>2]);
 reject(fn()=>settle(1,11,str_repeat('f',32),$renewRows,[2=>$renew[2]]),'plan change still requires reconciliation');
+// The stale report is rolled back, then preserved separately as evidence.
+$conflictID=str_repeat('f',32);
+$before=totals(2);
+try{settle(1,11,$conflictID,$renewRows,[2=>$renew[2]]);throw new RuntimeException('stale grant accepted');}
+catch(NativeBillingPeriodConflict $e){locked(1,fn()=>NativeReconciliation::stageLocked(1,11,$conflictID,$renewRows,[2=>$renew[2]]));}
+locked(1,fn()=>NativeReconciliation::stageLocked(1,11,$conflictID,$renewRows,[2=>$renew[2]]));
+check(DB::table('xse_native_reconciliation')->count()===1&&totals(2)===$before,'old-period report retained without current debit');
+check(NativeReconciliation::detail(1,$conflictID)['state']==='pending','old-period evidence audit');
+reject(fn()=>locked(1,fn()=>NativeReconciliation::stageLocked(1,11,$conflictID,[array_replace($renewRows[0],['upload'=>5])],[2=>$renew[2]])),'conflict report mutation');
+reject(fn()=>settle(1,11,$conflictID,[array_replace($renewRows[0],['upload'=>5])],[2=>$renew[2]]),'conflicting pending report debit');
+reject(fn()=>locked(2,fn()=>NativeReconciliation::stageLocked(2,12,str_repeat('e',32),$renewRows,[2=>$renew[2]])),'foreign reconciliation grant');
+check(!DB::table('xse_native_receipts')->where('scope_id',1)->where('report_id',$conflictID)->exists(),'pending evidence not a charged receipt');
 // Failed handoff must retain durable SQL quota markers.
 $pending=DB::table('xse_native_quota_pending')->count();
 try{NativeQuotaBridge::flush(fn($ids)=>throw new DomainException('fixture Redis failure'));throw new RuntimeException('failed publish accepted');}
