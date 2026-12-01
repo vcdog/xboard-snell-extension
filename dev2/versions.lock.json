@@ -1,5 +1,5 @@
 {
-  "stage": "v1.0.0-dev.2-m2-foundation",
+  "stage": "v1.0.0-dev.2-m3-tcp-preview",
   "production_ready": false,
   "branch": "feature/snell-dev2",
   "panel_upstream": {
@@ -10,20 +10,27 @@
   "node": {
     "repository": "vcdog/Xboard-Node",
     "base": "0a29338e1f102a462363ce3527417029f89bab28",
-    "preview": "61ef0f871a67a42186c14c62d739d61ae4a28cb9"
+    "preview": "223d4b68334786c52d4c8bc4b6bd26a0ac608698",
+    "runtime_preview": {
+      "implemented": true,
+      "loopback_only": true,
+      "tcp_only": true,
+      "ci": "pending",
+      "run_id": 46595032752
+    }
   },
   "kernel": {
     "repository": "vcdog/sing-box",
     "base": "2e665cb7e295949ba7c5536f9b7754f94ab78cee",
-    "preview": "1aed78d650bbd870d8cc44729631509b2cf3efa4",
+    "preview": "47ed98379c3f11706f26bffe30a808f6ef03560a",
     "cedar_current_dependency": "2e665cb7e295949ba7c5536f9b7754f94ab78cee",
     "sing_snell_dependency": "6dfe590430a8606dd314df961af87e715695eb91",
     "parent": "cedar2025/sing-box",
     "base_branch": "cedar-base",
     "feature_branch": "feature/snell-dev2",
     "original_sing_dependency": "v0.8.2",
-    "dependency_probe": "legacy-readwait-vectorised-backport-ci-pending",
-    "runtime_integrated": false,
+    "dependency_probe": "success",
+    "runtime_integrated": "gated-preview-only",
     "supersedes_deleted_official_fork": true,
     "previous_probe": {
       "run_id": 46590070636,
@@ -54,7 +61,15 @@
       "run_id": 46593028140,
       "reason": "missing ReadWaitOptions.NewBufferSize; vectorised and packet batch symbols compiled"
     },
-    "current_probe_run_id": 46593153307
+    "current_probe_run_id": 46593153307,
+    "compatibility_verified_run_id": 46593153307,
+    "native_inbound_preview": {
+      "implemented": true,
+      "build_tag": "xboard_snell_preview",
+      "run_id": 46594568849,
+      "ci": "success",
+      "auth_mode": "userkey-experimental"
+    }
   },
   "auth_mode": "userkey-experimental",
   "standard_psk_multi_user_verified": false,
@@ -68,5 +83,16 @@
     "release_repository": "vcdog/Xboard-Node",
     "independent_binding_required": true,
     "independent_ports_required": true
+  },
+  "psk_candidate": {
+    "source": "reF1nd/sing-snell",
+    "commit": "96ee7c6bc2e172915030a504af06942f117d4b51",
+    "reference_adapter": {
+      "repo": "michongs/sing-box",
+      "commit": "f88982450a13a818f680de884663fa914798e84a"
+    },
+    "integrated": false,
+    "actual_surge_verified": false,
+    "security_performance_review": "required"
   }
 }

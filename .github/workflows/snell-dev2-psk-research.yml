@@ -1,0 +1,29 @@
+name: Snell dev2 independent PSK research
+on:
+  push:
+    branches: ["feature/snell-dev2"]
+    paths:
+      - '.github/workflows/snell-dev2-psk-research.yml'
+      - 'docs/DEV2-PSK-RESEARCH.md'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fork-loopback:
+    timeout-minutes: 8
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: reF1nd/sing-snell
+          ref: 96ee7c6bc2e172915030a504af06942f117d4b51
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.11'
+          cache: false
+      - name: Verify exact candidate revision
+        run: test "$(git rev-parse HEAD)" = 96ee7c6bc2e172915030a504af06942f117d4b51
+      - name: Candidate PSK-only loopback and update tests (not Surge)
+        working-directory: test
+        run: go test -mod=mod -race -count=1 -timeout=120s -v -run '^Test(V5MultiPSKLoopback|V6MultiPSKLoopback|V6MultiPSKRejectsUnsafeRaw|V6ConcurrentUserUpdatesAndAuthentication)$' .
