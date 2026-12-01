@@ -34,3 +34,41 @@ jobs:
       - run: composer install --working-dir=upstream-panel --no-interaction --prefer-dist --no-scripts --no-dev
       - run: php panel/tests/native_receipt_sqlite_test.php upstream-panel
       - run: php panel/tests/native_policy_sqlite_test.php upstream-panel
+      - run: php panel/tests/native_billing_db_test.php upstream-panel sqlite
+  mysql-billing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-not-production
+          MYSQL_DATABASE: xse_billing_ci
+          MYSQL_USER: xse_ci
+          MYSQL_PASSWORD: ci-billing-not-production
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: cedar2025/Xboard
+          ref: e68fec50ef48d86f7666c5ff5e758f2a6e9fa313
+          path: upstream-panel
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, pdo_sqlite, mbstring, curl, xml, zip, intl, pcntl, posix, sockets, gd, bcmath
+          tools: composer:v2
+      - run: python3 panel/apply.py upstream-panel --backup "$RUNNER_TEMP/xse-backup" --apply
+      - run: composer install --working-dir=upstream-panel --no-interaction --prefer-dist --no-scripts --no-dev
+      - name: Actual MySQL 8 transactional native billing
+        env:
+          XSE_CI_MYSQL_PASSWORD: ci-billing-not-production
+        run: php panel/tests/native_billing_db_test.php upstream-panel mysql

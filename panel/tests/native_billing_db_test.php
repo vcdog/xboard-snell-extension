@@ -1,0 +1,116 @@
+<?php
+declare(strict_types=1);
+// Use actual pinned Xboard core schema in an isolated, empty CI database.
+// Never accept a general production DSN.
+require $argv[1].'/vendor/autoload.php';
+use App\Models\Server;
+use App\Services\ServerService;
+use App\SnellExtension\NativeBilling;
+use App\SnellExtension\NativeReceipt;
+use Illuminate\Config\Repository;
+use Illuminate\Container\Container;
+use Illuminate\Database\Capsule\Manager;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Facade;
+use Illuminate\Support\Facades\Schema;
+
+$driver=$argv[2]??'sqlite';
+if(!in_array($driver,['sqlite','mysql'],true))throw new RuntimeException('Unsupported test driver');
+$c=new Container();Container::setInstance($c);$c->instance('app',$c);Facade::setFacadeApplication($c);
+$config=new Repository(['database'=>['default'=>$driver],'snell-extension'=>['native_billing_preview'=>true,'native_billing_users'=>'1,2']]);
+$c->instance('config',$config);
+$db=new Manager($c);
+$db->addConnection($driver==='sqlite'?['driver'=>'sqlite','database'=>':memory:','prefix'=>'']:[
+    'driver'=>'mysql','host'=>'127.0.0.1','port'=>3306,'database'=>'xse_billing_ci','username'=>'xse_ci','password'=>getenv('XSE_CI_MYSQL_PASSWORD'),'charset'=>'utf8mb4','collation'=>'utf8mb4_unicode_ci','strict'=>true,'prefix'=>''
+]);
+$db->setAsGlobal();$db->bootEloquent();
+DB::swap($db->getDatabaseManager());Schema::swap($db->schema());
+if($driver==='mysql'&&count(DB::select('SHOW TABLES'))!==0)throw new RuntimeException('Expected empty CI database');
+$migration=require $argv[1].'/database/migrations/2023_03_19_000000_create_v2_tables.php';$migration->up();
+$serverMigration=require $argv[1].'/database/migrations/2025_01_05_131425_create_v2_server_table.php';$serverMigration->up();
+$trafficMigration=require $argv[1].'/database/migrations/2026_03_28_161536_add_traffic_fields_to_servers.php';$trafficMigration->up();
+// Add only fields from later upstream migrations needed by this fixture.
+// Avoid unrelated Artisan backfill jobs in the isolated test harness.
+Schema::table('v2_user',function(Blueprint $t){$t->integer('device_limit')->nullable();$t->integer('reset_count')->default(0);$t->integer('last_reset_at')->nullable();});
+Schema::table('v2_server',function(Blueprint $t){$t->boolean('enabled')->default(false);$t->integer('machine_id')->nullable();$t->boolean('rate_time_enable')->default(false);});
+foreach(['2026_12_01_000002_create_xse_native_tables.php','2026_12_01_000003_create_xse_billing_tables.php'] as $p){$m=require $argv[1].'/database/migrations/'.$p;$m->up();}
+function check($v,$label){if(!$v)throw new RuntimeException($label);echo "PASS $label\n";}
+function reject(callable $fn,string $label){try{$fn();throw new RuntimeException('Accepted '.$label);}catch(DomainException $e){echo "PASS rejected $label\n";}}
+function totals(int $id):array{$u=DB::table('v2_user')->where('id',$id)->first();return [(int)$u->u,(int)$u->d];}
+$now=time();
+foreach([1,2,3] as $id)DB::table('v2_user')->insert(['id'=>$id,'email'=>"fixture$id@example.invalid",'password'=>str_repeat('x',60),'uuid'=>sprintf('123e4567-e89b-42d3-a456-%012d',$id),'token'=>str_repeat('a',32),'group_id'=>9,'plan_id'=>1,'expired_at'=>$now+3600,'transfer_enable'=>100,'created_at'=>$now,'updated_at'=>$now]);
+foreach([11=>1,12=>2] as $id=>$scope){
+    DB::table('xse_native_scopes')->insert(['id'=>$scope,'name'=>'fixture','kind'=>'node','token_hash'=>hash('sha256',(string)$scope),'enabled'=>true]);
+    $n=new Server();$n->id=$id;$n->name='fixture';$n->type='snell';$n->host='localhost';$n->port=(string)(42000+$id);$n->server_port=42000+$id;
+    $n->group_ids=['9'];$n->rate='2.00';$n->show=false;$n->enabled=false;$n->protocol_settings=['backend'=>'native_preview','version'=>6,'mode'=>'default'];$n->saveQuietly();
+    DB::table('xse_native_nodes')->insert(['node_id'=>$id,'scope_id'=>$scope,'endpoint_hash'=>hash('sha256',(string)$id),'derivation_key_enc'=>'fixture','enabled'=>true,'billing_enabled'=>true]);
+}
+function locked(int $scope,callable $fn){return DB::transaction(function()use($scope,$fn){DB::table('xse_native_scopes')->where('id',$scope)->lockForUpdate()->first();return $fn();},3);}
+function grants(int $node,int $scope):array{return locked($scope,function()use($node){
+    $n=Server::findOrFail($node);$b=DB::table('xse_native_nodes')->where('node_id',$node)->first();
+    $u=ServerService::getAvailableUsers($n)->map(fn($u)=>(array)$u)->sortBy('id')->values()->all();
+    return array_column(NativeBilling::issueLocked($b,$n,$u),'grant_id','id');
+});}
+function settle(int $scope,int $node,string $id,array $rows,array $grants):array{return locked($scope,fn()=>NativeBilling::settleLocked($scope,$node,$id,$rows,$grants));}
+$g=grants(11,1);$g2=grants(12,2);
+check(count($g)===2&&$g[1]!==$g2[1]&&grants(11,1)===$g,'native eligible grants, allowlist and scope isolation');
+$a=['user_id'=>1,'upload'=>3,'download'=>9];$b=['user_id'=>2,'upload'=>7,'download'=>19];
+$report=str_repeat('b',32);
+$first=settle(1,11,$report,[$b,$a],$g);
+$retry=settle(1,11,$report,[$a,$b],$g);
+check($first['charged']&&$retry['status']==='duplicate'&&$retry['digest']===$first['digest']&&totals(1)===[6,18]&&totals(2)===[14,38],'weighted debit and lost ACK identical retry');
+check(NativeBilling::monthly('user',1,$now)===['upload'=>6,'download'=>18]&&NativeBilling::monthly('server',11,$now)===['upload'=>10,'download'=>28],'daily native stats and monthly rollup');
+$n=DB::table('v2_server')->where('id',11)->first();check([(int)$n->u,(int)$n->d]===[10,28]&&DB::table('xse_native_quota_pending')->count()===2,'raw node totals and durable quota markers');
+reject(fn()=>settle(1,11,$report,[array_replace($a,['upload'=>4]),$b],$g),'same ID changed body');
+reject(fn()=>settle(1,11,str_repeat('c',32),[$a],[1=>$g2[1]]),'foreign grant');
+reject(fn()=>settle(1,11,str_repeat('d',32),[$a,$b],[1=>$g[1],2=>str_repeat('f',64)]),'second-row failure');
+check(totals(1)===[6,18]&&totals(2)===[14,38]&&DB::table('xse_native_receipts')->count()===1&&NativeBilling::monthly('server',11,$now)===['upload'=>10,'download'=>28],'rollback of prior row, stats, marker and receipt');
+DB::table('v2_user')->where('id',2)->update(['reset_count'=>1,'last_reset_at'=>$now,'u'=>0,'d'=>0]);
+reject(fn()=>settle(1,11,str_repeat('e',32),[$b],[2=>$g[2]]),'old quota epoch');
+check(totals(2)===[0,0],'no debit into new quota period');
+$obs=str_repeat('a',32);locked(1,fn()=>NativeReceipt::recordLocked(1,11,$obs,[$a]));
+reject(fn()=>settle(1,11,$obs,[$a],[1=>$g[1]]),'observational report conversion');
+reject(fn()=>locked(1,fn()=>NativeReceipt::recordLocked(1,11,$report,[$a,$b])),'charged report conversion');
+settle(2,12,str_repeat('1',32),[['user_id'=>1,'upload'=>38,'download'=>0]],[1=>$g2[1]]);
+check(totals(1)===[82,18]&&!isset(grants(11,1)[1])&&!isset(grants(12,2)[1]),'shared quota deduction makes both node snapshots deny exhausted user');
+// Fractional rate and residual carry. Actual pinned MySQL stat column must
+// reject this before any debit, then test a deliberately widened CI column.
+DB::table('v2_server')->where('id',11)->update(['rate'=>'1.25']);
+if($driver==='mysql'){
+    reject(fn()=>grants(11,1),'native MySQL stat rate precision');
+    DB::statement('ALTER TABLE v2_stat_user MODIFY server_rate DECIMAL(10,2) NOT NULL');
+}
+$ng=grants(11,1);
+foreach(['2','3','4','5'] as $hex)settle(1,11,str_repeat($hex,32),[['user_id'=>2,'upload'=>1,'download'=>1]],[2=>$ng[2]]);
+check(totals(2)===[5,5],'fractional byte carry across reports');
+check(NativeBilling::monthly('user',2,$now)===['upload'=>19,'download'=>43],'weighted historical statistics preserved across quota reset');
+$config->set('snell-extension.native_billing_preview',false);
+reject(fn()=>settle(1,11,str_repeat('6',32),[['user_id'=>2,'upload'=>1,'download'=>0]],[2=>$ng[2]]),'disabled billing gate');
+$config->set('snell-extension.native_billing_preview',true);
+$m=require $argv[1].'/database/migrations/2026_12_01_000003_create_xse_billing_tables.php';
+try{$m->down();throw new RuntimeException('charged history rollback allowed');}catch(RuntimeException $e){if($e->getMessage()!=='Refusing to discard charged receipt history')throw $e;}
+check(DB::table('xse_native_receipts')->where('charged',true)->count()===6,'charged receipts preserved');
+// MySQL actual separate connections: concurrent retries of identical report,
+// then independent scopes charging a common user. SQLite is covered by
+// transaction/rollback fixtures only (not simultaneous writers).
+if($driver==='mysql'){
+    DB::table('v2_user')->where('id',2)->update(['transfer_enable'=>10000]);
+    $g=grants(11,1);$g2=grants(12,2);
+    $jobs=[[1,11,str_repeat('7',32),$g[2]],[1,11,str_repeat('7',32),$g[2]],[2,12,str_repeat('8',32),$g2[2]]];
+    DB::disconnect();
+    $children=[];
+    foreach($jobs as [$scope,$node,$rid,$grant]){
+        $pid=pcntl_fork();
+        if($pid===-1)throw new RuntimeException('fork failed');
+        if($pid===0){
+            try{DB::reconnect();settle($scope,$node,$rid,[['user_id'=>2,'upload'=>4,'download'=>4]],[2=>$grant]);DB::disconnect();exit(0);}
+            catch(Throwable $e){fwrite(STDERR,$e->getMessage().PHP_EOL);exit(1);}
+        }
+        $children[]=$pid;
+    }
+    foreach($children as $pid){pcntl_waitpid($pid,$status);check(pcntl_wifexited($status)&&pcntl_wexitstatus($status)===0,'concurrent worker success');}
+    DB::reconnect();
+    check(totals(2)===[18,18]&&DB::table('xse_native_receipts')->where('charged',true)->count()===8,'concurrent duplicate and cross-scope user locks');
+}
+echo "PASS $driver transactional billing suite\n";
