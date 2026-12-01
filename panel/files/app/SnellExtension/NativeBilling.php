@@ -44,7 +44,7 @@ final class NativeBilling
         $driver=DB::connection()->getDriverName();
         if(!in_array($driver,['mysql','sqlite'],true))throw new \DomainException('Unsupported billing database');
         if($driver==='mysql'&&$units%100!==0){
-            // Pinned upstream DECIMAL(10,0) silently rounds server_rate.
+            // Older deployed DECIMAL columns may silently round server_rate.
             // Never change production native schema automatically.
             $col=DB::selectOne("SELECT NUMERIC_SCALE AS scale_value FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='v2_stat_user' AND COLUMN_NAME='server_rate'");
             if(!$col||(int)$col->scale_value<2)throw new \DomainException('Native stat rate column requires two decimal places');

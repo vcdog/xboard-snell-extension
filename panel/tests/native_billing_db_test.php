@@ -74,11 +74,16 @@ reject(fn()=>settle(1,11,$obs,[$a],[1=>$g[1]]),'observational report conversion'
 reject(fn()=>locked(1,fn()=>NativeReceipt::recordLocked(1,11,$report,[$a,$b])),'charged report conversion');
 settle(2,12,str_repeat('1',32),[['user_id'=>1,'upload'=>38,'download'=>0]],[1=>$g2[1]]);
 check(totals(1)===[82,18]&&!isset(grants(11,1)[1])&&!isset(grants(12,2)[1]),'shared quota deduction makes both node snapshots deny exhausted user');
-// Fractional rate and residual carry. Actual pinned MySQL stat column must
-// reject this before any debit, then test a deliberately widened CI column.
+// Laravel Blueprint decimal defaults depend on framework version.
+// Inspect actual schema, then deliberately exercise the incompatible
+// legacy precision in the disposable database before restoring two digits.
 DB::table('v2_server')->where('id',11)->update(['rate'=>'1.25']);
 if($driver==='mysql'){
-    reject(fn()=>grants(11,1),'native MySQL stat rate precision');
+    $scale=(int)DB::selectOne("SELECT NUMERIC_SCALE AS scale_value FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='v2_stat_user' AND COLUMN_NAME='server_rate'")->scale_value;
+    echo "INFO pinned MySQL native stat rate scale=$scale\n";
+    if($scale>=2){check(isset(grants(11,1)[2]),'native fractional stat rate supported');}
+    DB::statement('ALTER TABLE v2_stat_user MODIFY server_rate DECIMAL(10,0) NOT NULL');
+    reject(fn()=>grants(11,1),'legacy MySQL stat rate precision');
     DB::statement('ALTER TABLE v2_stat_user MODIFY server_rate DECIMAL(10,2) NOT NULL');
 }
 $ng=grants(11,1);
