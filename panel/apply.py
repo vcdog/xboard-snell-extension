@@ -72,6 +72,19 @@ def patches(root):
         $router->post('server/snell/sync', [\\App\\SnellExtension\\AgentController::class, 'sync'])->middleware('throttle:120,1');
         $router->group([
             'prefix' => 'server/machine',''')])
+    patch('app/Console/Kernel.php',[
+        ("        // reset\n", '''        // Snell preview maintenance: explicit opt-in only.
+        if (filter_var(config('snell-extension.native_preview', false), FILTER_VALIDATE_BOOLEAN)) {
+            if (filter_var(config('snell-extension.native_archive', false), FILTER_VALIDATE_BOOLEAN)) {
+                $schedule->command('snell:native-archive --days=30 --limit=200')->hourly()->onOneServer()->withoutOverlapping(60);
+            }
+            if (filter_var(config('snell-extension.native_quota_schedule', false), FILTER_VALIDATE_BOOLEAN)
+                && filter_var(config('snell-extension.native_quota_bridge', false), FILTER_VALIDATE_BOOLEAN)) {
+                $schedule->command('snell:native-quota-bridge --limit=200')->everyMinute()->onOneServer()->withoutOverlapping(5);
+            }
+        }
+        // reset
+''')])
     # Add only a new branch to the existing generation loop. Preserve custom templates.
     patch('app/Protocols/Surge.php',[
         ('        Server::TYPE_HTTP,','        Server::TYPE_HTTP,\n        Server::TYPE_SNELL,'),

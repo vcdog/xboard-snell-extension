@@ -207,6 +207,14 @@ check(settle(1,11,$report,[$a,$b],$archivedGrants)['status']==='duplicate','arch
 check(locked(1,fn()=>NativeReceipt::recordLocked(1,11,$obs,[$a]))['status']==='duplicate','archived observational retry');
 reject(fn()=>settle(1,11,$report,[array_replace($a,['upload'=>4]),$b],$archivedGrants),'archived receipt changed digest');
 check(totals(1)===$prior&&totals(2)===$prior2,'archived retries never debit again');
+// Scheduled sweep is bounded across scopes and preserves fresh reports.
+$oldScope2=DB::table('xse_native_receipts')->where('scope_id',2)->orderBy('id')->first();
+DB::table('xse_native_receipts')->where('id',$oldScope2->id)->update(['received_at'=>$now-172800]);
+check(NativeLedger::archiveSweep($now-86400,1)===1,'scheduled archive bounded batch');
+check(NativeLedger::detail(2,$oldScope2->report_id)['archived_at']>0,'scheduled archive cross-scope detail');
+check(NativeLedger::archiveSweep($now-86400,1)===0,'scheduled archive retry excludes fresh receipts');
+try{NativeLedger::archiveSweep($now,1);throw new RuntimeException('unsafe cutoff accepted');}
+catch(InvalidArgumentException $e){echo "PASS scheduled archive rejects unsafe cutoff\n";}
 $archiveId=DB::table('xse_native_receipts')->where('scope_id',1)->where('report_id',$report)->value('id');
 DB::table('xse_native_receipt_archive')->where('receipt_id',$archiveId)->update(['payload'=>'corrupt']);
 reject(fn()=>NativeLedger::detail(1,$report),'archive corruption');

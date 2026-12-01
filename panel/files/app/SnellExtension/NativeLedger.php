@@ -38,6 +38,23 @@ final class NativeLedger
         },3);
     }
 
+    // Bounded scheduled sweep; the oldest eligible scopes are selected first.
+    // Each scope has its own atomic archive transaction. Never delete identity.
+    public static function archiveSweep(int $cutoff,int $limit=200): int {
+        if($cutoff<1||$cutoff>time()-86400||$limit<1||$limit>500)
+            throw new \InvalidArgumentException('Invalid archive age or batch');
+        $scopes=DB::table('xse_native_receipts')->where('archived_at',0)
+            ->where('received_at','<=',$cutoff)->groupBy('scope_id')
+            ->orderByRaw('MIN(received_at) ASC')->orderBy('scope_id')->limit($limit)
+            ->pluck('scope_id');
+        $total=0;
+        foreach($scopes as $scope){
+            if($total>=$limit)break;
+            $total+=self::archive((int)$scope,$cutoff,$limit-$total);
+        }
+        return $total;
+    }
+
     public static function detail(int $scope,string $report): array {
         if($scope<1||!preg_match('/^[a-f0-9]{32}$/D',$report))throw new \InvalidArgumentException('Invalid receipt identity');
         return DB::transaction(function()use($scope,$report){
