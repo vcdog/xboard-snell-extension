@@ -13,7 +13,7 @@ if(($argv[1]??'')==='preflight'){
     if($pdo->query('SHOW TABLES')->fetchAll())throw new RuntimeException('Expected empty disposable HTTP database');
     echo "PASS empty isolated HTTP database $version\n";exit;
 }
-if(!in_array($argv[1]??'',['seed','verify','verify-node','seed-barrier','verify-barrier','seed-quota','verify-quota','seed-watch','verify-watch','seed-compat','verify-compat','seed-compat-wire','verify-compat-wire','seed-lifecycle','verify-lifecycle'],true)||count($argv)!==4)throw new RuntimeException('Invalid fixture mode');
+if(!in_array($argv[1]??'',['seed','verify','verify-node','seed-barrier','verify-barrier','seed-quota','verify-quota','seed-watch','verify-watch','seed-compat','verify-compat','seed-compat-wire','verify-compat-wire','seed-lifecycle','verify-lifecycle','seed-product','verify-product'],true)||count($argv)!==4)throw new RuntimeException('Invalid fixture mode');
 $root=realpath($argv[2]);$file=$argv[3];
 if(!$root||basename($root)!=='upstream-panel'||!is_dir(dirname($file))||realpath(dirname($file))!==realpath(getenv('RUNNER_TEMP')))
     throw new RuntimeException('Invalid fixture path');
@@ -32,7 +32,37 @@ if(config('app.env')!=='testing'||config('app.debug')!==false||
     config('database.connections.mysql.username')!=='xse_ci')throw new RuntimeException('Unexpected Laravel fixture config');
 function expect(bool $v,string $label):void{if(!$v)throw new RuntimeException($label);echo "PASS $label\n";}
 function totals(int $id):array{$u=DB::table('v2_user')->where('id',$id)->first();return [(int)$u->u,(int)$u->d];}
-if($argv[1]==='seed-lifecycle'){
+if($argv[1]==='seed-product'){
+    expect(config('snell-extension.billing_mode')==='native_compatible'&&config('snell-extension.native_product_admin')&&
+        !config('snell-extension.native_period_fence'),'managed product compatible fixture');
+    $now=time();
+    foreach([16,17] as $id)DB::table('v2_server_group')->insert(['id'=>$id,'name'=>'isolated product '.$id,'created_at'=>$now,'updated_at'=>$now]);
+    DB::table('v2_plan')->insert(['id'=>8,'name'=>'product fixture','group_id'=>16,'transfer_enable'=>1000,'reset_traffic_method'=>0,'created_at'=>$now,'updated_at'=>$now]);
+    foreach([14,15] as $id)DB::table('v2_user')->insert(['id'=>$id,'email'=>'fixture'.$id.'@example.invalid','password'=>str_repeat('x',60),
+        'uuid'=>sprintf('123e4567-e89b-42d3-a456-%012d',$id),'token'=>str_repeat($id===14?'e':'f',32),
+        'group_id'=>16,'plan_id'=>8,'expired_at'=>$now+3600,'transfer_enable'=>100000,'speed_limit'=>100,'device_limit'=>2,
+        'created_at'=>$now,'updated_at'=>$now]);
+    $admin=User::findOrFail(3)->createToken('xse-product-ci-admin')->plainTextToken;
+    $ordinary=User::findOrFail(15)->createToken('xse-product-ci-ordinary')->plainTextToken;
+    umask(0077);file_put_contents($file,json_encode(['admin_token'=>$admin,'ordinary_token'=>$ordinary],JSON_THROW_ON_ERROR),LOCK_EX);chmod($file,0600);
+}elseif($argv[1]==='verify-product'){
+    $b=DB::table('xse_native_nodes')->where('product_managed',true)->first();
+    expect($b&&DB::table('xse_native_nodes')->where('product_managed',true)->count()===1&&
+        (int)$b->product_revision===5&&$b->product_activated_at>0&&$b->product_retired_at>0&&!$b->enabled&&$b->billing_enabled,
+        'managed node lifecycle and retirement retained');
+    $n=Server::findOrFail($b->node_id);
+    expect($n->name==='m6 product fixture edited'&&array_map('intval',$n->group_ids)===[16]&&
+        !$n->show&&!$n->enabled&&!$n->machine_id&&!$n->parent_id,'native group linkage without native publication');
+    expect((int)$n->u===4&&(int)$n->d===4&&totals(14)===[8,8]&&totals(15)===[0,0],
+        'actual binary raw counters and 2x native user debit, excluded user unchanged');
+    expect(\App\SnellExtension\NativeBilling::monthly('user',14,time())===['upload'=>8,'download'=>8],
+        'actual binary native daily statistics counted once');
+    expect(DB::table('xse_native_billing_grants')->where('node_id',$n->id)->count()===1&&
+        DB::table('xse_native_receipts')->where('node_id',$n->id)->where('charged',true)->count()>=1&&
+        DB::table('xse_native_reconciliation')->where('node_id',$n->id)->count()===0&&
+        DB::table('xse_native_scopes')->where('id',$b->scope_id)->where('enabled',true)->exists(),
+        'retired scope preserves grant and paid receipt replay without reconciliation');
+}elseif($argv[1]==='seed-lifecycle'){
     expect(config('snell-extension.billing_mode')==='native_compatible'&&!config('snell-extension.native_period_fence'),'native-compatible lifecycle profile');
     $now=time();
     admin_setting(['plan_change_enable'=>1,'surplus_enable'=>0,'new_order_event_id'=>0,'renew_order_event_id'=>0,'change_order_event_id'=>0]);

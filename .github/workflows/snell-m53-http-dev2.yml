@@ -9,7 +9,7 @@ jobs:
   laravel-mariadb-http:
     name: Laravel MariaDB HTTP (${{ matrix.redis_mode }})
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -73,7 +73,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: vcdog/Xboard-Node
-          ref: 3e22971f4cd40ed1d87852faa6bca77c1353ed61
+          ref: 7dc0cf3e4e8c724dfa5274655bcd9d1005bc921b
           path: upstream-node
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -231,6 +231,28 @@ jobs:
           trap 'kill "$pid" 2>/dev/null || true; rm -f "$RUNNER_TEMP/xse-lifecycle.json"' EXIT
           python3 panel/tests/native_lifecycle_e2e.py "$RUNNER_TEMP/xse-lifecycle.json"
           php panel/tests/native_http_fixture.php verify-lifecycle upstream-panel "$RUNNER_TEMP/xse-lifecycle.json"
+      - name: M6 actual native admin creation and independent Snell executable
+        shell: bash
+        env:
+          XSE_BILLING_MODE: 'native_compatible'
+          XSE_NATIVE_PERIOD_FENCE: 'false'
+          XSE_NATIVE_BILLING_USERS: '14'
+          XSE_NATIVE_PRODUCT_ADMIN: 'true'
+          XSE_PRODUCT_HTTP_CI: '1'
+          APP_URL: http://127.0.0.1:18088
+        run: |
+          set -euo pipefail
+          php panel/tests/native_http_fixture.php seed-product upstream-panel "$RUNNER_TEMP/xse-product.json"
+          (cd upstream-panel && exec php artisan serve --host=127.0.0.1 --port=18088 --no-reload) > "$RUNNER_TEMP/xse-product.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; rm -f "$RUNNER_TEMP/xse-product.json"' EXIT
+          for attempt in $(seq 1 30); do
+            if (echo > /dev/tcp/127.0.0.1/18088) 2>/dev/null; then break; fi
+            if ! kill -0 "$pid" 2>/dev/null; then echo "Laravel product fixture failed to start"; exit 1; fi
+            sleep 1
+          done
+          (cd upstream-node && XSE_HTTP_FIXTURE="$RUNNER_TEMP/xse-product.json" bash scripts/snell-dev2-node-psk.sh ../upstream-core)
+          php panel/tests/native_http_fixture.php verify-product upstream-panel "$RUNNER_TEMP/xse-product.json"
       - name: Remove disposable Redis socket container
         if: always() && matrix.redis_mode == 'socket-8.10.3'
         run: docker rm -f xse-redis-socket-ci || true

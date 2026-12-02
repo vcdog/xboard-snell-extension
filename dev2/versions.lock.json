@@ -684,9 +684,15 @@
     "tag_created": false,
     "stage": "productization_preview",
     "admin_api_candidate": true,
-    "standalone_node_candidate": "b014f41f56083888ddc99679cbb2c5b7b55a43ac",
+    "standalone_node_candidate": "7dc0cf3e4e8c724dfa5274655bcd9d1005bc921b",
     "public_listener": false,
     "subscription_published": false,
-    "production_ready": false
+    "production_ready": false,
+    "admin_api_candidate_commit": "e054a2e0255cd760fcf8e56f0aad2bfdd38bbc5f",
+    "admin_api_matrix_run": 46839912026,
+    "admin_api_matrix_verified": true,
+    "node_initial_test_compile_failure": 46839586891,
+    "real_product_http_candidate": true,
+    "real_product_http_verified": false
   }
 }
