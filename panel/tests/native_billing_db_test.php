@@ -11,6 +11,7 @@ use App\SnellExtension\NativeLedger;
 use App\SnellExtension\NativeQuotaBridge;
 use App\SnellExtension\NativeReconciliation;
 use App\SnellExtension\NativeHistoricalReview;
+use App\SnellExtension\NativePeriodFence;
 use App\SnellExtension\NativeBillingPeriodConflict;
 use Illuminate\Config\Repository;
 use Illuminate\Container\Container;
@@ -55,7 +56,7 @@ $trafficMigration=require $argv[1].'/database/migrations/2026_03_28_161536_add_t
 // Avoid unrelated Artisan backfill jobs in the isolated test harness.
 Schema::table('v2_user',function(Blueprint $t){$t->integer('device_limit')->nullable();$t->integer('reset_count')->default(0);$t->integer('last_reset_at')->nullable();});
 Schema::table('v2_server',function(Blueprint $t){$t->boolean('enabled')->default(false);$t->integer('machine_id')->nullable();$t->boolean('rate_time_enable')->default(false);});
-foreach(['2026_12_01_000002_create_xse_native_tables.php','2026_12_01_000003_create_xse_billing_tables.php','2026_12_01_000004_add_xse_period_hash.php','2026_12_01_000005_archive_xse_receipts.php','2026_12_01_000006_create_xse_reconciliation.php','2026_12_02_000007_add_xse_isolated_outcomes.php','2026_12_02_000008_create_xse_reconciliation_decisions.php'] as $p){$m=require $argv[1].'/database/migrations/'.$p;$m->up();}
+foreach(['2026_12_01_000002_create_xse_native_tables.php','2026_12_01_000003_create_xse_billing_tables.php','2026_12_01_000004_add_xse_period_hash.php','2026_12_01_000005_archive_xse_receipts.php','2026_12_01_000006_create_xse_reconciliation.php','2026_12_02_000007_add_xse_isolated_outcomes.php','2026_12_02_000008_create_xse_reconciliation_decisions.php','2026_12_02_000009_create_xse_period_fences.php'] as $p){$m=require $argv[1].'/database/migrations/'.$p;$m->up();}
 function check($v,$label){if(!$v)throw new RuntimeException($label);echo "PASS $label\n";}
 function reject(callable $fn,string $label){try{$fn();throw new RuntimeException('Accepted '.$label);}catch(DomainException $e){echo "PASS rejected $label\n";}}
 function totals(int $id):array{$u=DB::table('v2_user')->where('id',$id)->first();return [(int)$u->u,(int)$u->d];}
@@ -268,5 +269,42 @@ $waiver=NativeHistoricalReview::resolve(1,$conflictID,2,$old['digest'],'waive',n
 check((int)$waiver['weighted_upload']===0&&(int)$waiver['weighted_download']===0&&totals(2)===$currentQuota&&NativeReconciliation::detail(1,$conflictID)['state']==='resolved','audited waiver without debit');
 check(count(NativeHistoricalReview::pending(1))===0&&count(NativeHistoricalReview::decisions(1,$mid))===1,'resolved evidence retained outside pending capacity');
 check(locked(1,fn()=>NativeBilling::settleLocked(1,11,$mid,$mix,$pair,true))===$isolated,'resolved mixed receipt remains immutable');
+// Explicit trigger installation, no DDL side effect from migration alone.
+check(NativePeriodFence::installedCount()===0,'period fence migration leaves native triggers untouched');
+$config->set('snell-extension.native_period_fence',true);
+reject(fn()=>grants(11,1),'fence enabled without installed triggers');
+NativePeriodFence::install();NativePeriodFence::install();
+check(NativePeriodFence::installedCount()===4,'four actual SQL period fences installed idempotently');
+$preFence=grants(11,1);
+check($preFence[1]!==$pair[1],'first fenced grant supersedes legacy grant');
+$generation=fn($kind,$id)=>(int)DB::table('xse_native_period_fences')->where('kind',$kind)->where('entity_id',$id)->value('generation');
+$uGeneration=$generation('user',1);
+DB::table('v2_user')->where('id',1)->update(['expired_at'=>$now+14400]);
+check($generation('user',1)===$uGeneration&&grants(11,1)[1]===$preFence[1],'ordinary renewal does not advance SQL period fence');
+$oldPlan=(int)DB::table('v2_user')->where('id',1)->value('plan_id');
+DB::table('v2_user')->where('id',1)->update(['plan_id'=>$oldPlan+10]);
+DB::table('v2_user')->where('id',1)->update(['plan_id'=>$oldPlan]);
+check($generation('user',1)===$uGeneration+2&&grants(11,1)[1]!==$preFence[1],'ABA plan mutation changes generation without intervening snapshot');
+$currentA=totals(1);
+$fencedOld=locked(1,fn()=>NativeBilling::settleLocked(1,11,bin2hex(random_bytes(16)),[$mix[0]],[1=>$preFence[1]],true));
+check($fencedOld['isolated_users']===[1]&&totals(1)===$currentA,'ABA old grant cannot debit new period');
+$latest=grants(11,1);
+$generationBefore=$generation('user',1);
+try{DB::transaction(function()use($oldPlan){DB::table('v2_user')->where('id',1)->update(['plan_id'=>$oldPlan+1]);throw new RuntimeException('rollback fixture');});}
+catch(RuntimeException $e){if($e->getMessage()!=='rollback fixture')throw $e;}
+check($generation('user',1)===$generationBefore&&grants(11,1)[1]===$latest[1],'native mutation rollback also rolls back period generation');
+DB::table('v2_user')->where('id',1)->update(['u'=>0,'d'=>0]);
+check($generation('user',1)===$generationBefore+1,'direct counter reset advances period without reset marker');
+$nodeBefore=grants(11,1);$nGeneration=$generation('node',11);
+DB::table('v2_server')->where('id',11)->update(['rate'=>'2.00']);
+DB::table('v2_server')->where('id',11)->update(['rate'=>'1.25']);
+check($generation('node',11)===$nGeneration+2&&grants(11,1)[1]!==$nodeBefore[1],'ABA node rate mutation changes grant generation');
+$nodeOld=locked(1,fn()=>NativeBilling::settleLocked(1,11,bin2hex(random_bytes(16)),[$mix[0]],[1=>$nodeBefore[1]],true));
+check($nodeOld['isolated_users']===[1]&&totals(1)===[0,0],'old node rate grant cannot debit after ABA');
+DB::table('v2_user')->where('id',3)->update(['plan_id'=>5]);
+check(!DB::table('xse_native_period_fences')->where('kind','user')->where('entity_id',3)->exists(),'unregistered native user unaffected by fence');
+$config->set('snell-extension.native_period_fence',false);
+reject(fn()=>grants(11,1),'active fence cannot silently downgrade');
+$config->set('snell-extension.native_period_fence',true);
 echo "PASS $driver transactional billing suite\n";
 if($driver==='mysql'){echo "PASS actual database version $version\n";}

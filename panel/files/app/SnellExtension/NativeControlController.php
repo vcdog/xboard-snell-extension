@@ -113,7 +113,7 @@ final class NativeControlController
             $s=self::scope($r);
             $b=DB::table('xse_native_nodes')->where('scope_id',$s->id)->where('node_id',$v['node_id'])->where('enabled',true)->first();
             abort_unless($b,404);
-            $n=Server::where('type','snell')->find($b->node_id);
+            $n=Server::where('type','snell')->lockForUpdate()->find($b->node_id);
             abort_unless($n && !$n->show && !$n->enabled && !$n->machine_id && !$n->parent_id && ($n->protocol_settings['backend']??'')==='native_preview',409);
             $p=$n->protocol_settings;
             $users=[];

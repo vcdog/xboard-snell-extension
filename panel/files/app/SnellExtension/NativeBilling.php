@@ -54,7 +54,7 @@ final class NativeBilling
         if(!in_array($driver,['mysql','sqlite'],true))throw new \DomainException('Unsupported billing database');
         NativeLedger::requireTransactional(['v2_user','v2_server','v2_stat_user','v2_stat_server',
             'xse_native_scopes','xse_native_nodes','xse_native_receipts','xse_native_receipt_archive',
-            'xse_native_billing_grants','xse_native_quota_pending','xse_native_reconciliation']);
+            'xse_native_billing_grants','xse_native_quota_pending','xse_native_reconciliation','xse_native_period_fences']);
         if($driver==='mysql'&&$units%100!==0){
             // Older deployed DECIMAL columns may silently round server_rate.
             // Never change production native schema automatically.
@@ -72,7 +72,14 @@ final class NativeBilling
 
     /** Caller holds authenticated scope lock and has obtained native eligible users. */
     public static function issueLocked(object $binding,Server $node,array $users): array {
+        // Lock the authoritative node before registering its rate epoch.
+        $node=Server::where('id',$node->id)->lockForUpdate()->first();
+        if(!$node||(int)$node->id!==(int)$binding->node_id)throw new \DomainException('Billing node changed');
         $units=self::requireGate($binding,$node);
+        $fence=NativePeriodFence::enabled();
+        if($fence)NativePeriodFence::assertInstalled();
+        $nodeGeneration=NativePeriodFence::generationLocked('node',(int)$node->id,$fence);
+        if(!$fence&&$nodeGeneration!==null)throw new \DomainException('Cannot disable an active period fence');
         $out=[];
         // Stable grants across refreshes; users outside explicit UAT list are not served.
         foreach($users as $entry){
@@ -86,11 +93,16 @@ final class NativeBilling
                 ||!in_array((string)$u->group_id,array_map('strval',$node->group_ids??[]),true))continue;
             $epoch=self::epoch($u);
             $period=self::period($u);
-            $id=hash('sha256',implode(':',['v2',(int)$binding->scope_id,(int)$binding->node_id,$uid,$period,$units]));
+            $userGeneration=NativePeriodFence::generationLocked('user',$uid,$fence);
+            if(!$fence&&$userGeneration!==null)throw new \DomainException('Cannot disable an active period fence');
+            $identity=['v2',(int)$binding->scope_id,(int)$binding->node_id,$uid,$period,$units];
+            if($fence){$identity[0]='v3';$identity[]=$userGeneration;$identity[]=$nodeGeneration;}
+            $id=hash('sha256',implode(':',$identity));
             if(!DB::table('xse_native_billing_grants')->where('grant_id',$id)->exists()){
                 if(DB::table('xse_native_billing_grants')->where('node_id',$binding->node_id)->count()>=100000)throw new \OverflowException('Grant capacity exhausted');
                 DB::table('xse_native_billing_grants')->insert(['grant_id'=>$id,'scope_id'=>$binding->scope_id,'node_id'=>$binding->node_id,
-                    'user_id'=>$uid,'epoch_hash'=>$epoch,'period_hash'=>$period,'rate_units'=>$units,'created_at'=>time()]);
+                    'user_id'=>$uid,'epoch_hash'=>$epoch,'period_hash'=>$period,'rate_units'=>$units,'created_at'=>time(),
+                    'user_generation'=>$userGeneration,'node_generation'=>$nodeGeneration]);
             }
             $entry['grant_id']=$id;
             $out[]=$entry;
@@ -153,6 +165,10 @@ final class NativeBilling
         $node=Server::where('id',$nodeId)->lockForUpdate()->first();
         if(!$node)throw new \DomainException('Unknown node');
         $units=self::requireGate($b,$node);
+        $fence=NativePeriodFence::enabled();
+        if($fence)NativePeriodFence::assertInstalled();
+        $nodeGeneration=NativePeriodFence::generationLocked('node',$nodeId,false);
+        if(!$fence&&$nodeGeneration!==null)throw new \DomainException('Cannot disable an active period fence');
         $now=time();$day=strtotime(date('Y-m-d',$now));
         $rate=sprintf('%d.%02d',intdiv($units,100),$units%100);
         $rawU=0;$rawD=0;$isolated=[];
@@ -164,7 +180,13 @@ final class NativeBilling
                 ->where('node_id',$nodeId)->where('user_id',$uid)->lockForUpdate()->first();
             $u=DB::table('v2_user')->where('id',$uid)->lockForUpdate()->first();
             if(!$g)throw new \DomainException('Unknown billing grant');
-            if($staged||!$u||(int)$g->rate_units!==$units||!(($g->period_hash??null)!==null?hash_equals($g->period_hash,self::period($u)):hash_equals($g->epoch_hash,self::epoch($u)))){
+            $userGeneration=NativePeriodFence::generationLocked('user',$uid,false);
+            $gUser=isset($g->user_generation)?(int)$g->user_generation:null;
+            $gNode=isset($g->node_generation)?(int)$g->node_generation:null;
+            if(!$fence&&($userGeneration!==null||$gUser!==null||$gNode!==null))
+                throw new \DomainException('Cannot disable an active period fence');
+            $wrongGeneration=$fence&&($gUser===null||$gNode===null||$userGeneration!==$gUser||$nodeGeneration!==$gNode);
+            if($staged||$wrongGeneration||!$u||(int)$g->rate_units!==$units||!(($g->period_hash??null)!==null?hash_equals($g->period_hash,self::period($u)):hash_equals($g->epoch_hash,self::epoch($u)))){
                 if(!$isolate)throw new NativeBillingPeriodConflict('Changed billing grant; reconcile pending report');
                 $isolated[]=$uid;
                 continue;
