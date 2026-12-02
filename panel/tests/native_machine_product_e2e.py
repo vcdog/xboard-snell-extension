@@ -50,6 +50,7 @@ machine = admin("/server/machine/save",{"name":"isolated native Machine CI"})["d
 scope_data = {"name":"managed machine fixture","kind":"machine","native_machine_id":machine}
 scope = admin("/snell/native/scope/create",scope_data)
 sid, token = scope["scope_id"], scope["token"]
+admin("/snell/native/enable",{"scope_id":sid,"enabled":True},409)
 check(scope["native_machine_id"]==machine,"native Machine reused, distinct scope credential")
 admin("/snell/native/scope/create",scope_data,409)
 admin("/snell/native/scope/create",dict(scope_data,kind="node"),422)
@@ -74,7 +75,9 @@ b=create(48102,"machine-b.example.invalid")["node_id"]
 admin("/snell/product/edit",{"scope_id":sid,"node_id":b,"revision":1,"name":"machine second edited",
     "group_ids":[16],"version":5,"mode":"default","rate":1})
 state(b,2,"enable")
-check(node("/inventory")["nodes"]==[a,b],"two independently managed nodes, unique machine ports")
+inv=node("/inventory")
+check(inv["nodes"]==[a,b] and inv["scope_id"]==sid and inv["kind"]=="machine" and inv["native_machine_id"]==machine,
+      "two independently managed nodes, verified native Machine identity and unique ports")
 g=snapshot(a)["users"]
 check(len(g)==1 and g[0]["id"]==14,"native group and synthetic billing allowlist retained")
 check(snapshot(b)["version"]==5,"independent node configuration")

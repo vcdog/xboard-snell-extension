@@ -119,6 +119,7 @@ final class NativeControlController
         DB::transaction(function()use($v){
             $s=DB::table('xse_native_scopes')->where('id',$v['scope_id'])->lockForUpdate()->first();
             abort_unless($s,404);
+            abort_if(NativeProductMachine::id($s)!==null,409,'Use managed Machine lifecycle');
             // Generic preview toggles cannot bypass managed lifecycle,
             // even if the product admin flag was turned off later.
             foreach(DB::table('xse_native_nodes')->where('scope_id',$s->id)->get() as $b)
@@ -143,7 +144,8 @@ final class NativeControlController
                 // stays valid when the original Machine is disabled/deleted.
                 $nodes=NativeProductMachine::inventory($s,$nodes);
             }
-            return self::reply(['scope_id'=>(int)$s->id,'kind'=>$s->kind,'nodes'=>$nodes]);
+            return self::reply(['scope_id'=>(int)$s->id,'kind'=>$s->kind,'nodes'=>$nodes]+
+                (NativeProductMachine::id($s)!==null?['native_machine_id'=>NativeProductMachine::id($s)]:[]));
         });
     }
     public function snapshot(Request $r)
