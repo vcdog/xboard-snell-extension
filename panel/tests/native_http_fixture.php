@@ -191,6 +191,13 @@ if($argv[1]==='seed-lifecycle'){
     foreach([8,9] as $uid)DB::table('v2_user')->insert(['id'=>$uid,'email'=>"fixture$uid@example.invalid",
         'password'=>str_repeat('x',60),'uuid'=>sprintf('123e4567-e89b-42d3-a456-%012d',$uid),'token'=>str_repeat((string)$uid,32),
         'group_id'=>11,'plan_id'=>3,'expired_at'=>$now+3600,'transfer_enable'=>100000,'created_at'=>$now,'updated_at'=>$now]);
+    // Already-exhausted user, deliberately outside the Snell allowlist.
+    // No observer mutation occurs while watching: the actual quota
+    // command must publish a hint even with an unchanged fingerprint.
+    DB::table('v2_user')->insert(['id'=>13,'email'=>'fixture13@example.invalid','password'=>str_repeat('x',60),
+        'uuid'=>'123e4567-e89b-42d3-a456-000000000013','token'=>str_repeat('a',32),'group_id'=>11,'plan_id'=>3,
+        'expired_at'=>$now+3600,'transfer_enable'=>1,'u'=>1,'d'=>0,'created_at'=>$now,'updated_at'=>$now]);
+    Redis::sadd('traffic:pending_check',13);
     $token=bin2hex(random_bytes(32));
     DB::table('xse_native_scopes')->insert(['id'=>6,'name'=>'watch fixture','kind'=>'node','token_hash'=>hash('sha256',$token),'enabled'=>true]);
     $n=new Server();$n->id=16;$n->name='watch fixture';$n->type='snell';$n->host='127.0.0.1';$n->port='24016';$n->server_port=24016;
@@ -203,6 +210,7 @@ if($argv[1]==='seed-lifecycle'){
     file_put_contents($file,json_encode(['scope_token'=>$token,'admin_token'=>$admin],JSON_THROW_ON_ERROR),LOCK_EX);
     chmod($file,0600);
 }elseif($argv[1]==='verify-watch'){
+    expect(!Redis::sismember('traffic:pending_check',13)&&totals(13)===[1,0],'original quota command consumed pending exhausted user without changing counters');
     expect(totals(8)===[4,4]&&totals(9)===[8,8],'watch real old/new and healthy native counters');
     $log=DB::table('v2_traffic_reset_logs')->where('user_id',8)->first();
     expect($log&&(int)$log->old_upload===4&&(int)$log->old_download===4,'watch-driven drain included old traffic');

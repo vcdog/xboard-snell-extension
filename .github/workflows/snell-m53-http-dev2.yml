@@ -73,7 +73,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: vcdog/Xboard-Node
-          ref: a0daf0a3fee220e0ae94949923a79b5668e3f682
+          ref: 3e22971f4cd40ed1d87852faa6bca77c1353ed61
           path: upstream-node
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -160,6 +160,7 @@ jobs:
           XSE_NATIVE_WATCH: 'true'
           XSE_NATIVE_WATCH_EVENTS: 'true'
           XSE_WATCH_HTTP_CI: '1'
+          XSE_WATCH_QUOTA_CI: '1'
           APP_URL: http://127.0.0.1:18084
         run: |
           set -euo pipefail
