@@ -71,6 +71,64 @@ def monthly(kind, uid):
     return call(ADMIN + "/snell/native/monthly?" + urllib.parse.urlencode(
         {"kind": kind, "id": uid, "month": f["month"]}), f["admin_token"])
 
+if len(sys.argv) == 3 and sys.argv[2] == "barrier":
+    tokens = f["scope_tokens"]
+    def scoped(i, route, data, expected=200):
+        return call(NODE + route, tokens[i], dict(data, node_id=12+i), expected)
+    def snap(i, drain=True, expected=200):
+        return scoped(i, "/snapshot", {"nonce":secrets.token_hex(16),"billing":True,"reset_drain":drain}, expected)
+    def users(s):
+        return {u["id"]:u["grant_id"] for u in s["users"]}
+    def charge(i, uid, grant, up, down):
+        req={"report_id":secrets.token_hex(16),"rows":[row(uid,up,down)],"grants":{str(uid):grant},"isolate":True}
+        return req, scoped(i,"/settle",req)
+    def reset(expected):
+        return call(ADMIN+"/traffic-reset/reset-user",f["admin_token"],{"user_id":4},expected)
+    def status(token=None, expected=200):
+        return call(ADMIN+"/snell/native/reset/status?user_id=4",token or f["admin_token"],expected=expected)
+    def ack(i,t,expected=200):
+        return scoped(i,"/drain/ack",{k:t[k] for k in ("request_id","grant_id","revision")},expected)
+    deadline=time.monotonic()+30
+    while True:
+        try:
+            call(NODE+"/inventory",None,{},401)
+            break
+        except urllib.error.URLError:
+            if time.monotonic()>=deadline:raise
+            time.sleep(.2)
+    snap(0,False,409)
+    before=[users(snap(i)) for i in range(2)]
+    check(all(set(u)=={4,5} for u in before),"two independent scope snapshots")
+    charge(0,4,before[0][4],4,4)  # weighted 5,5
+    charge(1,4,before[1][4],2,3)  # weighted 4,6
+    charge(1,5,before[1][5],1,1)
+    check(reset(409)["status"]=="reset_pending","real native reset defers")
+    status(f["ordinary_token"],403)
+    state=status()
+    check(state["pending"] and state["remaining"]==2 and state["generation_matches"],"administrator sees both participants")
+    s=[snap(i) for i in range(2)]
+    check(all(users(s[i])=={5:before[i][5]} for i in range(2)),"both scopes freeze only affected user")
+    t=[s[i]["drain_targets"][0] for i in range(2)]
+    ack(0,t[1],409)
+    ack(0,t[0])
+    check(status()["remaining"]==1 and reset(409)["status"]=="reset_pending","offline second scope prevents reset")
+    late,receipt=charge(0,4,before[0][4],1,4)  # weighted 1,5 => totals 10,16
+    check(receipt["charged"],"late old-period report settles during barrier")
+    ack(0,t[0],409)
+    t[0]=snap(0)["drain_targets"][0]
+    ack(0,t[0])
+    check(scoped(0,"/settle",late)["status"]=="duplicate" and status()["remaining"]==1,"lost receipt retry does not invalidate ACK")
+    ack(1,t[1])
+    check(status()["remaining"]==0,"both scopes confirmed")
+    reset(200)
+    check(not status()["pending"],"actual native reset completed")
+    new=[users(snap(i)) for i in range(2)]
+    check(all(new[i][4]!=before[i][4] and new[i][5]==before[i][5] for i in range(2)),"fresh epoch and unaffected user")
+    charge(0,4,new[0][4],4,4)
+    ack(0,t[0])
+    print("PASS real two-scope Laravel HTTP reset barrier",flush=True)
+    sys.exit(0)
+
 deadline = time.monotonic() + 30
 while True:
     try:

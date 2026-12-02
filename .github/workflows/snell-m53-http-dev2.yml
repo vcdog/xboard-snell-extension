@@ -119,6 +119,19 @@ jobs:
           php panel/tests/native_http_fixture.php verify upstream-panel "$RUNNER_TEMP/xse-http.json"
           (cd upstream-node && XSE_HTTP_FIXTURE="$RUNNER_TEMP/xse-http.json" bash scripts/snell-dev2-node-psk.sh ../upstream-core)
           php panel/tests/native_http_fixture.php verify-node upstream-panel "$RUNNER_TEMP/xse-http.json"
+      - name: Real Laravel two-scope reset barrier HTTP acceptance
+        shell: bash
+        env:
+          XSE_NATIVE_BILLING_USERS: '4,5'
+          XSE_NATIVE_RESET_BARRIER: 'true'
+        run: |
+          set -euo pipefail
+          php panel/tests/native_http_fixture.php seed-barrier upstream-panel "$RUNNER_TEMP/xse-barrier.json"
+          (cd upstream-panel && exec php artisan serve --host=127.0.0.1 --port=18080 --no-reload) > "$RUNNER_TEMP/xse-barrier.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; rm -f "$RUNNER_TEMP/xse-barrier.json"' EXIT
+          python3 panel/tests/native_http_e2e.py "$RUNNER_TEMP/xse-barrier.json" barrier
+          php panel/tests/native_http_fixture.php verify-barrier upstream-panel "$RUNNER_TEMP/xse-barrier.json"
       - name: Remove disposable Redis socket container
         if: always() && matrix.redis_mode == 'socket-8.10.3'
         run: docker rm -f xse-redis-socket-ci || true

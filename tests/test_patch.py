@@ -3,6 +3,16 @@
 import pathlib, subprocess, sys, tempfile, unittest
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 FIXTURES={
+'app/Http/Controllers/V2/Admin/TrafficResetController.php':'''<?php
+class TrafficResetController {
+    function resetUser($user,$success){
+            if (!$success) {
+                return false;
+            }
+        return true;
+    }
+}
+''',
 'app/Services/TrafficResetService.php':'''<?php
 class TrafficResetService {
     function performReset($user,$triggerSource){
@@ -99,6 +109,7 @@ class TestPatch(unittest.TestCase):
         reset=(self.root/'app/Services/TrafficResetService.php').read_text()
         self.assertIn('NativeResetBarrier::readyLocked',reset)
         self.assertIn('lockForUpdate()',reset)
+        self.assertIn('reset_pending',(self.root/'app/Http/Controllers/V2/Admin/TrafficResetController.php').read_text())
         kernel=(self.root/'app/Console/Kernel.php').read_text()
         self.assertIn("config('snell-extension.native_archive', false)",kernel)
         self.assertIn("config('snell-extension.native_quota_schedule', false)",kernel)

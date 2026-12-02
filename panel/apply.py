@@ -51,6 +51,7 @@ def patches(root):
             $router->get('/snell/native/monthly', [\\App\\SnellExtension\\NativeControlController::class, 'monthly']);
             $router->post('/snell/native/receipts/archive', [\\App\\SnellExtension\\NativeControlController::class, 'archiveReceipts']);
             $router->get('/snell/native/receipts/detail', [\\App\\SnellExtension\\NativeControlController::class, 'receiptDetail']);
+            $router->get('/snell/native/reset/status', [\\App\\SnellExtension\\NativeControlController::class, 'resetStatus']);
             $router->get('/snell/native/reconciliation/detail', [\\App\\SnellExtension\\NativeControlController::class, 'reconciliationDetail']);
             $router->get('/snell/native/reconciliation/pending', [\\App\\SnellExtension\\NativeControlController::class, 'reconciliationPending']);
             $router->post('/snell/native/reconciliation/resolve', [\\App\\SnellExtension\\NativeControlController::class, 'reconciliationResolve']);
@@ -76,6 +77,14 @@ def patches(root):
         $router->post('server/snell/sync', [\\App\\SnellExtension\\AgentController::class, 'sync'])->middleware('throttle:120,1');
         $router->group([
             'prefix' => 'server/machine',''')])
+    patch('app/Http/Controllers/V2/Admin/TrafficResetController.php',[
+        ('            if (!$success) {', '''            if (!$success) {
+            if (\\App\\SnellExtension\\NativeResetBarrier::appliesTo((int)$user->id)) {
+                $barrier = \\App\\SnellExtension\\NativeResetBarrier::status((int)$user->id);
+                if ($barrier['pending']) {
+                    return response()->json(['status'=>'reset_pending','barrier'=>$barrier], 409);
+                }
+            }''')])
     patch('app/Services/TrafficResetService.php',[
         ('        $oldUpload = $user->u ?? 0;', '''        // Preview-only drain barrier. Never wait for a node inside SQL.
         if (\\App\\SnellExtension\\NativeResetBarrier::appliesTo((int)$user->id)) {

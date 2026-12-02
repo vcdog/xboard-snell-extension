@@ -440,5 +440,36 @@ $legacy->group_ids=['9'];$legacy->rate='1.00';$legacy->show=false;$legacy->enabl
 check(!isset($reserve(11,1)[7]),'shared native protocol group fails closed even for hidden node');
 $legacy->delete();
 check(isset($reserve(11,1)[7]),'exclusive group can reserve after conflicting node removed');
+// Actual SQL concurrency with separate scoped connections, not sequential mocks.
+if($driver==='mysql'){
+    $config->set('snell-extension.native_billing_users','1,2,4,5,6,7,8');
+    $config->set('snell-extension.native_quota_users','5,6,7,8');
+    DB::table('v2_user')->insert(['id'=>8,'email'=>'fixture8@example.invalid','password'=>str_repeat('x',60),
+        'uuid'=>'123e4567-e89b-42d3-a456-000000000008','token'=>str_repeat('8',32),'group_id'=>9,'plan_id'=>1,
+        'expired_at'=>$now+3600,'transfer_enable'=>100,'created_at'=>$now,'updated_at'=>$now]);
+    DB::disconnect();$children=[];
+    foreach([[11,1],[12,2]] as [$node,$scope]){
+        $pid=pcntl_fork();if($pid===-1)throw new RuntimeException('fork failed');
+        if($pid===0){
+            try{
+                DB::reconnect();
+                for($i=0;$i<3;$i++){
+                    locked($scope,function()use($node){
+                        $n=Server::findOrFail($node);$b=DB::table('xse_native_nodes')->where('node_id',$node)->first();
+                        $u=ServerService::getAvailableUsers($n)->filter(fn($u)=>(int)$u->id===8)->map(fn($u)=>(array)$u)->values()->all();
+                        NativeBilling::issueLocked($b,$n,$u,true);
+                    });
+                }
+                DB::disconnect();exit(0);
+            }catch(Throwable $e){fwrite(STDERR,$e->getMessage().PHP_EOL);exit(1);}
+        }
+        $children[]=$pid;
+    }
+    foreach($children as $pid){pcntl_waitpid($pid,$status);check(pcntl_wifexited($status)&&pcntl_wexitstatus($status)===0,'concurrent reservation worker success');}
+    DB::reconnect();
+    $rows=DB::table('xse_native_quota_reservations')->where('user_id',8)->get();
+    check($rows->count()===2&&(int)$rows->sum('weighted_limit')===100&&totals(8)===[0,0],'concurrent two-scope reservation stays within global quota');
+}
+
 echo "PASS $driver transactional billing suite\n";
 if($driver==='mysql'){echo "PASS actual database version $version\n";}

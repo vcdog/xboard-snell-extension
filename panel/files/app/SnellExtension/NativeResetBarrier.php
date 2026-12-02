@@ -105,6 +105,28 @@ final class NativeResetBarrier
         return $rows->map(fn($t)=>['request_id'=>$t->request_id,'user_id'=>(int)$t->user_id,
             'grant_id'=>$t->grant_id,'revision'=>(int)$t->revision,'acked'=>$t->acked_at!==null,'conflicted'=>(bool)$t->conflicted])->all();
     }
+    /** Read-only operator view, no forced ACK or expiry-based release. */
+    public static function status(int $uid): array {
+        if($uid<1)throw new \InvalidArgumentException('Invalid reset user');
+        return DB::transaction(function()use($uid){
+            if(!DB::table('v2_user')->where('id',$uid)->lockForUpdate()->first())
+                throw new \DomainException('Unknown reset user');
+            $p=DB::table('xse_native_reset_barriers')->where('user_id',$uid)->where('state','pending')->lockForUpdate()->first();
+            if(!$p)return ['user_id'=>$uid,'pending'=>false];
+            $targets=DB::table('xse_native_reset_targets')->where('request_id',$p->request_id)->orderBy('id')->lockForUpdate()->get();
+            $current=NativePeriodFence::generationLocked('user',$uid,false);
+            $remaining=0;$conflicts=0;$items=[];
+            foreach($targets as $t){
+                if($t->acked_at===null)$remaining++;
+                if($t->conflicted)$conflicts++;
+                $items[]=['scope_id'=>(int)$t->scope_id,'node_id'=>(int)$t->node_id,'grant_id'=>$t->grant_id,
+                    'revision'=>(int)$t->revision,'acked_at'=>$t->acked_at===null?null:(int)$t->acked_at,'conflicted'=>(bool)$t->conflicted];
+            }
+            return ['user_id'=>$uid,'pending'=>true,'request_id'=>$p->request_id,
+                'generation'=>(int)$p->user_generation,'generation_matches'=>$current===(int)$p->user_generation,
+                'created_at'=>(int)$p->created_at,'remaining'=>$remaining,'conflicts'=>$conflicts,'targets'=>$items];
+        },3);
+    }
     /** ACK after local transport quiescence, durable final capture and settlement. */
     public static function acknowledgeLocked(int $scope,int $node,string $id,string $grant,int $revision): array {
         self::requireGate();

@@ -23,7 +23,7 @@ final class NativeQuotaReservation
     }
     public static function requiredLocked(int $uid): bool {
         return (self::enabled()&&self::selected($uid))||
-            DB::table(self::TABLE)->where('user_id',$uid)->exists();
+            DB::table(self::TABLE)->where('user_id',$uid)->lockForUpdate()->first()!==null;
     }
     private static function requireGate(int $uid): void {
         if(!self::enabled()||!self::selected($uid)||!NativePeriodFence::enabled()||
@@ -75,7 +75,7 @@ final class NativeQuotaReservation
             $unreserved=DB::table('xse_native_billing_grants as g')
                 ->leftJoin(self::TABLE.' as r','g.grant_id','=','r.grant_id')
                 ->where('g.user_id',$uid)->where('g.grant_id','!=',$g->grant_id)
-                ->whereNull('r.grant_id')->exists();
+                ->whereNull('r.grant_id')->lockForUpdate()->first(['g.grant_id'])!==null;
             if($unreserved)throw new \DomainException('Prior unreserved grants require reviewed migration');
             $now=time();
             DB::table(self::TABLE)->insert(['grant_id'=>$g->grant_id,'user_id'=>$uid,'user_generation'=>$g->user_generation,

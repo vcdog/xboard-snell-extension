@@ -193,6 +193,13 @@ final class NativeControlController
         }
     }
 
+    public function resetStatus(Request $r)
+    {
+        self::gate();
+        $v=$r->validate(['user_id'=>'required|integer|min:1']);
+        try{return self::reply(NativeResetBarrier::status((int)$v['user_id']));}
+        catch(\DomainException $e){abort(409,'Reset barrier unavailable');}
+    }
     public function drainTargets(Request $r)
     {
         $v=$r->validate(['node_id'=>'required|integer|min:1']);

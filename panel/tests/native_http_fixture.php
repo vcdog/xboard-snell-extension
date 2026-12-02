@@ -13,7 +13,7 @@ if(($argv[1]??'')==='preflight'){
     if($pdo->query('SHOW TABLES')->fetchAll())throw new RuntimeException('Expected empty disposable HTTP database');
     echo "PASS empty isolated HTTP database $version\n";exit;
 }
-if(!in_array($argv[1]??'',['seed','verify','verify-node'],true)||count($argv)!==4)throw new RuntimeException('Invalid fixture mode');
+if(!in_array($argv[1]??'',['seed','verify','verify-node','seed-barrier','verify-barrier'],true)||count($argv)!==4)throw new RuntimeException('Invalid fixture mode');
 $root=realpath($argv[2]);$file=$argv[3];
 if(!$root||basename($root)!=='upstream-panel'||!is_dir(dirname($file))||realpath(dirname($file))!==realpath(getenv('RUNNER_TEMP')))
     throw new RuntimeException('Invalid fixture path');
@@ -32,7 +32,39 @@ if(config('app.env')!=='testing'||config('app.debug')!==false||
     config('database.connections.mysql.username')!=='xse_ci')throw new RuntimeException('Unexpected Laravel fixture config');
 function expect(bool $v,string $label):void{if(!$v)throw new RuntimeException($label);echo "PASS $label\n";}
 function totals(int $id):array{$u=DB::table('v2_user')->where('id',$id)->first();return [(int)$u->u,(int)$u->d];}
-if($argv[1]==='seed'){
+if($argv[1]==='seed-barrier'){
+    expect(config('snell-extension.native_reset_barrier')===true,'explicit reset barrier HTTP fixture');
+    expect(DB::table('v2_user')->whereIn('id',[4,5])->count()===0,'fresh barrier users');
+    $now=time();
+    foreach([4,5] as $uid)DB::table('v2_user')->insert(['id'=>$uid,'email'=>"fixture$uid@example.invalid",
+        'password'=>str_repeat('x',60),'uuid'=>sprintf('123e4567-e89b-42d3-a456-%012d',$uid),'token'=>str_repeat((string)$uid,32),
+        'group_id'=>9,'plan_id'=>1,'expired_at'=>$now+3600,'transfer_enable'=>10000000,'created_at'=>$now,'updated_at'=>$now]);
+    $tokens=[];
+    foreach([2=>12,3=>13] as $scope=>$id){
+        $token=bin2hex(random_bytes(32));$tokens[]=$token;
+        DB::table('xse_native_scopes')->insert(['id'=>$scope,'name'=>'barrier fixture','kind'=>'node','token_hash'=>hash('sha256',$token),'enabled'=>true]);
+        $n=new Server();$n->id=$id;$n->name='barrier fixture';$n->type='snell';$n->host='127.0.0.1';$n->port=(string)(24000+$id);$n->server_port=24000+$id;
+        $n->group_ids=['9'];$n->rate=$scope===2?'1.25':'2.00';$n->show=false;$n->enabled=false;
+        $n->protocol_settings=['backend'=>'native_preview','version'=>6,'mode'=>'default'];$n->saveQuietly();
+        DB::table('xse_native_nodes')->insert(['node_id'=>$id,'scope_id'=>$scope,'endpoint_hash'=>hash('sha256','127.0.0.1:'.(24000+$id)),
+            'derivation_key_enc'=>Crypt::encryptString(bin2hex(random_bytes(32))),'enabled'=>true,'billing_enabled'=>true]);
+    }
+    $admin=User::findOrFail(3)->createToken('xse-barrier-ci')->plainTextToken;
+    $ordinary=User::findOrFail(5)->createToken('xse-barrier-ci')->plainTextToken;
+    umask(0077);
+    file_put_contents($file,json_encode(['scope_tokens'=>$tokens,'admin_token'=>$admin,'ordinary_token'=>$ordinary,
+        'month'=>date('Y-m'),'day'=>date('Y-m-d')],JSON_THROW_ON_ERROR),LOCK_EX);
+    chmod($file,0600);
+}elseif($argv[1]==='verify-barrier'){
+    expect(totals(4)===[5,5]&&totals(5)===[2,2],'new period debit and unaffected user counters');
+    $log=DB::table('v2_traffic_reset_logs')->where('user_id',4)->first();
+    expect($log&&(int)$log->old_upload===10&&(int)$log->old_download===16,'native reset log includes both nodes and late old usage');
+    expect(DB::table('v2_traffic_reset_logs')->where('user_id',4)->count()===1,'only one reset executed');
+    $b=DB::table('xse_native_reset_barriers')->where('user_id',4)->first();
+    expect($b&&$b->state==='completed'&&DB::table('xse_native_reset_targets')->where('request_id',$b->request_id)->whereNotNull('acked_at')->count()===2,
+        'two scoped ACKs persisted with completed native reset');
+    expect(DB::table('xse_native_receipts')->whereIn('scope_id',[2,3])->count()===5,'exact two-scope report identities');
+}elseif($argv[1]==='seed'){
     $expected=getenv('XSE_CI_REDIS_EXPECTED');
     $socket=getenv('XSE_CI_REDIS_SOCKET');
     $host=config('database.redis.default.host');
