@@ -47,9 +47,14 @@ if($argv[1]==='seed-product'){
     umask(0077);file_put_contents($file,json_encode(['admin_token'=>$admin,'ordinary_token'=>$ordinary,'subscription_token'=>User::findOrFail(14)->token,'ordinary_subscription_token'=>User::findOrFail(15)->token],JSON_THROW_ON_ERROR),LOCK_EX);chmod($file,0600);
 }elseif($argv[1]==='verify-product'){
     $b=DB::table('xse_native_nodes')->where('product_managed',true)->first();
-    expect($b&&DB::table('xse_native_nodes')->where('product_managed',true)->count()===1&&
-        (int)$b->product_revision===5&&$b->product_activated_at>0&&$b->product_retired_at>0&&!$b->enabled&&$b->billing_enabled,
-        'managed node lifecycle and retirement retained');
+    $managedCount=(int)DB::table('xse_native_nodes')->where('product_managed',true)->count();
+    $lifecycleOk=$b&&$managedCount===1&&(int)$b->product_revision===5&&
+        (int)$b->product_activated_at>0&&(int)$b->product_retired_at>0&&!(bool)$b->enabled&&(bool)$b->billing_enabled;
+    expect((bool)$lifecycleOk,'managed node lifecycle and retirement retained'.($lifecycleOk?'':'; evidence='.
+        json_encode(['count'=>$managedCount,'revision'=>$b?(int)$b->product_revision:null,
+            'activated'=>$b?(int)$b->product_activated_at:null,'retired'=>$b?(int)$b->product_retired_at:null,
+            'enabled'=>$b?(bool)$b->enabled:null,'billing_enabled'=>$b?(bool)$b->billing_enabled:null],
+            JSON_UNESCAPED_SLASHES)));
     $n=Server::findOrFail($b->node_id);
     expect($n->name==='m6 product fixture edited'&&array_map('intval',$n->group_ids)===[16]&&
         !$n->show&&!$n->enabled&&!$n->machine_id&&!$n->parent_id,'native group linkage without native publication');
