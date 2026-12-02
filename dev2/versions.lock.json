@@ -611,7 +611,7 @@
       46830769739,
       46830769846
     ],
-    "r2": "fixed_rate_source_and_unsupported_filter_guard_candidate",
+    "r2": "fixed_rate_source_and_unsupported_filter_guard_matrix_verified",
     "r3_native_http_jobs_verified": true,
     "r3_native_http_run": 46830954438,
     "r5_panel_device_http_verified": true,
@@ -620,7 +620,8 @@
     "r6_real_runtime_verified": false,
     "r6_node_contract_verified": true,
     "r6_node_ci": 46831414462,
-    "mixed_wire_node": "b309540c65cb304c48eed87d38cccc5e5ae931c4",
-    "mixed_wire_candidate": true
+    "mixed_wire_node": "6046665636438567041b019c6e3e9a23a0332995",
+    "mixed_wire_candidate": true,
+    "r2_panel_run": 46831708855
   }
 }
