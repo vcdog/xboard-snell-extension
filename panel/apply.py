@@ -85,7 +85,7 @@ def patches(root):
         $router->post('server/snell/native/ingress/ready', [\\App\\SnellExtension\\NativeControlController::class, 'ingressReady'])->middleware('throttle:120,1');
         $router->post('server/snell/native/devices', [\\App\\SnellExtension\\NativeControlController::class, 'devices'])->middleware('throttle:120,1');
         $router->post('server/snell/native/report', [\\App\\SnellExtension\\NativeControlController::class, 'report'])->middleware('throttle:120,1');
-        $router->post('server/snell/native/settle', [\\App\\SnellExtension\\NativeControlController::class, 'settle'])->middleware('throttle:120,1');
+        $router->post('server/snell/native/settle', [\\App\\SnellExtension\\NativeControlController::class, 'settle'])->middleware('throttle:360,1');
         $router->post('server/snell/native/quota/handoff', [\\App\\SnellExtension\\NativeControlController::class, 'quotaHandoff'])->middleware('throttle:120,1');
         $router->post('server/snell/native/drain/targets', [\\App\\SnellExtension\\NativeControlController::class, 'drainTargets'])->middleware('throttle:120,1');
         $router->post('server/snell/native/drain/ack', [\\App\\SnellExtension\\NativeControlController::class, 'drainAck'])->middleware('throttle:120,1');

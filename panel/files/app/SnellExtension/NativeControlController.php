@@ -103,7 +103,8 @@ final class NativeControlController
                 if($machineId!==null)NativeProductMachine::assertPort($s,(int)$v['port']);
             }else abort_if($machineId!==null,409,'Use managed Machine lifecycle');
             $count=DB::table('xse_native_nodes')->where('scope_id',$s->id)->count();
-            abort_if($count>=($s->kind==='node'?1:16),409,'Scope node capacity reached');
+            $capacity=$s->kind==='node'?1:NativeProductMachine::MAX_NODES;
+            abort_if($count>=$capacity,409,'Scope node capacity reached');
             $host=strtolower($v['host']);
             abort_if(Server::whereRaw('LOWER(host) = ?',[$host])->where('server_port',(int)$v['port'])->exists(),409,'Endpoint already registered');
             $n=new Server();

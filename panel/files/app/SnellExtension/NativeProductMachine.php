@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class NativeProductMachine
 {
+    public const MAX_NODES = 16;
     public static function id(object $scope): ?int
     {
         return isset($scope->native_machine_id)?(int)$scope->native_machine_id:null;
@@ -42,6 +43,7 @@ final class NativeProductMachine
 
     public static function inventory(object $scope,array $ids): array
     {
+        abort_unless(count($ids)<=self::MAX_NODES,409,'Native Machine inventory exceeds node capacity');
         if(!self::active($scope))return [];
         $rows=DB::table('xse_native_nodes as b')->join('v2_server as n','n.id','=','b.node_id')
             ->where('b.scope_id',$scope->id)->whereIn('b.node_id',$ids)->where('b.product_managed',true)
