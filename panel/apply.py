@@ -69,11 +69,25 @@ def patches(root):
         $router->post('server/snell/native/snapshot', [\\App\\SnellExtension\\NativeControlController::class, 'snapshot'])->middleware('throttle:120,1');
         $router->post('server/snell/native/report', [\\App\\SnellExtension\\NativeControlController::class, 'report'])->middleware('throttle:120,1');
         $router->post('server/snell/native/settle', [\\App\\SnellExtension\\NativeControlController::class, 'settle'])->middleware('throttle:120,1');
+        $router->post('server/snell/native/drain/targets', [\\App\\SnellExtension\\NativeControlController::class, 'drainTargets'])->middleware('throttle:120,1');
+        $router->post('server/snell/native/drain/ack', [\\App\\SnellExtension\\NativeControlController::class, 'drainAck'])->middleware('throttle:120,1');
         // Separate scoped bearer credentials; never use the global server token.
         $router->post('server/snell/register', [\\App\\SnellExtension\\AgentController::class, 'register'])->middleware('throttle:10,1');
         $router->post('server/snell/sync', [\\App\\SnellExtension\\AgentController::class, 'sync'])->middleware('throttle:120,1');
         $router->group([
             'prefix' => 'server/machine',''')])
+    patch('app/Services/TrafficResetService.php',[
+        ('        $oldUpload = $user->u ?? 0;', '''        // Preview-only drain barrier. Never wait for a node inside SQL.
+        if (\\App\\SnellExtension\\NativeResetBarrier::appliesTo((int)$user->id)) {
+          $user = User::where('id', $user->id)->lockForUpdate()->firstOrFail();
+          if (in_array($triggerSource, [TrafficResetLog::SOURCE_AUTO, TrafficResetLog::SOURCE_CRON], true) && !$user->shouldResetTraffic()) {
+            return false;
+          }
+          if (!\\App\\SnellExtension\\NativeResetBarrier::readyLocked((int)$user->id)) {
+            return false;
+          }
+        }
+        $oldUpload = $user->u ?? 0;''')])
     patch('app/Console/Kernel.php',[
         ("        // reset\n", '''        // Snell preview maintenance: explicit opt-in only.
         if (filter_var(config('snell-extension.native_preview', false), FILTER_VALIDATE_BOOLEAN)) {

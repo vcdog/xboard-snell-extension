@@ -280,7 +280,7 @@
       "distributed_device_reservations": false
     },
     "production_ready": false,
-    "actual_laravel_http_e2e": false,
+    "actual_laravel_http_e2e": true,
     "uncheckpointed_crash_bytes_durable": false,
     "database_matrix": {
       "required": [
@@ -364,7 +364,7 @@
       "final_pending_limit": 8,
       "publication_failure_test": true,
       "power_loss_or_real_enospc_verified": false,
-      "actual_laravel_http_e2e": false,
+      "actual_laravel_http_e2e": true,
       "production_ready": false,
       "historical_manual_review": true,
       "historical_automatic_attribution": false,
@@ -419,7 +419,7 @@
         "core": "7c011db9784758099c8ad24f2d728a2b11fc7088",
         "run_id": 46791307229,
         "node_run_id": 46791282118,
-        "ci": "pending",
+        "ci": "success",
         "production_ready": false
       },
       "remaining_gates": [
@@ -443,7 +443,7 @@
           "version": "8.10.3",
           "transport": "unix_socket",
           "source_image": "ghcr.io/cedar2025/xboard:e68fec5",
-          "status": "ci_pending"
+          "status": "verified"
         }
       ],
       "uat_reported": {
@@ -456,6 +456,18 @@
         "binary_version": "8.10.3",
         "runtime_transport": "unverified"
       },
+      "production_ready": false,
+      "runs": {
+        "panel": 46794738710,
+        "http": 46794738655,
+        "build": 46794738612
+      }
+    },
+    "reset_barrier": {
+      "panel_candidate": true,
+      "default_enabled": false,
+      "node_quiescence_verified": false,
+      "native_reset_http_verified": false,
       "production_ready": false
     }
   }

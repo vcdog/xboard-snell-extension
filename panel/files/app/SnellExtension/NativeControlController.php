@@ -183,6 +183,28 @@ final class NativeControlController
         }
     }
 
+    public function drainTargets(Request $r)
+    {
+        $v=$r->validate(['node_id'=>'required|integer|min:1']);
+        return DB::transaction(function()use($r,$v){
+            $s=self::scope($r);
+            try{return self::reply(['targets'=>NativeResetBarrier::targetsLocked((int)$s->id,(int)$v['node_id'])]);}
+            catch(\DomainException $e){abort(409,'Reset drain unavailable');}
+        },3);
+    }
+    public function drainAck(Request $r)
+    {
+        $v=$r->validate(['node_id'=>'required|integer|min:1','request_id'=>'required|regex:/^[a-f0-9]{32}$/D',
+            'grant_id'=>'required|regex:/^[a-f0-9]{64}$/D','revision'=>'required|integer|min:0']);
+        return DB::transaction(function()use($r,$v){
+            $s=self::scope($r);
+            try{return self::reply(NativeResetBarrier::acknowledgeLocked((int)$s->id,(int)$v['node_id'],
+                $v['request_id'],$v['grant_id'],(int)$v['revision']));}
+            catch(\InvalidArgumentException $e){abort(422,'Invalid reset ACK');}
+            catch(\DomainException $e){abort(409,'Reset ACK conflict');}
+        },3);
+    }
+
     public function reconciliationDetail(Request $r)
     {
         self::gate();

@@ -3,6 +3,14 @@
 import pathlib, subprocess, sys, tempfile, unittest
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 FIXTURES={
+'app/Services/TrafficResetService.php':'''<?php
+class TrafficResetService {
+    function performReset($user,$triggerSource){
+        $oldUpload = $user->u ?? 0;
+        return true;
+    }
+}
+''',
 'app/Console/Kernel.php':'''<?php
 class Kernel {
     function schedule($schedule): void {
@@ -88,6 +96,9 @@ class TestPatch(unittest.TestCase):
     def test_apply_restore(self):
         r=self.run_patch('--check');self.assertEqual(r.returncode,0,r.stderr);self.assertFalse(self.backup.exists())
         r=self.run_patch('--apply');self.assertEqual(r.returncode,0,r.stderr);self.assertTrue((self.root/'app/SnellExtension/Panel.php').exists());self.assertIn('TYPE_SNELL',(self.root/'app/Models/Server.php').read_text())
+        reset=(self.root/'app/Services/TrafficResetService.php').read_text()
+        self.assertIn('NativeResetBarrier::readyLocked',reset)
+        self.assertIn('lockForUpdate()',reset)
         kernel=(self.root/'app/Console/Kernel.php').read_text()
         self.assertIn("config('snell-extension.native_archive', false)",kernel)
         self.assertIn("config('snell-extension.native_quota_schedule', false)",kernel)

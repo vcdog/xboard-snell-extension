@@ -54,7 +54,7 @@ final class NativeBilling
         if(!in_array($driver,['mysql','sqlite'],true))throw new \DomainException('Unsupported billing database');
         NativeLedger::requireTransactional(['v2_user','v2_server','v2_stat_user','v2_stat_server',
             'xse_native_scopes','xse_native_nodes','xse_native_receipts','xse_native_receipt_archive',
-            'xse_native_billing_grants','xse_native_quota_pending','xse_native_reconciliation','xse_native_period_fences']);
+            'xse_native_billing_grants','xse_native_quota_pending','xse_native_reconciliation','xse_native_period_fences','xse_native_reset_barriers','xse_native_reset_targets']);
         if($driver==='mysql'&&$units%100!==0){
             // Older deployed DECIMAL columns may silently round server_rate.
             // Never change production native schema automatically.
@@ -91,6 +91,7 @@ final class NativeBilling
                 ||(int)$u->u >= (int)$u->transfer_enable
                 ||(int)$u->d >= (int)$u->transfer_enable-(int)$u->u
                 ||!in_array((string)$u->group_id,array_map('strval',$node->group_ids??[]),true))continue;
+            if(NativeResetBarrier::blockedLocked($uid))continue;
             $epoch=self::epoch($u);
             $period=self::period($u);
             $userGeneration=NativePeriodFence::generationLocked('user',$uid,$fence);
@@ -186,7 +187,9 @@ final class NativeBilling
             if(!$fence&&($userGeneration!==null||$gUser!==null||$gNode!==null))
                 throw new \DomainException('Cannot disable an active period fence');
             $wrongGeneration=$fence&&($gUser===null||$gNode===null||$userGeneration!==$gUser||$nodeGeneration!==$gNode);
-            if($staged||$wrongGeneration||!$u||(int)$g->rate_units!==$units||!(($g->period_hash??null)!==null?hash_equals($g->period_hash,self::period($u)):hash_equals($g->epoch_hash,self::epoch($u)))){
+            $conflict=$staged||$wrongGeneration||!$u||(int)$g->rate_units!==$units||!(($g->period_hash??null)!==null?hash_equals($g->period_hash,self::period($u)):hash_equals($g->epoch_hash,self::epoch($u)));
+            if($u)NativeResetBarrier::observeLocked($uid,$g->grant_id,$conflict);
+            if($conflict){
                 if(!$isolate)throw new NativeBillingPeriodConflict('Changed billing grant; reconcile pending report');
                 $isolated[]=$uid;
                 continue;

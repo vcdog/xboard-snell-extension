@@ -12,6 +12,7 @@ use App\SnellExtension\NativeQuotaBridge;
 use App\SnellExtension\NativeReconciliation;
 use App\SnellExtension\NativeHistoricalReview;
 use App\SnellExtension\NativePeriodFence;
+use App\SnellExtension\NativeResetBarrier;
 use App\SnellExtension\NativeBillingPeriodConflict;
 use Illuminate\Config\Repository;
 use Illuminate\Container\Container;
@@ -56,7 +57,7 @@ $trafficMigration=require $argv[1].'/database/migrations/2026_03_28_161536_add_t
 // Avoid unrelated Artisan backfill jobs in the isolated test harness.
 Schema::table('v2_user',function(Blueprint $t){$t->integer('device_limit')->nullable();$t->integer('reset_count')->default(0);$t->integer('last_reset_at')->nullable();});
 Schema::table('v2_server',function(Blueprint $t){$t->boolean('enabled')->default(false);$t->integer('machine_id')->nullable();$t->boolean('rate_time_enable')->default(false);});
-foreach(['2026_12_01_000002_create_xse_native_tables.php','2026_12_01_000003_create_xse_billing_tables.php','2026_12_01_000004_add_xse_period_hash.php','2026_12_01_000005_archive_xse_receipts.php','2026_12_01_000006_create_xse_reconciliation.php','2026_12_02_000007_add_xse_isolated_outcomes.php','2026_12_02_000008_create_xse_reconciliation_decisions.php','2026_12_02_000009_create_xse_period_fences.php'] as $p){$m=require $argv[1].'/database/migrations/'.$p;$m->up();}
+foreach(['2026_12_01_000002_create_xse_native_tables.php','2026_12_01_000003_create_xse_billing_tables.php','2026_12_01_000004_add_xse_period_hash.php','2026_12_01_000005_archive_xse_receipts.php','2026_12_01_000006_create_xse_reconciliation.php','2026_12_02_000007_add_xse_isolated_outcomes.php','2026_12_02_000008_create_xse_reconciliation_decisions.php','2026_12_02_000009_create_xse_period_fences.php','2026_12_02_000010_create_xse_reset_barriers.php'] as $p){$m=require $argv[1].'/database/migrations/'.$p;$m->up();}
 function check($v,$label){if(!$v)throw new RuntimeException($label);echo "PASS $label\n";}
 function reject(callable $fn,string $label){try{$fn();throw new RuntimeException('Accepted '.$label);}catch(DomainException $e){echo "PASS rejected $label\n";}}
 function totals(int $id):array{$u=DB::table('v2_user')->where('id',$id)->first();return [(int)$u->u,(int)$u->d];}
@@ -339,5 +340,53 @@ check(!DB::table('xse_native_period_fences')->where('kind','user')->where('entit
 $config->set('snell-extension.native_period_fence',false);
 reject(fn()=>grants(11,1),'active fence cannot silently downgrade');
 $config->set('snell-extension.native_period_fence',true);
+
+// Fresh fenced test user with two independent scoped nodes.
+$config->set('snell-extension.native_billing_users','1,2,4');
+$config->set('snell-extension.native_reset_barrier',true);
+DB::table('v2_user')->insert(['id'=>4,'email'=>'fixture4@example.invalid','password'=>str_repeat('x',60),
+    'uuid'=>'123e4567-e89b-42d3-a456-000000000004','token'=>str_repeat('4',32),'group_id'=>9,'plan_id'=>1,
+    'expired_at'=>$now+3600,'transfer_enable'=>100000,'created_at'=>$now,'updated_at'=>$now]);
+$drainA=grants(11,1)[4];$drainB=grants(12,2)[4];
+$resetCheck=function():bool{return DB::transaction(function(){
+    DB::table('v2_user')->where('id',4)->lockForUpdate()->first();
+    return NativeResetBarrier::readyLocked(4);
+},3);};
+$targets=fn($scope,$node)=>locked($scope,fn()=>NativeResetBarrier::targetsLocked($scope,$node));
+$ack=fn($scope,$node,$t)=>locked($scope,fn()=>NativeResetBarrier::acknowledgeLocked($scope,$node,$t['request_id'],$t['grant_id'],$t['revision']));
+check(!$resetCheck()&&!$resetCheck(),'reset defers and reuses durable barrier');
+check(DB::table('xse_native_reset_barriers')->where('user_id',4)->count()===1,'only one pending reset');
+check(!isset(grants(11,1)[4])&&!isset(grants(12,2)[4])&&isset(grants(11,1)[2]),'freeze affected user on both scopes only');
+$ta=$targets(1,11)[0];$tb=$targets(2,12)[0];
+check($ta['grant_id']===$drainA&&$tb['grant_id']===$drainB&&$ta['request_id']===$tb['request_id'],'scope-bound drain targets');
+reject(fn()=>$targets(1,12),'foreign drain node');
+reject(fn()=>$ack(1,11,$tb),'foreign drain ACK');
+check($ack(1,11,$ta)['acked']&&$ack(1,11,$ta)['acked']&&!$resetCheck(),'one ACK and retries cannot complete two-node reset');
+$rid=bin2hex(random_bytes(16));$rr=[['user_id'=>4,'upload'=>4,'download'=>4]];
+$before4=totals(4);
+settle(1,11,$rid,$rr,[4=>$drainA]);
+check(totals(4)===[$before4[0]+5,$before4[1]+5],'pending reset still settles old period');
+$ta2=$targets(1,11)[0];
+check(!$ta2['acked']&&$ta2['revision']===$ta['revision']+1,'late unique receipt invalidates prior ACK');
+reject(fn()=>$ack(1,11,$ta),'stale drain revision');
+$ack(1,11,$ta2);settle(1,11,$rid,$rr,[4=>$drainA]);
+check($targets(1,11)[0]['acked'],'duplicate receipt does not invalidate drain ACK');
+$config->set('snell-extension.native_reset_barrier',false);
+check(NativeResetBarrier::appliesTo(4)&&!isset(grants(11,1)[4]),'cannot bypass pending barrier by disabling gate');
+reject($resetCheck,'disabled barrier cannot complete');
+$config->set('snell-extension.native_reset_barrier',true);
+$ack(2,12,$tb);
+try{DB::transaction(function()use($resetCheck){check($resetCheck(),'all ACKs ready inside native transaction');throw new RuntimeException('reset rollback fixture');});}
+catch(RuntimeException $e){if($e->getMessage()!=='reset rollback fixture')throw $e;}
+check(DB::table('xse_native_reset_barriers')->where('user_id',4)->value('state')==='pending','failed reset rolls barrier completion back');
+DB::transaction(function()use($resetCheck,$now){
+    if(!$resetCheck())throw new RuntimeException('ready barrier refused');
+    DB::table('v2_user')->where('id',4)->update(['u'=>0,'d'=>0,'reset_count'=>1,'last_reset_at'=>$now]);
+},3);
+check(totals(4)===[0,0]&&$targets(1,11)===[]&&$ack(1,11,$ta2)['acked'],'completed reset and lost ACK recovery');
+$new4=grants(11,1)[4];
+check($new4!==$drainA&&grants(12,2)[4]!==$drainB,'new generation admitted after reset');
+$late4=locked(1,fn()=>NativeBilling::settleLocked(1,11,bin2hex(random_bytes(16)),$rr,[4=>$drainA],true));
+check($late4['isolated_users']===[4]&&totals(4)===[0,0],'post-reset late old traffic stays historical');
 echo "PASS $driver transactional billing suite\n";
 if($driver==='mysql'){echo "PASS actual database version $version\n";}
