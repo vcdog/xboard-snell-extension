@@ -709,7 +709,7 @@
     "native_admin_shell_api_verified": true,
     "restricted_private_ingress_candidate": true,
     "restricted_private_ingress_node_ci_verified": true,
-    "restricted_private_ingress_panel_http_verified": false,
+    "restricted_private_ingress_panel_http_verified": true,
     "real_react_integration": false,
     "browser_uat": false,
     "native_machine_multi_process_laravel_verified": false,
@@ -735,7 +735,7 @@
         },
         "panel_http": {
           "id": 46845206110,
-          "status": "pending"
+          "status": "success"
         }
       },
       "artifact": {
@@ -753,6 +753,42 @@
         "external firewall/reachability and general-purpose public ingress security validation",
         "real Surge/Mihomo client traffic and accounting reconciliation",
         "approved release/tag and production rollout decision"
+      ]
+    },
+    "cli_candidate": {
+      "panel": "4674499a24ce25439ef691239884debf210b3e10",
+      "node": "d1cd54c32efcf4907ef38b546b603abb4cae6381",
+      "core": "7c011db9784758099c8ad24f2d728a2b11fc7088",
+      "upstream": "e68fec50ef48d86f7666c5ff5e758f2a6e9fa313",
+      "production_ready": false,
+      "runs": {
+        "node": {
+          "id": 46849546523,
+          "status": "pending"
+        },
+        "panel_build": {
+          "id": 46849103840,
+          "status": "success"
+        },
+        "panel_matrix": {
+          "id": 46849103864,
+          "status": "success"
+        },
+        "panel_http": {
+          "id": 0,
+          "status": "pending"
+        }
+      },
+      "artifacts": {},
+      "amd64_runtime_verified": false,
+      "arm64_native_runtime_verified": false,
+      "arm64_cross_build_verified": false,
+      "actual_laravel_cli_verified": false,
+      "remaining": [
+        "latest compiled CLI CI and exact artifact digests",
+        "native ARM64 host runtime",
+        "legacy shell installation migration and reviewed helper update",
+        "live UAT and all M6.9 release gates"
       ]
     }
   }

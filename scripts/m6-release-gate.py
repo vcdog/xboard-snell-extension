@@ -16,6 +16,7 @@ PAYLOAD = {"xboard-node-snell", "install.sh", "xbctl-snell",
 RUNS = {"node", "panel_build", "panel_matrix", "panel_http"}
 MAX_ARCHIVE = 128 * 1024 * 1024
 MAX_UNPACKED = 256 * 1024 * 1024
+ARCHITECTURES = {"linux-amd64": 62, "linux-arm64": 183}
 
 
 def need(condition, message):
@@ -35,7 +36,8 @@ def verify_evidence(candidate, panel, node, core, mode):
     for key, supplied in (("panel", panel), ("node", node), ("core", core)):
         need(re.fullmatch(r"[0-9a-f]{40}", supplied) is not None
              and supplied == candidate.get(key), "revision mismatch: " + key)
-    need(candidate.get("architecture") == "linux-amd64", "unsupported architecture")
+    architecture = candidate.get("architecture")
+    need(architecture in ARCHITECTURES, "unsupported architecture")
     need(candidate.get("production_ready") is False, "unexpected release classification")
     runs = candidate["runs"]
     need(set(runs) == RUNS, "missing or unexpected CI evidence")
@@ -47,13 +49,32 @@ def verify_evidence(candidate, panel, node, core, mode):
     need(artifact["repository"] == "vcdog/Xboard-Node"
          and artifact["run_id"] == runs["node"]["id"]
          and type(artifact["id"]) is int and artifact["id"] > 0
-         and artifact["name"] == "xboard-node-snell-linux-amd64-m6-candidate"
+         and artifact["name"] == f"xboard-node-snell-{architecture}-m6-candidate"
          and re.fullmatch(r"[0-9a-f]{64}", artifact["sha256"]) is not None,
          "artifact provenance mismatch")
     return artifact
 
 
-def verify_archive(path, expected):
+def select_candidate(lock, candidate, architecture):
+    need(architecture in ARCHITECTURES, "unsupported architecture")
+    if candidate == "legacy":
+        row = lock["release_candidate"]
+        need(row["architecture"] == architecture, "legacy architecture mismatch")
+        return row
+    row = lock["cli_candidate"]
+    artifact = row["artifacts"].get(architecture)
+    need(artifact is not None, "compiled CLI artifact not verified or unavailable")
+    return dict(row, architecture=architecture, artifact=artifact)
+
+
+def verify_elf_header(header, architecture):
+    need(len(header) >= 20 and header[:4] == b"\x7fELF"
+         and header[4:6] == b"\x02\x01"
+         and int.from_bytes(header[18:20], "little") == ARCHITECTURES[architecture],
+         "compiled ELF architecture mismatch")
+
+
+def verify_archive(path, expected, compiled_architecture=None):
     need(path.is_file() and not path.is_symlink(), "archive must be a regular file")
     need(0 < path.stat().st_size <= MAX_ARCHIVE, "archive size out of bounds")
     with path.open("rb") as raw:
@@ -84,6 +105,9 @@ def verify_archive(path, expected):
             for name, digest in checks.items():
                 with archive.open(name) as stream:
                     need(sha256(stream) == digest, "payload checksum mismatch: " + name)
+                if compiled_architecture is not None and name in {"xbctl-snell", "xboard-node-snell"}:
+                    with archive.open(name) as stream:
+                        verify_elf_header(stream.read(20), compiled_architecture)
 
 
 def main():
@@ -95,10 +119,12 @@ def main():
     parser.add_argument("--core-sha", required=True)
     parser.add_argument("--archive", required=True, type=pathlib.Path)
     parser.add_argument("--mode", choices=("uat", "production"), default="uat")
+    parser.add_argument("--candidate", choices=("legacy", "cli"), default="legacy")
+    parser.add_argument("--architecture", choices=tuple(ARCHITECTURES), default="linux-amd64")
     args = parser.parse_args()
-    candidate = json.loads(args.manifest.read_text())["m6"]["release_candidate"]
+    candidate = select_candidate(json.loads(args.manifest.read_text())["m6"], args.candidate, args.architecture)
     artifact = verify_evidence(candidate, args.panel_sha, args.node_sha, args.core_sha, args.mode)
-    verify_archive(args.archive, artifact["sha256"])
+    verify_archive(args.archive, artifact["sha256"], args.architecture if args.candidate == "cli" else None)
     print("PASS: pinned CI evidence and exact Actions ZIP/payload checksums")
     print("UAT candidate only; no runtime, live environment, or production readiness claim.")
 

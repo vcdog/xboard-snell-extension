@@ -92,3 +92,6 @@ systemd service, native subscriptions and accounting after rollback.
 Do not create a production tag or enable auto-update. Record live UAT,
 client and rollback results against exact pinned revisions, then review
 all remaining blockers explicitly. Production readiness remains false.
+
+## M6.6-R compiled CLI candidates
+The previous `m6.release_candidate` remains the legacy Shell-CLI candidate. New compiled binaries use `m6.cli_candidate`, a separate lock and `scripts/m6-release-gate.py --candidate cli --architecture linux-amd64` (or `linux-arm64`) together with the exact pinned revisions and archive path. The gate refuses missing/unverified artifact or pending CI and verifies ELF headers of both executables against the selected architecture. ARM64 cross-build is not native runtime certification. Do not substitute legacy install arguments for the compiled bundle; both Node and CLI digests are required. The exact new build/HTTP evidence must be recorded after CI succeeds; pending entries do not authorize deployment.

@@ -24,8 +24,14 @@ class GateTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.path = pathlib.Path(self.temp.name) / "artifact.zip"
 
-    def make_archive(self, extra=None, wrong_sum=False, duplicate=False):
+    def make_archive(self, extra=None, wrong_sum=False, duplicate=False, elf_machine=None):
         content = {name: name.encode() for name in gate.PAYLOAD}
+        if elf_machine is not None:
+            header = bytearray(20)
+            header[:6] = b"\x7fELF\x02\x01"
+            header[18:20] = elf_machine.to_bytes(2, "little")
+            for name in ("xboard-node-snell", "xbctl-snell"):
+                content[name] = bytes(header)
         sums = "".join(hashlib.sha256(data).hexdigest() + "  " + name + "\n"
                        for name, data in sorted(content.items()))
         if wrong_sum:
@@ -58,6 +64,21 @@ class GateTests(unittest.TestCase):
         del self.candidate["runs"]["panel_http"]
         with self.assertRaises(ValueError):
             gate.verify_evidence(self.candidate, *self.rev, "uat")
+
+    def test_compiled_architecture_selection(self):
+        row = dict(self.candidate)
+        row["artifacts"] = {}
+        with self.assertRaises(ValueError):
+            gate.select_candidate({"cli_candidate": row}, "cli", "linux-arm64")
+        arm = dict(self.candidate["artifact"], name="xboard-node-snell-linux-arm64-m6-candidate")
+        row["artifacts"]["linux-arm64"] = arm
+        candidate = gate.select_candidate({"cli_candidate": row}, "cli", "linux-arm64")
+        self.assertEqual(gate.verify_evidence(candidate, *self.rev, "uat"), arm)
+        gate.verify_archive(self.path, self.make_archive(elf_machine=183), "linux-arm64")
+        with self.assertRaises(ValueError):
+            gate.verify_archive(self.path, self.make_archive(elf_machine=62), "linux-arm64")
+        with self.assertRaises(ValueError):
+            gate.verify_archive(self.path, self.make_archive(), "linux-amd64")
 
     def test_wrong_artifact_run(self):
         self.candidate["artifact"]["run_id"] = 99
