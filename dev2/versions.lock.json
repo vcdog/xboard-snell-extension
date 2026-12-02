@@ -757,6 +757,50 @@
     },
     "cli_candidate": {
       "panel": "c103e1d404a4c3bc0c0386650b3f9940258c40c1",
+      "panel_validation_revision": null,
+      "node": "20b346a30ffaaa0640cc1acead6d796904a96264",
+      "core": "7c011db9784758099c8ad24f2d728a2b11fc7088",
+      "upstream": "e68fec50ef48d86f7666c5ff5e758f2a6e9fa313",
+      "production_ready": false,
+      "runs": {
+        "node": {
+          "id": 46856659538,
+          "status": "pending",
+          "head_sha": "20b346a30ffaaa0640cc1acead6d796904a96264"
+        },
+        "panel_build": {
+          "id": 0,
+          "status": "pending",
+          "head_sha": null
+        },
+        "panel_matrix": {
+          "id": 0,
+          "status": "pending",
+          "head_sha": null
+        },
+        "panel_http": {
+          "id": 0,
+          "status": "pending",
+          "head_sha": null
+        }
+      },
+      "artifacts": {},
+      "amd64_runtime_verified": false,
+      "arm64_cross_build_verified": false,
+      "arm64_native_runtime_verified": false,
+      "actual_laravel_cli_verified": false,
+      "legacy_migration_verified": false,
+      "native_service_coexistence_verified": false,
+      "legacy_source_archive_verified": true,
+      "remaining": [
+        "migration-enabled Node CI and both downloaded artifact verifications",
+        "same-revision panel build, matrix, real Laravel CLI regression",
+        "native ARM64 host runtime",
+        "live UAT and all M6.9 release gates"
+      ]
+    },
+    "cli_previous_verified": {
+      "panel": "c103e1d404a4c3bc0c0386650b3f9940258c40c1",
       "node": "1907822007da6a65b8df771ff0a99894a9287bd3",
       "core": "7c011db9784758099c8ad24f2d728a2b11fc7088",
       "upstream": "e68fec50ef48d86f7666c5ff5e758f2a6e9fa313",
@@ -764,19 +808,23 @@
       "runs": {
         "node": {
           "id": 46849756875,
-          "status": "success"
+          "status": "success",
+          "head_sha": "1907822007da6a65b8df771ff0a99894a9287bd3"
         },
         "panel_build": {
           "id": 46850208575,
-          "status": "pending"
+          "status": "success",
+          "head_sha": "c103e1d404a4c3bc0c0386650b3f9940258c40c1"
         },
         "panel_matrix": {
           "id": 46850208617,
-          "status": "pending"
+          "status": "success",
+          "head_sha": "c103e1d404a4c3bc0c0386650b3f9940258c40c1"
         },
         "panel_http": {
           "id": 46850208480,
-          "status": "pending"
+          "status": "success",
+          "head_sha": "c103e1d404a4c3bc0c0386650b3f9940258c40c1"
         }
       },
       "artifacts": {
@@ -785,26 +833,29 @@
           "run_id": 46849756875,
           "id": 15588293777,
           "name": "xboard-node-snell-linux-amd64-m6-candidate",
-          "sha256": "d9b4e1f4aa348a96b3aed5090f01f4f0a2b1c7c53ece3f0392fc3395ca65580a"
+          "sha256": "d9b4e1f4aa348a96b3aed5090f01f4f0a2b1c7c53ece3f0392fc3395ca65580a",
+          "archive_verified": true
         },
         "linux-arm64": {
           "repository": "vcdog/Xboard-Node",
           "run_id": 46849756875,
           "id": 15589335328,
           "name": "xboard-node-snell-linux-arm64-m6-candidate",
-          "sha256": "28f6fc7fad7c73766b7fcb94e942540da9109d9d4145cb8bc0da9c1ff6e39117"
+          "sha256": "28f6fc7fad7c73766b7fcb94e942540da9109d9d4145cb8bc0da9c1ff6e39117",
+          "archive_verified": true
         }
       },
       "amd64_runtime_verified": true,
       "arm64_native_runtime_verified": false,
       "arm64_cross_build_verified": true,
-      "actual_laravel_cli_verified": false,
+      "actual_laravel_cli_verified": true,
       "remaining": [
-        "fixed-revision panel build, database matrix and real Laravel CLI UAT confirmation",
+        "legacy Shell installation migration and new candidate verification",
         "native ARM64 host runtime",
-        "legacy shell installation migration and reviewed helper update",
         "live UAT and all M6.9 release gates"
-      ]
+      ],
+      "panel_validation_revision": "c103e1d404a4c3bc0c0386650b3f9940258c40c1",
+      "legacy_migration_verified": false
     }
   }
 }

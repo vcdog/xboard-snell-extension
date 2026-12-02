@@ -95,3 +95,14 @@ all remaining blockers explicitly. Production readiness remains false.
 
 ## M6.6-R compiled CLI candidates
 The previous `m6.release_candidate` remains the legacy Shell-CLI candidate. New compiled binaries use `m6.cli_candidate`, a separate lock and `scripts/m6-release-gate.py --candidate cli --architecture linux-amd64` (or `linux-arm64`) together with the exact pinned revisions and archive path. The gate refuses missing/unverified artifact or pending CI and verifies ELF headers of both executables against the selected architecture. ARM64 cross-build is not native runtime certification. Do not substitute legacy install arguments for the compiled bundle; both Node and CLI digests are required. The exact new build/HTTP evidence must be recorded after CI succeeds; pending entries do not authorize deployment.
+
+### M6.6-R final acceptance: legacy migration and provenance
+The new CLI candidate includes the pinned legacy migration command (Node source 46150cf only). Stop/disable the old unit, reconcile pending accounting, and verify the old ZIP independently before using its three file hashes. The old exact amd64 ZIP (artifact 15586975402, ZIP SHA256 a640e929d7ccf227d2d732bef1ea9b68aee4d7ab7a8d38aae89f0969c0aa5b37) was downloaded and passed the repository archive gate; the compiled gate rejects that Shell archive. Its trusted old Node/CLI/unit SHA256 values are respectively:
+
+```text
+33932fd71af8854e4c610402910b8663229c949940f72427bc4423a63ea29d3a  xboard-node-snell
+d1fe8af284c56c21cdc3ee93eef2363fb69f6aa925091a34563ff89ac0474343  xbctl-snell
+b9f2711b852b8c6690659460de074b41a6a346f34137c2cb73ea7a5651a7ba73  xboard-node-snell.service
+```
+
+Use the corresponding reviewed new archive's binary hashes with `install.sh migrate-legacy` and the three old hashes. See the Node CLI runbook. No production host has been migrated. The final compiled release gate also requires exact CI head SHAs, passed real Laravel CLI and legacy migration/coexistence evidence, and an independently downloaded and verified artifact for the selected architecture. The panel validation revision may differ from the runtime source revision only by reviewed test, gate, workflow and documentation changes; the lock records both. ARM64 still needs native-host UAT. Legacy backups are not automatic rollback targets.

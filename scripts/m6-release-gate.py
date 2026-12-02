@@ -45,7 +45,23 @@ def verify_evidence(candidate, panel, node, core, mode):
         run = runs[key]
         need(type(run["id"]) is int and run["id"] > 0
              and run["status"] == "success", "CI not verified: " + key)
+    if candidate.get("candidate_kind") == "cli":
+        panel_validation = candidate.get("panel_validation_revision", "")
+        need(isinstance(panel_validation, str) and
+             re.fullmatch(r"[0-9a-f]{40}", panel_validation) is not None,
+             "missing panel validation revision")
+        for key in sorted(RUNS):
+            expected = node if key == "node" else panel_validation
+            need(runs[key].get("head_sha") == expected,
+                 "CI revision mismatch: " + key)
+        for key in ("actual_laravel_cli_verified", "legacy_migration_verified",
+                    "native_service_coexistence_verified", "amd64_runtime_verified",
+                    "arm64_cross_build_verified"):
+            need(candidate.get(key) is True, "CLI acceptance not verified: " + key)
     artifact = candidate["artifact"]
+    if candidate.get("candidate_kind") == "cli":
+        need(artifact.get("archive_verified") is True,
+             "exact compiled archive was not independently verified")
     need(artifact["repository"] == "vcdog/Xboard-Node"
          and artifact["run_id"] == runs["node"]["id"]
          and type(artifact["id"]) is int and artifact["id"] > 0
@@ -64,7 +80,7 @@ def select_candidate(lock, candidate, architecture):
     row = lock["cli_candidate"]
     artifact = row["artifacts"].get(architecture)
     need(artifact is not None, "compiled CLI artifact not verified or unavailable")
-    return dict(row, architecture=architecture, artifact=artifact)
+    return dict(row, architecture=architecture, artifact=artifact, candidate_kind="cli")
 
 
 def verify_elf_header(header, architecture):

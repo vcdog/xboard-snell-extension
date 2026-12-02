@@ -70,11 +70,32 @@ class GateTests(unittest.TestCase):
         row["artifacts"] = {}
         with self.assertRaises(ValueError):
             gate.select_candidate({"cli_candidate": row}, "cli", "linux-arm64")
-        arm = dict(self.candidate["artifact"], name="xboard-node-snell-linux-arm64-m6-candidate")
+        arm = dict(self.candidate["artifact"], name="xboard-node-snell-linux-arm64-m6-candidate",
+                   archive_verified=True)
+        row.update(panel_validation_revision=self.rev[0],
+                   actual_laravel_cli_verified=True, legacy_migration_verified=True,
+                   native_service_coexistence_verified=True, amd64_runtime_verified=True,
+                   arm64_cross_build_verified=True)
+        row["runs"] = {name: dict(run, head_sha=self.rev[1] if name == "node" else self.rev[0])
+                       for name, run in self.candidate["runs"].items()}
         row["artifacts"]["linux-arm64"] = arm
         candidate = gate.select_candidate({"cli_candidate": row}, "cli", "linux-arm64")
         self.assertEqual(gate.verify_evidence(candidate, *self.rev, "uat"), arm)
         gate.verify_archive(self.path, self.make_archive(elf_machine=183), "linux-arm64")
+        # A green status on another commit, pending migration or unverified
+        # downloaded bytes cannot satisfy the compiled acceptance gate.
+        candidate["runs"]["panel_http"]["head_sha"] = "d" * 40
+        with self.assertRaises(ValueError):
+            gate.verify_evidence(candidate, *self.rev, "uat")
+        candidate["runs"]["panel_http"]["head_sha"] = self.rev[0]
+        candidate["legacy_migration_verified"] = False
+        with self.assertRaises(ValueError):
+            gate.verify_evidence(candidate, *self.rev, "uat")
+        candidate["legacy_migration_verified"] = True
+        arm["archive_verified"] = False
+        with self.assertRaises(ValueError):
+            gate.verify_evidence(candidate, *self.rev, "uat")
+        arm["archive_verified"] = True
         with self.assertRaises(ValueError):
             gate.verify_archive(self.path, self.make_archive(elf_machine=62), "linux-arm64")
         with self.assertRaises(ValueError):
