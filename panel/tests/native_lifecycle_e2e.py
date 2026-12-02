@@ -42,7 +42,16 @@ def call(route, token=None, data=None, expected=200):
         status=response.status
         body=response.read(524289)
     if status != expected:
-        raise AssertionError(f"{route.split('?')[0]} returned {status}, expected {expected}")
+        # Report only the native public error message; do not expose fixture
+        # credentials, order IDs, full response bodies or exception traces.
+        try:
+            message=json.loads(body).get("message","")
+            message=str(message).replace("\\n"," ").replace("\\r"," ")[:240]
+            for value in [f["admin_token"],f["user_token"],f["native_token"],*f["scope_tokens"]]:
+                message=message.replace(value,"[redacted]")
+        except (ValueError,AttributeError):
+            message="non-JSON response"
+        raise AssertionError(f"{route.split('?')[0]} returned {status}, expected {expected}: {message}")
     if len(body)>524288:
         raise AssertionError("oversized response")
     return json.loads(body)

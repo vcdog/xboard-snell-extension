@@ -39,7 +39,7 @@ if($argv[1]==='seed-lifecycle'){
     foreach([6=>14,7=>15] as $plan=>$group){
         DB::table('v2_server_group')->insert(['id'=>$group,'name'=>'isolated lifecycle '.$group,'created_at'=>$now,'updated_at'=>$now]);
         $p=new \App\Models\Plan();$p->id=$plan;$p->name='lifecycle '.$plan;$p->group_id=$group;
-        $p->transfer_enable=$plan-5;$p->show=true;$p->renew=true;$p->sell=true;
+        $p->transfer_enable=$plan-5;$p->show=true;$p->renew=true;$p->sell=true;$p->capacity_limit=100;
         $p->speed_limit=($plan-5)*100;$p->device_limit=$plan-4;
         $p->prices=['monthly'=>1,'onetime'=>2,'reset_traffic'=>1];
         $p->reset_traffic_method=0;$p->saveQuietly();
@@ -47,6 +47,11 @@ if($argv[1]==='seed-lifecycle'){
     DB::table('v2_user')->insert(['id'=>12,'email'=>'fixture12@example.invalid','password'=>str_repeat('x',60),
         'uuid'=>'123e4567-e89b-42d3-a456-000000000012','token'=>str_repeat('e',32),'group_id'=>null,'plan_id'=>null,
         'expired_at'=>$now-3600,'transfer_enable'=>0,'created_at'=>$now,'updated_at'=>$now]);
+    // A real native sale must pass PlanService validation. The pinned schema
+    // defaults capacity_limit to 0 but PlanService only treats NULL as unlimited.
+    $p=\App\Models\Plan::findOrFail(6);
+    (new \App\Services\PlanService($p))->validatePurchase(User::findOrFail(12),'month_price');
+    expect($p->capacity_limit===100,'native plan explicitly has available capacity');
     $tokens=[];$nativeToken=bin2hex(random_bytes(32));admin_setting(['server_token'=>$nativeToken]);
     foreach([21=>14,22=>15,23=>15] as $id=>$group){
         $n=new Server();$n->id=$id;$n->name='lifecycle fixture';$n->type=$id===23?'vless':'snell';$n->host='127.0.0.1';
