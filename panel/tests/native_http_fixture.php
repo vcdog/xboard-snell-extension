@@ -13,7 +13,7 @@ if(($argv[1]??'')==='preflight'){
     if($pdo->query('SHOW TABLES')->fetchAll())throw new RuntimeException('Expected empty disposable HTTP database');
     echo "PASS empty isolated HTTP database $version\n";exit;
 }
-if(!in_array($argv[1]??'',['seed','verify','verify-node','seed-barrier','verify-barrier','seed-quota','verify-quota','seed-watch','verify-watch','seed-compat','verify-compat','seed-compat-wire','verify-compat-wire'],true)||count($argv)!==4)throw new RuntimeException('Invalid fixture mode');
+if(!in_array($argv[1]??'',['seed','verify','verify-node','seed-barrier','verify-barrier','seed-quota','verify-quota','seed-watch','verify-watch','seed-compat','verify-compat','seed-compat-wire','verify-compat-wire','seed-lifecycle','verify-lifecycle'],true)||count($argv)!==4)throw new RuntimeException('Invalid fixture mode');
 $root=realpath($argv[2]);$file=$argv[3];
 if(!$root||basename($root)!=='upstream-panel'||!is_dir(dirname($file))||realpath(dirname($file))!==realpath(getenv('RUNNER_TEMP')))
     throw new RuntimeException('Invalid fixture path');
@@ -32,7 +32,80 @@ if(config('app.env')!=='testing'||config('app.debug')!==false||
     config('database.connections.mysql.username')!=='xse_ci')throw new RuntimeException('Unexpected Laravel fixture config');
 function expect(bool $v,string $label):void{if(!$v)throw new RuntimeException($label);echo "PASS $label\n";}
 function totals(int $id):array{$u=DB::table('v2_user')->where('id',$id)->first();return [(int)$u->u,(int)$u->d];}
-if($argv[1]==='seed-compat-wire'){
+if($argv[1]==='seed-lifecycle'){
+    expect(config('snell-extension.billing_mode')==='native_compatible'&&!config('snell-extension.native_period_fence'),'native-compatible lifecycle profile');
+    $now=time();
+    admin_setting(['plan_change_enable'=>1,'surplus_enable'=>0,'new_order_event_id'=>0,'renew_order_event_id'=>0,'change_order_event_id'=>0]);
+    foreach([6=>14,7=>15] as $plan=>$group){
+        DB::table('v2_server_group')->insert(['id'=>$group,'name'=>'isolated lifecycle '.$group,'created_at'=>$now,'updated_at'=>$now]);
+        $p=new \App\Models\Plan();$p->id=$plan;$p->name='lifecycle '.$plan;$p->group_id=$group;
+        $p->transfer_enable=$plan-5;$p->show=true;$p->renew=true;$p->sell=true;
+        $p->speed_limit=($plan-5)*100;$p->device_limit=$plan-4;
+        $p->prices=['monthly'=>1,'onetime'=>2,'reset_traffic'=>1];
+        $p->reset_traffic_method=0;$p->saveQuietly();
+    }
+    DB::table('v2_user')->insert(['id'=>12,'email'=>'fixture12@example.invalid','password'=>str_repeat('x',60),
+        'uuid'=>'123e4567-e89b-42d3-a456-000000000012','token'=>str_repeat('e',32),'group_id'=>null,'plan_id'=>null,
+        'expired_at'=>$now-3600,'transfer_enable'=>0,'created_at'=>$now,'updated_at'=>$now]);
+    $tokens=[];$nativeToken=bin2hex(random_bytes(32));admin_setting(['server_token'=>$nativeToken]);
+    foreach([21=>14,22=>15,23=>15] as $id=>$group){
+        $n=new Server();$n->id=$id;$n->name='lifecycle fixture';$n->type=$id===23?'vless':'snell';$n->host='127.0.0.1';
+        $n->port=(string)(24000+$id);$n->server_port=24000+$id;$n->group_ids=[(string)$group];
+        $n->rate=$id===23?'1.00':'2.00';$n->show=$id===23;$n->enabled=$id===23;
+        if($id!==23)$n->protocol_settings=['backend'=>'native_preview','version'=>6,'mode'=>'default'];
+        $n->saveQuietly();
+        if($id!==23){
+            $scope=$id-12;$token=bin2hex(random_bytes(32));$tokens[]=$token;
+            DB::table('xse_native_scopes')->insert(['id'=>$scope,'name'=>'lifecycle fixture','kind'=>'node','token_hash'=>hash('sha256',$token),'enabled'=>true]);
+            DB::table('xse_native_nodes')->insert(['node_id'=>$id,'scope_id'=>$scope,'endpoint_hash'=>hash('sha256','127.0.0.1:'.(24000+$id)),
+                'derivation_key_enc'=>Crypt::encryptString(bin2hex(random_bytes(32))),'enabled'=>true,'billing_enabled'=>true]);
+        }
+    }
+    $admin=User::findOrFail(3)->createToken('xse-life-admin')->plainTextToken;
+    $user=User::findOrFail(12)->createToken('xse-life-user')->plainTextToken;
+    umask(0077);file_put_contents($file,json_encode(['scope_tokens'=>$tokens,'native_token'=>$nativeToken,'admin_token'=>$admin,'user_token'=>$user],JSON_THROW_ON_ERROR),LOCK_EX);chmod($file,0600);
+}elseif($argv[1]==='verify-lifecycle'){
+    $orders=DB::table('v2_order')->where('user_id',12)->orderBy('id')->get();
+    expect($orders->count()===6&&$orders->pluck('status')->map(fn($v)=>(int)$v)->all()===[3,3,3,3,3,3],
+        'six original native purchase renewal change and reset orders completed');
+    expect($orders->pluck('type')->map(fn($v)=>(int)$v)->all()===[1,2,3,4,2,2],'native order types retained');
+    $u=User::findOrFail(12);
+    expect(totals(12)===[8,12]&&(int)$u->plan_id===7&&(int)$u->group_id===15&&(int)$u->transfer_enable===2147483648&&
+        (int)$u->reset_count===5&&(int)$u->speed_limit===200&&(int)$u->device_limit===3&&!$u->banned&&$u->expired_at>time(),
+        'native final plan quota expiry and limits');
+    $logs=DB::table('v2_traffic_reset_logs')->where('user_id',12)->orderBy('id')->get();
+    expect($logs->map(fn($l)=>[(int)$l->old_upload,(int)$l->old_download])->all()===[[0,0],[12,20],[2,2],[8,10],[4,6]],
+        'native reset log preserves exact previous-period balances');
+    expect(\App\SnellExtension\NativeBilling::monthly('user',12,time())===['upload'=>34,'download'=>50],'lifecycle retains all historical native stats');
+    foreach([21=>[3,5],22=>[13,19],23=>[2,2]] as $id=>$raw){
+        $n=DB::table('v2_server')->where('id',$id)->first();
+        expect([(int)$n->u,(int)$n->d]===$raw,'lifecycle raw node counters '.$id);
+    }
+    expect(DB::table('xse_native_reconciliation')->whereIn('scope_id',[9,10])->count()===3,'late old plan reset and credential reports retained without current debit');
+    expect(DB::table('xse_native_period_fences')->where('kind','user')->where('entity_id',12)->count()===0&&
+        DB::table('xse_native_reset_barriers')->where('user_id',12)->count()===0&&
+        DB::table('xse_native_quota_reservations')->where('user_id',12)->count()===0,'native lifecycle needs no strict execution state');
+    // Real stale model race: the authoritative row receives a later native
+    // increment before reset. Lock/refetch must capture the actual balance.
+    $stale=User::findOrFail(12);
+    DB::table('v2_user')->where('id',12)->incrementEach(['u'=>7,'d'=>9]);
+    expect(app(\App\Services\TrafficResetService::class)->performReset($stale,\App\Models\TrafficResetLog::SOURCE_MANUAL),'native stale-model reset succeeds');
+    $last=DB::table('v2_traffic_reset_logs')->where('user_id',12)->orderByDesc('id')->first();
+    expect([(int)$last->old_upload,(int)$last->old_download]===[15,21]&&totals(12)===[0,0]&&(int)$stale->reset_count===6,
+        'native reset reads locked latest counters and keeps caller model current');
+    // Force a native reset failure inside an order transaction. Its order
+    // must stay processing, not complete with a silently failed reset.
+    $order=new \App\Models\Order(['user_id'=>12,'plan_id'=>7,'trade_no'=>bin2hex(random_bytes(16)),
+        'period'=>'reset_traffic','total_amount'=>100,'type'=>4,'status'=>1]);$order->saveQuietly();
+    $fail=function(){throw new RuntimeException('isolated reset failure');};
+    \App\Services\Plugin\HookManager::register('traffic.reset.after',$fail);
+    try{
+        try{(new \App\Services\OrderService($order))->open();throw new RuntimeException('unexpected order completion');}
+        catch(RuntimeException $e){expect($e->getMessage()==='Native compatible order reset failed; order must not complete','failed native reset aborts compatible order opening');}
+    }finally{\App\Services\Plugin\HookManager::remove('traffic.reset.after',$fail);}
+    expect((int)$order->fresh()->status===1&&totals(12)===[0,0]&&(int)User::findOrFail(12)->reset_count===6,
+        'failed order rolls back reset and preserves processing state');
+}elseif($argv[1]==='seed-compat-wire'){
     expect(config('snell-extension.billing_mode')==='native_compatible'&&!config('snell-extension.native_period_fence')&&config('snell-extension.native_devices'),'explicit mixed wire preview');
     $now=time();
     DB::table('v2_server_group')->insert(['id'=>13,'name'=>'isolated mixed wire fixture','created_at'=>$now,'updated_at'=>$now]);
