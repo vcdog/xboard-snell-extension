@@ -604,7 +604,7 @@
     "profile_scope": "panel",
     "strict_baseline_preserved": true,
     "r1": "verified_first_increment",
-    "mixed_protocol_verified": false,
+    "mixed_protocol_verified": true,
     "production_ready": false,
     "r1_ci": [
       46830769865,
@@ -627,13 +627,17 @@
     "r2_effects_migration": "2026_12_02_000015_add_xse_settlement_effects.php",
     "mixed_wire_socket_verified": true,
     "mixed_wire_socket_job": 143291807546,
-    "mixed_wire_tcp_verified": false,
+    "mixed_wire_tcp_verified": true,
     "drain_retry_node": "09580deb5e9a36abc00b1080e342bfb61743f08b",
-    "drain_retry_verified": false,
+    "drain_retry_verified": true,
     "r2_enhanced_run": 46833840966,
     "drain_retry_node_ci": 46833513379,
     "r4_native_events_candidate": true,
     "r4_node": "a0daf0a3fee220e0ae94949923a79b5668e3f682",
-    "r4_native_events_verified": false
+    "r4_native_events_verified": false,
+    "r9_execution_decoupled_candidate": true,
+    "r10_strict_evidence_roots_retained": true,
+    "r7_native_reset_lock_candidate": true,
+    "mixed_wire_run": 46833840753
   }
 }

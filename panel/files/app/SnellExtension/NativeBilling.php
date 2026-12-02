@@ -99,8 +99,9 @@ final class NativeBilling
         if($reservationCapable&&!$strict)throw new \DomainException('Strict quota requires strict mode');
         $fence=$strict&&NativePeriodFence::enabled();
         if($fence)NativePeriodFence::assertInstalled();
-        $nodeGeneration=NativePeriodFence::generationLocked('node',(int)$node->id,$fence);
-        if(!$fence&&$nodeGeneration!==null)throw new \DomainException('Cannot disable an active period fence');
+        $nodeGeneration=$strict?NativePeriodFence::generationLocked('node',(int)$node->id,$fence):null;
+        if((!$strict&&NativeStrictEvidence::nodeLocked((int)$node->id))||(!$fence&&$nodeGeneration!==null))
+            throw new \DomainException('Cannot disable an active period fence');
         if($reservationCapable&&(!NativeQuotaReservation::enabled()||$quotaInstance===null||!preg_match('/^[a-f0-9]{32}$/D',$quotaInstance)))
             throw new \DomainException('Quota runtime requires enabled instance-bound contract');
         if($reservationCapable)NativeQuotaReservation::assertInstanceActiveLocked((int)$binding->scope_id,(int)$node->id,$quotaInstance);
@@ -119,7 +120,7 @@ final class NativeBilling
             if($strict&&NativeResetBarrier::blockedLocked($uid))continue;
             $epoch=self::epoch($u);
             $period=self::period($u);
-            $userGeneration=NativePeriodFence::generationLocked('user',$uid,$fence);
+            $userGeneration=$strict?NativePeriodFence::generationLocked('user',$uid,$fence):null;
             if(!$fence&&$userGeneration!==null)throw new \DomainException('Cannot disable an active period fence');
             $identity=['v2',(int)$binding->scope_id,(int)$binding->node_id,$uid,$period,$units];
             if($fence){$identity[0]='v3';$identity[]=$userGeneration;$identity[]=$nodeGeneration;}
@@ -211,8 +212,9 @@ final class NativeBilling
         $strict=NativeBillingMode::assertConfiguration();
         $fence=$strict&&NativePeriodFence::enabled();
         if($fence)NativePeriodFence::assertInstalled();
-        $nodeGeneration=NativePeriodFence::generationLocked('node',$nodeId,false);
-        if(!$fence&&$nodeGeneration!==null)throw new \DomainException('Cannot disable an active period fence');
+        $nodeGeneration=$strict?NativePeriodFence::generationLocked('node',$nodeId,false):null;
+        if((!$strict&&NativeStrictEvidence::nodeLocked($nodeId))||(!$fence&&$nodeGeneration!==null))
+            throw new \DomainException('Cannot disable an active period fence');
         $now=time();$day=strtotime(date('Y-m-d',$now));
         $rawU=0;$rawD=0;$isolated=[];$prepared=[];$effects=[];
         // Canonical ascending user IDs give cross-scope row lock order.
@@ -226,7 +228,7 @@ final class NativeBilling
             if(!$g)throw new \DomainException('Unknown billing grant');
             if(!$strict&&!NativeBillingMode::compatibleUserLocked($uid))
                 throw new \DomainException('Existing strict evidence prevents compatible settlement');
-            $userGeneration=NativePeriodFence::generationLocked('user',$uid,false);
+            $userGeneration=$strict?NativePeriodFence::generationLocked('user',$uid,false):null;
             $gUser=isset($g->user_generation)?(int)$g->user_generation:null;
             $gNode=isset($g->node_generation)?(int)$g->node_generation:null;
             if(!$fence&&($userGeneration!==null||$gUser!==null||$gNode!==null))

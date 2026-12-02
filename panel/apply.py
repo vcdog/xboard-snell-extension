@@ -98,8 +98,16 @@ def patches(root):
           if (!\\App\\SnellExtension\\NativeResetBarrier::readyLocked((int)$user->id)) {
             return false;
           }
+        } elseif (\\App\\SnellExtension\\NativeCompatibleReset::appliesTo((int)$user->id)) {
+          \\App\\SnellExtension\\NativeCompatibleReset::refreshLocked($user);
+          if (in_array($triggerSource, [TrafficResetLog::SOURCE_AUTO, TrafficResetLog::SOURCE_CRON], true) && !$user->shouldResetTraffic()) return false;
+          if ($triggerSource === TrafficResetLog::SOURCE_MANUAL && !$this->canReset($user)) return false;
         }
         $oldUpload = $user->u ?? 0;''')])
+    patch('app/Services/OrderService.php',[
+        ("Plan::PERIOD_RESET_TRAFFIC => app(TrafficResetService::class)->performReset($this->user, TrafficResetLog::SOURCE_ORDER),","Plan::PERIOD_RESET_TRAFFIC => \\App\\SnellExtension\\NativeCompatibleReset::orderReset($this->user),"),
+        ("if ($this->user->expired_at === NULL || $order->type === Order::TYPE_NEW_PURCHASE)\n            app(TrafficResetService::class)->performReset($this->user, TrafficResetLog::SOURCE_ORDER);","if ($this->user->expired_at === NULL || $order->type === Order::TYPE_NEW_PURCHASE)\n            \\App\\SnellExtension\\NativeCompatibleReset::orderReset($this->user);"),
+        ("private function buyByOneTime(Plan $plan)\n    {\n        app(TrafficResetService::class)->performReset($this->user, TrafficResetLog::SOURCE_ORDER);","private function buyByOneTime(Plan $plan)\n    {\n        \\App\\SnellExtension\\NativeCompatibleReset::orderReset($this->user);")])
     patch('app/Services/NodeSyncService.php',[
         ("    public static function notifyConfigUpdated(int $nodeId): void\n    {\n","    public static function notifyConfigUpdated(int $nodeId): void\n    {\n        if (\\App\\SnellExtension\\NativeWatchEvents::routeId($nodeId, 'sync.config')) return;\n"),
         ("    public static function notifyFullSync(int $nodeId): void\n    {\n","    public static function notifyFullSync(int $nodeId): void\n    {\n        if (\\App\\SnellExtension\\NativeWatchEvents::routeId($nodeId, 'sync.users')) return;\n"),

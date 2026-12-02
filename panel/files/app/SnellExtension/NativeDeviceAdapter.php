@@ -37,7 +37,7 @@ final class NativeDeviceAdapter
         if(!$b||!$b->billing_enabled||!$n||$n->show||$n->enabled||$n->machine_id||$n->parent_id||
             ($n->protocol_settings['backend']??'')!=='native_preview')
             throw new \DomainException('Device node outside scope');
-        if(NativePeriodFence::generationLocked('node',$node,false)!==null)
+        if(NativeStrictEvidence::nodeLocked($node))
             throw new \DomainException('Fenced node cannot use compatible devices');
         $eligible=ServerService::getAvailableUsers($n)->keyBy('id');
         $allowed=array_map('trim',explode(',',(string)config('snell-extension.native_billing_users','')));

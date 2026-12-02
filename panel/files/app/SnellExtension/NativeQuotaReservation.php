@@ -27,12 +27,12 @@ final class NativeQuotaReservation
     }
     /** Observational snapshots must never bypass the reserved-user contract. */
     public static function unreservedObservationLocked(array $users): array {
+        NativeBillingMode::requireStrict();
         if(DB::connection()->transactionLevel()<1)throw new \LogicException('Observation requires scoped transaction');
         $out=[];
         foreach($users as $entry){
             $uid=(int)$entry['id'];
             if(!DB::table('v2_user')->where('id',$uid)->lockForUpdate()->first())continue;
-            if(!NativeBillingMode::assertConfiguration()&&!NativeBillingMode::compatibleUserLocked($uid))continue;
             if(!self::requiredLocked($uid))$out[]=$entry;
         }
         return $out;

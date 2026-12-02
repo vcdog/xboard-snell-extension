@@ -110,6 +110,25 @@ try{DB::transaction(function(){
     throw new RuntimeException('compat fixture rollback');
 });}catch(RuntimeException $e){if($e->getMessage()!=='compat fixture rollback')throw $e;}
 check(totals(1)===[0,0]&&DB::table('xse_native_receipts')->count()===0,'compatible fixture rollback');
+// Strict-only target/handoff tables are not runtime dependencies of
+// fresh compatible billing, observation or the native watch fingerprint.
+Schema::rename('xse_native_reset_targets','xse_ci_hidden_reset_targets');
+Schema::rename('xse_native_quota_handoffs','xse_ci_hidden_quota_handoffs');
+try{
+    $config->set('app.debug',false);$config->set('snell-extension.native_preview',true);$config->set('snell-extension.native_watch',true);
+    try{DB::transaction(function(){
+        $g=grants(11,1);
+        check(count($g)===2,'compatible admission without strict execution tables');
+        check(NativeWatchState::inspect(hash('sha256','1'),11)['node_id']===11,'compatible watch without strict execution tables');
+        $r=settle(1,11,str_repeat('9',32),[['user_id'=>1,'upload'=>1,'download'=>1]],[1=>$g[1]]);
+        check($r['charged']&&totals(1)===[2,2],'compatible debit without strict execution tables');
+        throw new RuntimeException('dependency fixture rollback');
+    });}catch(RuntimeException $e){if($e->getMessage()!=='dependency fixture rollback')throw $e;}
+}finally{
+    $config->set('snell-extension.native_watch',false);
+    Schema::rename('xse_ci_hidden_reset_targets','xse_native_reset_targets');
+    Schema::rename('xse_ci_hidden_quota_handoffs','xse_native_quota_handoffs');
+}
 // Independent enhanced-compatible fixture, no changes survive into strict tests.
 try{DB::transaction(function()use($config){
     $config->set('snell-extension.native_time_rate',true);

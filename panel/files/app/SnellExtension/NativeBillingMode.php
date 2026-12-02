@@ -20,6 +20,10 @@ final class NativeBillingMode
             foreach(['native_period_fence','native_reset_barrier','native_quota_reservation'] as $flag)
                 if(filter_var(config('snell-extension.'.$flag,false),FILTER_VALIDATE_BOOLEAN))
                     throw new \DomainException('Strict billing flag requires strict mode');
+        }else{
+            foreach(['native_time_rate','native_traffic_filters','native_devices'] as $flag)
+                if(filter_var(config('snell-extension.'.$flag,false),FILTER_VALIDATE_BOOLEAN))
+                    throw new \DomainException('Native-compatible feature requires compatible mode');
         }
         return $strict;
     }
@@ -38,8 +42,16 @@ final class NativeBillingMode
     /** Caller owns native user row lock. Never discard prior strict evidence. */
     public static function compatibleUserLocked(int $uid): bool {
         if(DB::connection()->transactionLevel()<1)throw new \LogicException('Billing mode guard requires transaction');
-        return NativePeriodFence::generationLocked('user',$uid,false)===null
-            &&!NativeResetBarrier::blockedLocked($uid)
-            &&!NativeQuotaReservation::requiredLocked($uid);
+        return !NativeStrictEvidence::userLocked($uid);
+    }
+    public static function compatibleObservationLocked(array $users): array {
+        if(self::assertConfiguration()||DB::connection()->transactionLevel()<1)
+            throw new \LogicException('Compatible observation requires scoped transaction');
+        $out=[];
+        foreach($users as $entry){
+            $uid=(int)$entry['id'];
+            if(DB::table('v2_user')->where('id',$uid)->lockForUpdate()->first()&&self::compatibleUserLocked($uid))$out[]=$entry;
+        }
+        return $out;
     }
 }

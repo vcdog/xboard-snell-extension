@@ -3,6 +3,24 @@
 import pathlib, subprocess, sys, tempfile, unittest
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 FIXTURES={
+'app/Services/OrderService.php':'''<?php
+class OrderService {
+    function open($order) {
+        return match($order->period) {
+                Plan::PERIOD_RESET_TRAFFIC => app(TrafficResetService::class)->performReset($this->user, TrafficResetLog::SOURCE_ORDER),
+                default => null
+        };
+    }
+    function buyByPeriod($order) {
+        if ($this->user->expired_at === NULL || $order->type === Order::TYPE_NEW_PURCHASE)
+            app(TrafficResetService::class)->performReset($this->user, TrafficResetLog::SOURCE_ORDER);
+    }
+    private function buyByOneTime(Plan $plan)
+    {
+        app(TrafficResetService::class)->performReset($this->user, TrafficResetLog::SOURCE_ORDER);
+    }
+}
+''',
 'app/Services/NodeSyncService.php':'''<?php
 class NodeSyncService {
     public static function notifyConfigUpdated(int $nodeId): void
@@ -155,6 +173,8 @@ class TestPatch(unittest.TestCase):
         r=self.run_patch('--apply');self.assertEqual(r.returncode,0,r.stderr);self.assertTrue((self.root/'app/SnellExtension/Panel.php').exists());self.assertIn('TYPE_SNELL',(self.root/'app/Models/Server.php').read_text())
         reset=(self.root/'app/Services/TrafficResetService.php').read_text()
         self.assertIn('NativeResetBarrier::readyLocked',reset)
+        self.assertIn('NativeCompatibleReset::refreshLocked',reset)
+        self.assertIn('NativeCompatibleReset::orderReset',(self.root/'app/Services/OrderService.php').read_text())
         self.assertIn('lockForUpdate()',reset)
         self.assertIn('reset_pending',(self.root/'app/Http/Controllers/V2/Admin/TrafficResetController.php').read_text())
         self.assertIn('NativeWatchEvents::route', (self.root/'app/Services/NodeSyncService.php').read_text())

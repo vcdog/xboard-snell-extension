@@ -120,7 +120,7 @@ final class NativeControlController
             catch(\DomainException $e){abort(409,'Invalid billing profile');}
             abort_if(!$strict&&(!empty($v['reset_drain'])||!empty($v['quota_reservation'])),409,'Strict billing profile required');
             abort_if(!empty($v['reset_drain'])&&empty($v['billing']),422,'Reset drain requires billing');
-            abort_if(NativeResetBarrier::enabled()&&!empty($v['billing'])&&empty($v['reset_drain']),409,'Reset drain capable node required');
+            abort_if($strict&&NativeResetBarrier::enabled()&&!empty($v['billing'])&&empty($v['reset_drain']),409,'Reset drain capable node required');
             $quota=!empty($v['quota_reservation']);
             abort_if($quota&&(empty($v['billing'])||empty($v['reset_drain'])||empty($v['quota_instance'])),422,'Quota requires billing, reset drain and instance');
             abort_if(!$quota&&isset($v['quota_instance']),422,'Unexpected quota instance');
@@ -141,8 +141,8 @@ final class NativeControlController
                 catch (\OverflowException $e){abort(507,'Grant capacity exhausted');}
             } elseif ($b->billing_enabled ?? false) {abort(409,'Billing-enabled node requires billing snapshot');}
             else {
-                abort_if(!$strict&&NativePeriodFence::generationLocked('node',(int)$n->id,false)!==null,409,'Fenced node requires strict profile');
-                $users=NativeQuotaReservation::unreservedObservationLocked($users);
+                abort_if(!$strict&&NativeStrictEvidence::nodeLocked((int)$n->id),409,'Fenced node requires strict profile');
+                $users=$strict?NativeQuotaReservation::unreservedObservationLocked($users):NativeBillingMode::compatibleObservationLocked($users);
             }
             $now=time();
             DB::table('xse_native_scopes')->where('id',$s->id)->update(['last_seen'=>$now]);

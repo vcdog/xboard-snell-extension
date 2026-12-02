@@ -41,17 +41,23 @@ final class NativeWatchState
         // crossing the quota boundary is already reflected in this list.
         $native=DB::table('v2_user')->whereIn('id',$ids)->orderBy('id')->get([
             'id','uuid','plan_id','group_id','transfer_enable','expired_at','banned','speed_limit','device_limit','reset_count','last_reset_at']);
-        $generation=DB::table('xse_native_period_fences')->where('kind','user')->whereIn('entity_id',$ids)
-            ->orderBy('entity_id')->get(['entity_id','generation']);
-        $nodeGeneration=DB::table('xse_native_period_fences')->where('kind','node')->where('entity_id',$node)->value('generation');
-        $targets=DB::table('xse_native_reset_targets as t')->join('xse_native_reset_barriers as b','b.request_id','=','t.request_id')
-            ->where('t.scope_id',$s->id)->where('t.node_id',$node)->where('b.state','pending')->orderBy('t.id')->limit(2001)
-            ->get(['t.request_id','t.grant_id','t.revision','t.acked_at','t.conflicted']);
-        if($targets->count()>2000)throw new \DomainException('Watch target capacity');
+        $generation=[];$nodeGeneration=null;$targets=[];
+        // Compatible watcher has no dependency on strict drain targets or
+        // quota runtime. Snapshot remains the authority for evidence guards.
+        if($strict){
+            $generation=DB::table('xse_native_period_fences')->where('kind','user')->whereIn('entity_id',$ids)
+                ->orderBy('entity_id')->get(['entity_id','generation']);
+            $nodeGeneration=DB::table('xse_native_period_fences')->where('kind','node')->where('entity_id',$node)->value('generation');
+            $targets=DB::table('xse_native_reset_targets as t')->join('xse_native_reset_barriers as b','b.request_id','=','t.request_id')
+                ->where('t.scope_id',$s->id)->where('t.node_id',$node)->where('b.state','pending')->orderBy('t.id')->limit(2001)
+                ->get(['t.request_id','t.grant_id','t.revision','t.acked_at','t.conflicted']);
+            if($targets->count()>2000)throw new \DomainException('Watch target capacity');
+            $generation=$generation->all();$targets=$targets->all();
+        }
         $body=[(int)$s->id,$node,(string)$n->rate,$n->server_port,$n->group_ids,$n->protocol_settings,
             $b->endpoint_hash,$b->derivation_key_enc,$nodeGeneration,$strict,$policy['policy_hash']??null,
-            NativePeriodFence::enabled(),NativeResetBarrier::enabled(),NativeQuotaReservation::enabled(),
-            (string)config('snell-extension.native_quota_users',''),$users->all(),$native->all(),$generation->all(),$targets->all()];
+            $strict&&NativePeriodFence::enabled(),$strict&&NativeResetBarrier::enabled(),$strict&&NativeQuotaReservation::enabled(),
+            (string)config('snell-extension.native_quota_users',''),$users->all(),$native->all(),$generation,$targets];
         return ['scope_id'=>(int)$s->id,'node_id'=>$node,'fingerprint'=>hash('sha256',json_encode($body,JSON_THROW_ON_ERROR))];
     }
 }
