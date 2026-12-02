@@ -58,3 +58,5 @@ The Machine test now waits for successful HTTP 200 settlement acknowledgements f
 M6.9-R1 Machine capacity is a live-slot ceiling, not a lifetime node-creation ceiling. Creation counts only non-retired managed bindings. A retired node remains a durable billing/history tombstone but releases its Machine slot; the native Machine HTTP fixture retires two nodes and successfully provisions a replacement while preserving the retired node's receipt/statistics.
 
 M6.9-R1 also fixes Machine slot lifecycle: the 16-slot cap counts non-retired bindings, so retirement releases a slot while preserving the tombstone, grants and historical statistics. The native Machine HTTP fixture now retires two bindings, creates a replacement in the released capacity, and verifies old node statistics remain available after Machine deletion.
+
+The child-snapshot capture test now validates the scope ID through a value initialized before the concurrent response observer; this fixes a Go compile-time closure reference error. Node pin: ea3bf9f49f0bd3eb7bc8e5aadca93da43120531b. The previous 4cdaa CI run is rejected as compile-failed and is not acceptance evidence.
