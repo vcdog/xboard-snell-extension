@@ -308,25 +308,31 @@ final class NativeBilling
 
     // Called only by the authenticated historical review transaction,
     // after scope, server, grant and user locks. Never touch v2_user.u/d.
-    public static function postHistoricalLocked(object $node,object $grant,array $row,int $day,int $now): array {
+    public static function postHistoricalLocked(object $node,object $grant,array $row,int $day,int $now,?array $adjustment=null): array {
         if(!self::allowUser((int)$row['user_id'])||$node->type!=='snell'||
             (int)$grant->node_id!==(int)$node->id||(int)$grant->user_id!==(int)$row['user_id'])
             throw new \DomainException('Historical review outside isolated allowlist or grant');
-        $units=(int)$grant->rate_units;
-        if(DB::connection()->getDriverName()==='mysql'&&$units%100!==0){
-            $col=DB::selectOne("SELECT NUMERIC_SCALE AS scale_value FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='v2_stat_user' AND COLUMN_NAME='server_rate'");
-            if(!$col||(int)$col->scale_value<2)throw new \DomainException('Native stat rate column requires two decimal places');
-        }
-        [$up,$ur]=self::weighted($row['upload'],$units,(int)$grant->up_remainder);
-        [$down,$dr]=self::weighted($row['download'],$units,(int)$grant->down_remainder);
+        $policy=$grant->settlement_policy_hash??null;
+        if(($policy!==null)!==($adjustment!==null)||
+            ($adjustment!==null&&!hash_equals((string)$policy,$adjustment['policy_hash'])))
+            throw new \DomainException('Enhanced historical grant requires matching reviewed policy');
+        $units=$adjustment['rate_units']??(int)$grant->rate_units;
+        $rawUp=$adjustment['upload']??$row['upload'];$rawDown=$adjustment['download']??$row['download'];
+        self::requireStatPrecision($units);
+        [$up,$ur]=self::weighted($rawUp,$units,(int)$grant->up_remainder);
+        [$down,$dr]=self::weighted($rawDown,$units,(int)$grant->down_remainder);
         $rate=sprintf('%d.%02d',intdiv($units,100),$units%100);
-        if((int)$node->u<0||(int)$node->d<0||(int)$node->u>PHP_INT_MAX-$row['upload']||(int)$node->d>PHP_INT_MAX-$row['download'])
+        if((int)$node->u<0||(int)$node->d<0||(int)$node->u>PHP_INT_MAX-$rawUp||(int)$node->d>PHP_INT_MAX-$rawDown)
             throw new \DomainException('Historical node counter overflow');
         self::addStats('v2_stat_user',['user_id'=>$row['user_id'],'server_rate'=>$rate,'record_at'=>$day],$up,$down,$now);
-        self::addStats('v2_stat_server',['server_id'=>$node->id,'server_type'=>'snell','record_at'=>$day],$row['upload'],$row['download'],$now);
-        DB::table('v2_server')->where('id',$node->id)->incrementEach(['u'=>$row['upload'],'d'=>$row['download']],['updated_at'=>date('Y-m-d H:i:s',$now)]);
+        if($rawUp!==0||$rawDown!==0){
+            self::addStats('v2_stat_server',['server_id'=>$node->id,'server_type'=>'snell','record_at'=>$day],$rawUp,$rawDown,$now);
+            DB::table('v2_server')->where('id',$node->id)->incrementEach(['u'=>$rawUp,'d'=>$rawDown],['updated_at'=>date('Y-m-d H:i:s',$now)]);
+        }
         DB::table('xse_native_billing_grants')->where('grant_id',$grant->grant_id)->update(['up_remainder'=>$ur,'down_remainder'=>$dr]);
-        return [$up,$down];
+        return [$up,$down,$adjustment===null?null:[
+            'approved'=>$adjustment,'up_remainder_before'=>(int)$grant->up_remainder,'down_remainder_before'=>(int)$grant->down_remainder,
+            'up_remainder_after'=>$ur,'down_remainder_after'=>$dr]];
     }
 
     // Native readers often sum all records in the time range, and unique

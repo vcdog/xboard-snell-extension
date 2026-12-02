@@ -295,11 +295,18 @@ final class NativeControlController
         abort_unless($operator&&$operator->is_admin,403);
         $v=$r->validate(['scope_id'=>'required|integer|min:1','report_id'=>'required|regex:/^[a-f0-9]{32}$/D',
             'user_id'=>'required|integer|min:1','digest'=>'required|regex:/^[a-f0-9]{64}$/D',
-            'action'=>'required|in:historical,waive','record_day'=>'required_if:action,historical|nullable|date_format:Y-m-d',
+            'action'=>'required|in:historical,waive,adjusted','record_day'=>'required_if:action,historical,adjusted|nullable|date_format:Y-m-d',
+            'adjustment'=>'required_if:action,adjusted|array:policy_hash,rate_units,upload,download',
+            'adjustment.policy_hash'=>'required_with:adjustment|regex:/^[a-f0-9]{64}$/D',
+            'adjustment.rate_units'=>'required_with:adjustment|integer|min:1|max:10000',
+            'adjustment.upload'=>'required_with:adjustment|integer|min:0|max:1099511627776',
+            'adjustment.download'=>'required_with:adjustment|integer|min:0|max:1099511627776',
             'reason'=>'required|string|max:500']);
+        $a=$v['adjustment']??null;
+        if($a!==null)$a=['policy_hash'=>$a['policy_hash'],'rate_units'=>(int)$a['rate_units'],'upload'=>(int)$a['upload'],'download'=>(int)$a['download']];
         try {
             return self::reply(NativeHistoricalReview::resolve((int)$v['scope_id'],$v['report_id'],(int)$v['user_id'],
-                $v['digest'],$v['action'],$v['record_day']??null,$v['reason'],(int)$operator->id));
+                $v['digest'],$v['action'],$v['record_day']??null,$v['reason'],(int)$operator->id,$a));
         } catch(\InvalidArgumentException $e){abort(422,'Invalid review decision');}
           catch(\DomainException $e){abort(409,'Historical review conflict or unavailable evidence');}
     }

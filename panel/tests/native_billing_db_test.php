@@ -62,7 +62,7 @@ $trafficMigration=require $argv[1].'/database/migrations/2026_03_28_161536_add_t
 // Avoid unrelated Artisan backfill jobs in the isolated test harness.
 Schema::table('v2_user',function(Blueprint $t){$t->integer('device_limit')->nullable();$t->integer('reset_count')->default(0);$t->integer('last_reset_at')->nullable();});
 Schema::table('v2_server',function(Blueprint $t){$t->boolean('enabled')->default(false);$t->integer('machine_id')->nullable();$t->boolean('rate_time_enable')->default(false);$t->text('rate_time_ranges')->nullable();});
-foreach(['2026_12_01_000002_create_xse_native_tables.php','2026_12_01_000003_create_xse_billing_tables.php','2026_12_01_000004_add_xse_period_hash.php','2026_12_01_000005_archive_xse_receipts.php','2026_12_01_000006_create_xse_reconciliation.php','2026_12_02_000007_add_xse_isolated_outcomes.php','2026_12_02_000008_create_xse_reconciliation_decisions.php','2026_12_02_000009_create_xse_period_fences.php','2026_12_02_000010_create_xse_reset_barriers.php','2026_12_02_000011_create_xse_quota_reservations.php','2026_12_02_000012_bind_xse_quota_instance.php','2026_12_02_000013_create_xse_quota_handoffs.php','2026_12_02_000014_index_xse_quota_recovery.php','2026_12_02_000015_add_xse_settlement_effects.php'] as $p){$m=require $argv[1].'/database/migrations/'.$p;$m->up();}
+foreach(['2026_12_01_000002_create_xse_native_tables.php','2026_12_01_000003_create_xse_billing_tables.php','2026_12_01_000004_add_xse_period_hash.php','2026_12_01_000005_archive_xse_receipts.php','2026_12_01_000006_create_xse_reconciliation.php','2026_12_02_000007_add_xse_isolated_outcomes.php','2026_12_02_000008_create_xse_reconciliation_decisions.php','2026_12_02_000009_create_xse_period_fences.php','2026_12_02_000010_create_xse_reset_barriers.php','2026_12_02_000011_create_xse_quota_reservations.php','2026_12_02_000012_bind_xse_quota_instance.php','2026_12_02_000013_create_xse_quota_handoffs.php','2026_12_02_000014_index_xse_quota_recovery.php','2026_12_02_000015_add_xse_settlement_effects.php','2026_12_02_000016_add_xse_review_effects.php'] as $p){$m=require $argv[1].'/database/migrations/'.$p;$m->up();}
 function check($v,$label){if(!$v)throw new RuntimeException($label);echo "PASS $label\n";}
 function reject(callable $fn,string $label){try{$fn();throw new RuntimeException('Accepted '.$label);}catch(DomainException $e){echo "PASS rejected $label\n";}}
 function totals(int $id):array{$u=DB::table('v2_user')->where('id',$id)->first();return [(int)$u->u,(int)$u->d];}
@@ -152,6 +152,23 @@ try{DB::transaction(function()use($config){
     check($next[1]!==$g[1],'schedule edit changes policy grant');
     $old=locked(1,fn()=>NativeBilling::settleLocked(1,11,str_repeat('6',32),$r,[1=>$g[1]],true));
     check($old['status']==='isolated'&&totals(1)===[10,15],'stale schedule report isolated, no wrong repricing');
+    $config->set('snell-extension.native_historical_review',true);
+    $evidence=NativeReconciliation::detail(1,str_repeat('6',32));
+    $approved=['policy_hash'=>$evidence['review_policies'][$g[1]]['policy_hash'],'rate_units'=>300,'upload'=>4,'download'=>3];
+    $day=date('Y-m-d');$prior=NativeBilling::monthly('user',1,time());$nodePrior=NativeBilling::monthly('server',11,time());
+    reject(fn()=>NativeHistoricalReview::resolve(1,str_repeat('6',32),1,$old['digest'],'historical',$day,'reviewed schedule',99),'enhanced history cannot infer fixed rate');
+    reject(fn()=>NativeHistoricalReview::resolve(1,str_repeat('6',32),1,$old['digest'],'adjusted',$day,'wrong policy',99,array_replace($approved,['policy_hash'=>str_repeat('0',64)])),'adjustment binds original policy hash');
+    $decision=NativeHistoricalReview::resolve(1,str_repeat('6',32),1,$old['digest'],'adjusted',$day,'reviewed transformed bytes and rate',99,$approved);
+    check((int)$decision['raw_upload']===2&&(int)$decision['raw_download']===3&&(int)$decision['rate_units']===300&&
+        (int)$decision['weighted_upload']===12&&(int)$decision['weighted_download']===9&&totals(1)===[10,15],
+        'enhanced reviewed adjustment preserves raw evidence and current quota');
+    check(NativeBilling::monthly('user',1,time())===['upload'=>$prior['upload']+12,'download'=>$prior['download']+9]&&
+        NativeBilling::monthly('server',11,time())===['upload'=>$nodePrior['upload']+4,'download'=>$nodePrior['download']+3],
+        'enhanced adjusted history posts approved weighted and transformed stats');
+    $repeat=NativeHistoricalReview::resolve(1,str_repeat('6',32),1,$old['digest'],'adjusted',$day,'reviewed transformed bytes and rate',99,$approved);
+    check((int)$repeat['id']===(int)$decision['id']&&NativeReconciliation::detail(1,str_repeat('6',32))['state']==='resolved','reviewed adjustment exact replay idempotent');
+    reject(fn()=>NativeHistoricalReview::resolve(1,str_repeat('6',32),1,$old['digest'],'adjusted',$day,'reviewed transformed bytes and rate',99,array_replace($approved,['upload'=>5])),'reviewed adjustment immutable');
+    $config->set('snell-extension.native_historical_review',false);
     $n->rate_time_enable=false;$n->saveQuietly();
     $config->set('snell-extension.native_traffic_filters',true);
     $config->set('snell-extension.native_filter_revision',str_repeat('a',64));
@@ -186,7 +203,7 @@ try{DB::transaction(function()use($config){
 });}catch(RuntimeException $e){if($e->getMessage()!=='enhanced fixture rollback')throw $e;}
 finally{
     \Illuminate\Support\Carbon::setTestNow();
-    foreach(['native_time_rate','native_traffic_filters','native_billing_isolation'] as $flag)$config->set('snell-extension.'.$flag,false);
+    foreach(['native_time_rate','native_traffic_filters','native_billing_isolation','native_historical_review'] as $flag)$config->set('snell-extension.'.$flag,false);
     $config->set('snell-extension.native_filter_revision','');
 }
 check(totals(1)===[0,0]&&DB::table('xse_native_receipts')->count()===0,'enhanced fixture rollback');

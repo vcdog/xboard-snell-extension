@@ -65,8 +65,21 @@ final class NativeReconciliation
     public static function detail(int $scope,string $id): array {
         $r=DB::table('xse_native_reconciliation')->where('scope_id',$scope)->where('report_id',$id)->first();
         if(!$r||!hash_equals((string)$r->digest,hash('sha256',(string)$r->payload)))throw new \DomainException('Conflict missing or corrupt');
+        $rows=json_decode($r->payload,true,512,JSON_THROW_ON_ERROR);
+        $ids=isset($r->isolated_user_ids)?self::isolatedUsersLocked($scope,(int)$r->node_id,$id,$r->digest,$r->payload):null;
+        $policies=[];
+        if($ids!==null){
+            $wanted=array_filter($rows,fn($row)=>in_array($row['user_id'],$ids,true));
+            foreach(array_chunk(array_column($wanted,'grant_id'),200) as $chunk){
+                foreach(DB::table('xse_native_billing_grants')->where('scope_id',$scope)->where('node_id',$r->node_id)
+                    ->whereIn('grant_id',$chunk)->get(['grant_id','user_id','rate_units','settlement_policy_hash']) as $g)
+                    $policies[$g->grant_id]=['user_id'=>(int)$g->user_id,'base_rate_units'=>(int)$g->rate_units,'policy_hash'=>$g->settlement_policy_hash];
+            }
+            foreach($wanted as $row)if(($policies[$row['grant_id']]['user_id']??null)!==$row['user_id'])
+                throw new \DomainException('Historical grant policy missing');
+        }
         return ['scope_id'=>(int)$r->scope_id,'node_id'=>(int)$r->node_id,'report_id'=>$r->report_id,
             'digest'=>$r->digest,'reason'=>$r->reason,'state'=>$r->state,'created_at'=>(int)$r->created_at,
-            'settled_at'=>(int)$r->settled_at,'decisions'=>isset($r->isolated_user_ids)?NativeHistoricalReview::decisions($scope,$id):[],'isolated_users'=>isset($r->isolated_user_ids)?self::isolatedUsersLocked($scope,(int)$r->node_id,$id,$r->digest,$r->payload):null,'rows'=>json_decode($r->payload,true,512,JSON_THROW_ON_ERROR)];
+            'settled_at'=>(int)$r->settled_at,'decisions'=>$ids!==null?NativeHistoricalReview::decisions($scope,$id):[],'isolated_users'=>$ids,'rows'=>$rows,'review_policies'=>$policies];
     }
 }
