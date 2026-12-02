@@ -129,7 +129,8 @@ state(c,1,"enable")
 check(node("/inventory")["nodes"]==[c],"retired Machine slots can be safely replaced while history is retained")
 admin("/server/machine/drop",{"id":machine})
 check(node("/inventory")["nodes"]==[],"deleted native Machine revokes admission without scope deletion")
-snapshot(a,409)
+# Retired binding is no longer enabled; return non-disclosing 404.
+snapshot(a,404)
 check(node("/settle",report)["status"]=="duplicate","deleted native Machine retains receipt replay")
 check(node("/billing/summary",{"node_ids":[a],"month":summary["month"]})["nodes"]==
       [{"node_id":a,"upload":1,"download":1}],"deleted Machine retains read-only monthly statistics without duplicate debit")
