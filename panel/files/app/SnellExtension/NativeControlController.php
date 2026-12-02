@@ -108,7 +108,7 @@ final class NativeControlController
     public function snapshot(Request $r)
     {
         self::gate();
-        $v=$r->validate(['node_id'=>'required|integer|min:1','nonce'=>'required|regex:/^[a-f0-9]{32}$/D','billing'=>'sometimes|boolean']);
+        $v=$r->validate(['node_id'=>'required|integer|min:1','nonce'=>'required|regex:/^[a-f0-9]{32}$/D','billing'=>'sometimes|boolean','reset_drain'=>'sometimes|boolean']);
         return DB::transaction(function()use($r,$v){
             $s=self::scope($r);
             $b=DB::table('xse_native_nodes')->where('scope_id',$s->id)->where('node_id',$v['node_id'])->where('enabled',true)->first();
@@ -116,6 +116,8 @@ final class NativeControlController
             $n=Server::where('type','snell')->lockForUpdate()->find($b->node_id);
             abort_unless($n && !$n->show && !$n->enabled && !$n->machine_id && !$n->parent_id && ($n->protocol_settings['backend']??'')==='native_preview',409);
             $p=$n->protocol_settings;
+            abort_if(!empty($v['reset_drain'])&&empty($v['billing']),422,'Reset drain requires billing');
+            abort_if(NativeResetBarrier::enabled()&&!empty($v['billing'])&&empty($v['reset_drain']),409,'Reset drain capable node required');
             $users=[];
             // Authoritative native entitlement filter, including configured limits.
             foreach(ServerService::getAvailableUsers($n) as $u){
@@ -132,9 +134,14 @@ final class NativeControlController
             } elseif ($b->billing_enabled ?? false) {abort(409,'Billing-enabled node requires billing snapshot');}
             $now=time();
             DB::table('xse_native_scopes')->where('id',$s->id)->update(['last_seen'=>$now]);
-            return self::reply(['scope_id'=>(int)$s->id,'node_id'=>(int)$n->id,'nonce'=>$v['nonce'],
+            $reply=['scope_id'=>(int)$s->id,'node_id'=>(int)$n->id,'nonce'=>$v['nonce'],
                 'lease_seconds'=>self::LEASE,'version'=>(int)$p['version'],'mode'=>(string)$p['mode'],
-                'port'=>(int)$n->server_port,'derivation_key'=>Crypt::decryptString($b->derivation_key_enc),'users'=>$users]);
+                'port'=>(int)$n->server_port,'derivation_key'=>Crypt::decryptString($b->derivation_key_enc),'users'=>$users];
+            if(!empty($v['reset_drain'])){
+                try{$reply['drain_targets']=NativeResetBarrier::targetsLocked((int)$s->id,(int)$n->id);}
+                catch(\DomainException $e){abort(409,'Reset drain unavailable');}
+            }
+            return self::reply($reply);
         });
     }
     public function report(Request $r)
