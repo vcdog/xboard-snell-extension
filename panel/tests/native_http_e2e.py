@@ -16,7 +16,8 @@ path = Path(sys.argv[1]).resolve()
 if path.parent != Path(os.environ["RUNNER_TEMP"]).resolve() or path.stat().st_mode & 0o077:
     raise SystemExit("unsafe fixture file")
 f = json.loads(path.read_text())
-BASE = "http://127.0.0.1:18080/api/v2"
+BARRIER_MODE = len(sys.argv) == 3 and sys.argv[2] == "barrier"
+BASE = "http://127.0.0.1:%s/api/v2" % (18081 if BARRIER_MODE else 18080)
 NODE = "/server/snell/native"
 ADMIN = "/xse-ci-admin"
 def call(route, token=None, data=None, expected=200):
@@ -71,7 +72,7 @@ def monthly(kind, uid):
     return call(ADMIN + "/snell/native/monthly?" + urllib.parse.urlencode(
         {"kind": kind, "id": uid, "month": f["month"]}), f["admin_token"])
 
-if len(sys.argv) == 3 and sys.argv[2] == "barrier":
+if BARRIER_MODE:
     tokens = f["scope_tokens"]
     def scoped(i, route, data, expected=200):
         return call(NODE + route, tokens[i], dict(data, node_id=12+i), expected)

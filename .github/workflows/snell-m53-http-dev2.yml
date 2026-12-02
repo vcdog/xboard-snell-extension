@@ -124,10 +124,11 @@ jobs:
         env:
           XSE_NATIVE_BILLING_USERS: '4,5'
           XSE_NATIVE_RESET_BARRIER: 'true'
+          APP_URL: http://127.0.0.1:18081
         run: |
           set -euo pipefail
           php panel/tests/native_http_fixture.php seed-barrier upstream-panel "$RUNNER_TEMP/xse-barrier.json"
-          (cd upstream-panel && exec php artisan serve --host=127.0.0.1 --port=18080 --no-reload) > "$RUNNER_TEMP/xse-barrier.log" 2>&1 &
+          (cd upstream-panel && exec php artisan serve --host=127.0.0.1 --port=18081 --no-reload) > "$RUNNER_TEMP/xse-barrier.log" 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true; rm -f "$RUNNER_TEMP/xse-barrier.json"' EXIT
           python3 panel/tests/native_http_e2e.py "$RUNNER_TEMP/xse-barrier.json" barrier
