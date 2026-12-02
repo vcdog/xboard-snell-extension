@@ -69,6 +69,7 @@ def patches(root):
         ("        $router->group([\n            'prefix' => 'server/machine',", '''        // Native PSK preview uses separately scoped bearer credentials.
         $router->post('server/snell/native/inventory', [\\App\\SnellExtension\\NativeControlController::class, 'inventory'])->middleware('throttle:120,1');
         $router->post('server/snell/native/snapshot', [\\App\\SnellExtension\\NativeControlController::class, 'snapshot'])->middleware('throttle:120,1');
+        $router->post('server/snell/native/devices', [\\App\\SnellExtension\\NativeControlController::class, 'devices'])->middleware('throttle:120,1');
         $router->post('server/snell/native/report', [\\App\\SnellExtension\\NativeControlController::class, 'report'])->middleware('throttle:120,1');
         $router->post('server/snell/native/settle', [\\App\\SnellExtension\\NativeControlController::class, 'settle'])->middleware('throttle:120,1');
         $router->post('server/snell/native/quota/handoff', [\\App\\SnellExtension\\NativeControlController::class, 'quotaHandoff'])->middleware('throttle:120,1');

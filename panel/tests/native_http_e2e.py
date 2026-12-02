@@ -92,7 +92,16 @@ if COMPAT_MODE:
     g=snap()["users"]
     check(len(g)==1 and g[0]["id"]==10 and "quota_raw_limit" not in g[0],"mixed user eligible in compatible mode without quota reservation")
     scoped("/snapshot",{"nonce":secrets.token_hex(16),"billing":True,"reset_drain":True},409)
-    native("report",{"traffic":{"10":[10,10]}})
+    native("report",{"traffic":{"10":[10,10]},"alive":{"10":["192.0.2.10"]}})
+    def devices(ips,expected=200):
+        return scoped("/devices",{"rows":[{"user_id":10,"grant_id":g[0]["grant_id"],"ips":ips}]},expected)
+    check(devices(["192.0.2.10","::ffff:192.0.2.10","2001:db8::1"])["devices"]==
+        [{"user_id":10,"ips":["192.0.2.10","2001:db8::1"]}],"native Redis IP dedup across VLESS and Snell")
+    check(native("alivelist")["alive"]=={"10":2},"native alivelist sees Snell devices")
+    devices(["not-an-ip"],422)
+    scoped("/devices",{"rows":[{"user_id":1,"grant_id":g[0]["grant_id"],"ips":["192.0.2.3"]}]},409)
+    check(devices([])["devices"]==[{"user_id":10,"ips":["192.0.2.10"]}],"explicit Snell cleanup preserves native VLESS IP")
+    check(native("alivelist")["alive"]=={"10":1},"original native device count after cleanup")
     check(snap()["users"]==g,"native debit retains valid Snell authorization")
     req={"report_id":secrets.token_hex(16),"rows":[row(10,10,10)],"grants":{"10":g[0]["grant_id"]},"isolate":True}
     check(scoped("/settle",req)["charged"] and scoped("/settle",req)["status"]=="duplicate","mixed Snell debit and lost ACK are idempotent")
@@ -100,6 +109,8 @@ if COMPAT_MODE:
     final=dict(req,report_id=secrets.token_hex(16),rows=[row(10,5,5)])
     check(scoped("/settle",final)["charged"],"Snell exhausts remaining native quota")
     check(snap()["users"]==[],"Snell snapshot sees shared quota exhausted")
+    devices(["192.0.2.50"],409)
+    check(devices([])["devices"]==[],"revoked grant may clear own state but cannot add IPs")
     users=native("user")
     check(users=={"users":[]} or isinstance(users,dict) and users.get("users")==[],"native VLESS authorization sees same exhausted quota")
     print("PASS actual original native VLESS HTTP report and Snell settlement share quota",flush=True)

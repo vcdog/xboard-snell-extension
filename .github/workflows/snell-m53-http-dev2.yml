@@ -181,6 +181,7 @@ jobs:
           XSE_BILLING_MODE: 'native_compatible'
           XSE_NATIVE_PERIOD_FENCE: 'false'
           XSE_NATIVE_BILLING_USERS: '10'
+          XSE_NATIVE_DEVICES: 'true'
           APP_URL: http://127.0.0.1:18085
         run: |
           set -euo pipefail

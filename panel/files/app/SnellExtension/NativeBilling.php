@@ -62,6 +62,16 @@ final class NativeBilling
         return $units;
     }
 
+    /** Only for a scoped compatible device observation, under the user lock. */
+    public static function isCurrentCompatibleGrantLocked(object $u,object $g,Server $n): bool {
+        return !NativeBillingMode::assertConfiguration()
+            &&NativeBillingMode::compatibleUserLocked((int)$u->id)
+            &&(int)$g->user_id===(int)$u->id&&(int)$g->node_id===(int)$n->id
+            &&$g->user_generation===null&&$g->node_generation===null&&!$n->rate_time_enable
+            &&(int)$g->rate_units===self::rateUnits((string)$n->rate)
+            &&is_string($g->period_hash)&&hash_equals($g->period_hash,self::period($u));
+    }
+
     private static function allowUser(int $uid): bool {
         // Explicit synthetic UAT user allowlist, independent of native group.
         $ids=explode(',',(string)config('snell-extension.native_billing_users',''));

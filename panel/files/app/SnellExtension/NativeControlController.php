@@ -154,6 +154,20 @@ final class NativeControlController
             return self::reply($reply);
         });
     }
+    public function devices(Request $r)
+    {
+        self::gate();
+        abort_if(strlen($r->getContent())>524288,413);
+        $v=$r->validate(['node_id'=>'required|integer|min:1','rows'=>'present|array|max:2000']);
+        // Redis is an observational state store; do not retry a mixed SQL /
+        // Redis transaction automatically. Next complete report repairs state.
+        return DB::transaction(function()use($r,$v){
+            $s=self::scope($r);
+            try{return self::reply(NativeDeviceAdapter::syncLocked((int)$s->id,(int)$v['node_id'],$v['rows']));}
+            catch(\InvalidArgumentException $e){abort(422,'Invalid device state');}
+            catch(\DomainException $e){abort(409,'Device scope or policy conflict');}
+        },1);
+    }
     public function report(Request $r)
     {
         self::gate();

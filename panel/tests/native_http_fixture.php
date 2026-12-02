@@ -39,7 +39,7 @@ if($argv[1]==='seed-compat'){
     DB::table('v2_plan')->insert(['id'=>4,'name'=>'mixed fixture','group_id'=>12,'transfer_enable'=>1000,'reset_traffic_method'=>0,'created_at'=>$now,'updated_at'=>$now]);
     DB::table('v2_user')->insert(['id'=>10,'email'=>'fixture10@example.invalid','password'=>str_repeat('x',60),
         'uuid'=>'123e4567-e89b-42d3-a456-000000000010','token'=>str_repeat('c',32),'group_id'=>12,'plan_id'=>4,
-        'expired_at'=>$now+3600,'transfer_enable'=>100,'created_at'=>$now,'updated_at'=>$now]);
+        'expired_at'=>$now+3600,'transfer_enable'=>100,'device_limit'=>2,'created_at'=>$now,'updated_at'=>$now]);
     $token=bin2hex(random_bytes(32));$nativeToken=bin2hex(random_bytes(32));
     admin_setting(['server_token'=>$nativeToken]);
     DB::table('xse_native_scopes')->insert(['id'=>7,'name'=>'mixed fixture','kind'=>'node','token_hash'=>hash('sha256',$token),'enabled'=>true]);
@@ -57,6 +57,8 @@ if($argv[1]==='seed-compat'){
     chmod($file,0600);
 }elseif($argv[1]==='verify-compat'){
     expect(totals(10)===[50,50],'native VLESS jobs and Snell transaction share one user balance');
+    $devices=app(\App\Services\DeviceStateService::class);
+    expect($devices->getDeviceCount(10)===1&&$devices->getUsersDevices([10])===[10=>['192.0.2.10']],'Snell cleanup preserves native VLESS IP');
     foreach([17=>[15,15],18=>[10,10]] as $id=>$raw){
         $n=DB::table('v2_server')->where('id',$id)->first();
         expect([(int)$n->u,(int)$n->d]===$raw,'mixed node raw counters '.$id);
