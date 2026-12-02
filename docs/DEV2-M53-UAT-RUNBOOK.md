@@ -22,7 +22,7 @@ The script rejects unexpected versions, root/global grants, roles, unexpected so
 
 Before any migration, recheck selected schema and account, review migration status and preview. Keep all new features disabled during migrations and baseline regression. Migration 000009 creates fence tables only; triggers require a separate DBA-reviewed install. Do not give the app SUPER or change global binlog settings on the shared SQL server. Verify trigger definitions and effective privileges.
 
-Use synthetic allowlisted users, independent scope tokens, test nodes, state directories and ports. Keep XSE_NATIVE_RESET_BARRIER and XSE_NATIVE_QUOTA_RESERVATION false until the respective real runtime acceptance passes. The quota HTTP contract is intentionally disabled. Record exact panel/node/core commits and CI evidence. Do not treat synthetic reports as two actual runtime nodes.
+Use synthetic allowlisted users, independent scope tokens, test nodes, state directories and ports. Keep XSE_NATIVE_RESET_BARRIER and XSE_NATIVE_QUOTA_RESERVATION false until the respective real runtime acceptance passes. The quota HTTP contract is now an explicit isolated preview gate, not approved for live UAT. It must remain disabled outside verified disposable CI. Record exact panel/node/core commits and CI evidence. Do not treat synthetic reports as two actual runtime nodes.
 
 ## 4. Rollback
 

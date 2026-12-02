@@ -9,7 +9,7 @@ jobs:
   laravel-mariadb-http:
     name: Laravel MariaDB HTTP (${{ matrix.redis_mode }})
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -72,7 +72,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: vcdog/Xboard-Node
-          ref: 04d22edc687265e0801cb7b3b7bb659bc40e3759
+          ref: 60d7906f58aacc4a3e88983d50fa8b89024912b1
           path: upstream-node
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -133,6 +133,24 @@ jobs:
           trap 'kill "$pid" 2>/dev/null || true; rm -f "$RUNNER_TEMP/xse-barrier.json"' EXIT
           python3 panel/tests/native_http_e2e.py "$RUNNER_TEMP/xse-barrier.json" barrier
           php panel/tests/native_http_fixture.php verify-barrier upstream-panel "$RUNNER_TEMP/xse-barrier.json"
+      - name: Real two-node Snell TCP UDP quota data-plane acceptance
+        shell: bash
+        env:
+          XSE_NATIVE_BILLING_USERS: '6,7'
+          XSE_NATIVE_QUOTA_USERS: '6,7'
+          XSE_NATIVE_QUOTA_RESERVATION: 'true'
+          XSE_NATIVE_QUOTA_WINDOW_RAW: '40'
+          XSE_NATIVE_RESET_BARRIER: 'true'
+          XSE_QUOTA_HTTP_CI: '1'
+          APP_URL: http://127.0.0.1:18082
+        run: |
+          set -euo pipefail
+          php panel/tests/native_http_fixture.php seed-quota upstream-panel "$RUNNER_TEMP/xse-quota.json"
+          (cd upstream-panel && exec php artisan serve --host=127.0.0.1 --port=18082 --no-reload) > "$RUNNER_TEMP/xse-quota.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; rm -f "$RUNNER_TEMP/xse-quota.json"' EXIT
+          (cd upstream-node && XSE_HTTP_FIXTURE="$RUNNER_TEMP/xse-quota.json" bash scripts/snell-dev2-node-psk.sh ../upstream-core)
+          php panel/tests/native_http_fixture.php verify-quota upstream-panel "$RUNNER_TEMP/xse-quota.json"
       - name: Remove disposable Redis socket container
         if: always() && matrix.redis_mode == 'socket-8.10.3'
         run: docker rm -f xse-redis-socket-ci || true

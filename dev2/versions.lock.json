@@ -492,7 +492,17 @@
       "node_full_regression": "pending_at_recording",
       "runtime_enabled": false,
       "shared_native_protocols": false,
-      "production_ready": false
+      "production_ready": false,
+      "runtime_candidate": true,
+      "data_plane": {
+        "node": "60d7906f58aacc4a3e88983d50fa8b89024912b1",
+        "panel_contract": "448b0e9b7025de45024dee3ef30157d6e70ddf33",
+        "local_wire_ci": 46804625205,
+        "local_wire_verified": true,
+        "real_two_node_http": "pending",
+        "instance_bound": true,
+        "production_ready": false
+      }
     },
     "durability": {
       "real_enospc_tmpfs_verified": true,

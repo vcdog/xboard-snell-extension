@@ -13,7 +13,7 @@ if(($argv[1]??'')==='preflight'){
     if($pdo->query('SHOW TABLES')->fetchAll())throw new RuntimeException('Expected empty disposable HTTP database');
     echo "PASS empty isolated HTTP database $version\n";exit;
 }
-if(!in_array($argv[1]??'',['seed','verify','verify-node','seed-barrier','verify-barrier'],true)||count($argv)!==4)throw new RuntimeException('Invalid fixture mode');
+if(!in_array($argv[1]??'',['seed','verify','verify-node','seed-barrier','verify-barrier','seed-quota','verify-quota'],true)||count($argv)!==4)throw new RuntimeException('Invalid fixture mode');
 $root=realpath($argv[2]);$file=$argv[3];
 if(!$root||basename($root)!=='upstream-panel'||!is_dir(dirname($file))||realpath(dirname($file))!==realpath(getenv('RUNNER_TEMP')))
     throw new RuntimeException('Invalid fixture path');
@@ -32,7 +32,45 @@ if(config('app.env')!=='testing'||config('app.debug')!==false||
     config('database.connections.mysql.username')!=='xse_ci')throw new RuntimeException('Unexpected Laravel fixture config');
 function expect(bool $v,string $label):void{if(!$v)throw new RuntimeException($label);echo "PASS $label\n";}
 function totals(int $id):array{$u=DB::table('v2_user')->where('id',$id)->first();return [(int)$u->u,(int)$u->d];}
-if($argv[1]==='seed-barrier'){
+if($argv[1]==='seed-quota'){
+    expect(config('snell-extension.native_quota_reservation')===true&&config('snell-extension.native_reset_barrier')===true,'explicit quota HTTP fixture');
+    expect(DB::table('v2_user')->whereIn('id',[6,7])->count()===0,'fresh reserved users');
+    $now=time();
+    DB::table('v2_server_group')->insert(['id'=>10,'name'=>'isolated quota fixture','created_at'=>$now,'updated_at'=>$now]);
+    DB::table('v2_plan')->insert(['id'=>2,'name'=>'quota fixture','group_id'=>10,'transfer_enable'=>1000,'reset_traffic_method'=>0,'created_at'=>$now,'updated_at'=>$now]);
+    foreach([6,7] as $uid)DB::table('v2_user')->insert(['id'=>$uid,'email'=>"fixture$uid@example.invalid",
+        'password'=>str_repeat('x',60),'uuid'=>sprintf('123e4567-e89b-42d3-a456-%012d',$uid),'token'=>str_repeat((string)$uid,32),
+        'group_id'=>10,'plan_id'=>2,'expired_at'=>$now+3600,'transfer_enable'=>$uid===6?100:1000,'created_at'=>$now,'updated_at'=>$now]);
+    $tokens=[];
+    foreach([4=>14,5=>15] as $scope=>$id){
+        $token=bin2hex(random_bytes(32));$tokens[]=$token;
+        DB::table('xse_native_scopes')->insert(['id'=>$scope,'name'=>'quota fixture','kind'=>'node','token_hash'=>hash('sha256',$token),'enabled'=>true]);
+        $n=new Server();$n->id=$id;$n->name='quota fixture';$n->type='snell';$n->host='127.0.0.1';$n->port=(string)(24000+$id);$n->server_port=24000+$id;
+        $n->group_ids=['10'];$n->rate=$scope===4?'1.25':'2.00';$n->show=false;$n->enabled=false;
+        $n->protocol_settings=['backend'=>'native_preview','version'=>6,'mode'=>'default'];$n->saveQuietly();
+        DB::table('xse_native_nodes')->insert(['node_id'=>$id,'scope_id'=>$scope,'endpoint_hash'=>hash('sha256','127.0.0.1:'.(24000+$id)),
+            'derivation_key_enc'=>Crypt::encryptString(bin2hex(random_bytes(32))),'enabled'=>true,'billing_enabled'=>true]);
+    }
+    umask(0077);
+    file_put_contents($file,json_encode(['scope_tokens'=>$tokens],JSON_THROW_ON_ERROR),LOCK_EX);
+    chmod($file,0600);
+}elseif($argv[1]==='verify-quota'){
+    expect(totals(6)===[41,58]&&totals(7)===[10,10],'actual two-node weighted native quota counters');
+    $a=DB::table('v2_server')->where('id',14)->first();$b=DB::table('v2_server')->where('id',15)->first();
+    expect([(int)$a->u,(int)$a->d]===[25,31]&&[(int)$b->u,(int)$b->d]===[10,15],'raw node totals match real TCP UDP payload');
+    $rows=DB::table('xse_native_quota_reservations')->whereIn('user_id',[6,7])->get();
+    expect($rows->count()===4&&$rows->every(fn($r)=>$r->closed_at===null&&$r->conflicted_at===null&&preg_match('/^[a-f0-9]{32}$/D',$r->instance_id)),'exact immutable instance-bound reservations without conflicts');
+    $byNode=$rows->where('user_id',6)->keyBy('node_id');
+    $ra=$byNode[14];$rb=$byNode[15];
+    expect([(int)$ra->raw_limit,(int)$ra->raw_used,(int)$ra->weighted_limit,(int)$ra->weighted_used]===[40,40,50,49]&&
+        [(int)$rb->raw_limit,(int)$rb->raw_used,(int)$rb->weighted_limit,(int)$rb->weighted_used]===[25,25,50,50],'weighted raw ceilings exhausted without overspend');
+    expect((int)$ra->weighted_limit+(int)$rb->weighted_limit===100&&
+        (int)$ra->weighted_used+(int)$rb->weighted_used===99,'one conservative fractional byte remains reserved');
+    $other=$rows->where('user_id',7)->keyBy('node_id');
+    expect((int)$other[14]->raw_used===16&&(int)$other[14]->weighted_used===20&&(int)$other[14]->raw_limit>=48&&
+        (int)$other[14]->raw_limit-(int)$other[14]->raw_used<=40&&(int)$other[15]->raw_used===0,'healthy user monotonic topup and separate quota');
+    expect(DB::table('xse_native_reconciliation')->whereIn('scope_id',[4,5])->count()===0,'no isolated or overspent report in real quota test');
+}elseif($argv[1]==='seed-barrier'){
     expect(config('snell-extension.native_reset_barrier')===true,'explicit reset barrier HTTP fixture');
     expect(DB::table('v2_user')->whereIn('id',[4,5])->count()===0,'fresh barrier users');
     $now=time();
