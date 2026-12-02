@@ -67,6 +67,8 @@ final class NativeHistoricalReview
             if(!$grant)throw new \DomainException('Historical grant missing');
             $now=time();$up=0;$down=0;
             if($action==='historical'){
+                if(($grant->settlement_policy_hash??null)!==null)
+                    throw new \DomainException('Time-rate or filtered historical evidence requires explicit reviewed adjustment; fixed-rate posting forbidden');
                 if(!$node||!DB::table('xse_native_nodes')->where('scope_id',$scope)->where('node_id',$r->node_id)->exists()||
                     !DB::table('v2_user')->where('id',$uid)->lockForUpdate()->first())
                     throw new \DomainException('Historical node or user unavailable');

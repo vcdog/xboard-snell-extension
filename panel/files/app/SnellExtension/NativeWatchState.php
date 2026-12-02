@@ -28,8 +28,11 @@ final class NativeWatchState
         $b=DB::table('xse_native_nodes')->where('scope_id',$s->id)->where('node_id',$node)->where('enabled',true)->first();
         $n=Server::where('type','snell')->find($node);
         if(!$b||!$b->billing_enabled||!$n||$n->show||$n->enabled||$n->machine_id||$n->parent_id||
-            $n->rate_time_enable||($n->protocol_settings['backend']??'')!=='native_preview')
+            ($n->protocol_settings['backend']??'')!=='native_preview')
             throw new \DomainException('Watch node unavailable');
+        $strict=NativeBillingMode::assertConfiguration();
+        if($strict&&$n->rate_time_enable)throw new \DomainException('Strict watch requires fixed rate');
+        $policy=$strict?null:NativeCompatibleRate::policy($n);
         $allowed=array_map('trim',explode(',',(string)config('snell-extension.native_billing_users','')));
         $users=ServerService::getAvailableUsers($n)->filter(fn($u)=>in_array((string)$u->id,$allowed,true))->sortBy('id')->values();
         if($users->count()>2000)throw new \DomainException('Watch user capacity');
@@ -46,7 +49,7 @@ final class NativeWatchState
             ->get(['t.request_id','t.grant_id','t.revision','t.acked_at','t.conflicted']);
         if($targets->count()>2000)throw new \DomainException('Watch target capacity');
         $body=[(int)$s->id,$node,(string)$n->rate,$n->server_port,$n->group_ids,$n->protocol_settings,
-            $b->endpoint_hash,$b->derivation_key_enc,$nodeGeneration,
+            $b->endpoint_hash,$b->derivation_key_enc,$nodeGeneration,$strict,$policy['policy_hash']??null,
             NativePeriodFence::enabled(),NativeResetBarrier::enabled(),NativeQuotaReservation::enabled(),
             (string)config('snell-extension.native_quota_users',''),$users->all(),$native->all(),$generation->all(),$targets->all()];
         return ['scope_id'=>(int)$s->id,'node_id'=>$node,'fingerprint'=>hash('sha256',json_encode($body,JSON_THROW_ON_ERROR))];

@@ -16,6 +16,16 @@ final class NativeLedger
         foreach($rows as $row)if(strcasecmp((string)$row->engine_name,'InnoDB')!==0)throw new \DomainException('Ledger requires InnoDB tables');
     }
 
+    /** Raw report digest remains wire-compatible. Effects are a second
+     * immutable evidence document, retained even when raw payload archives. */
+    public static function effects(object $receipt): ?array {
+        $body=$receipt->settlement_effects??null;$digest=$receipt->settlement_effects_digest??null;
+        if($body===null&&$digest===null)return null;
+        if(!is_string($body)||!is_string($digest)||!hash_equals($digest,hash('sha256',$body)))
+            throw new \DomainException('Settlement effects digest mismatch');
+        return json_decode($body,true,512,JSON_THROW_ON_ERROR);
+    }
+
     // Same lock as receipt writers. Keep the original unique identity
     // and digest forever; only move the payload to the archive.
     public static function archive(int $scope,int $cutoff,int $limit=200): int {
@@ -70,7 +80,7 @@ final class NativeLedger
             if(!is_string($payload)||!hash_equals((string)$r->digest,hash('sha256',$payload)))throw new \DomainException('Receipt payload digest mismatch');
             return ['scope_id'=>$scope,'node_id'=>(int)$r->node_id,'report_id'=>$report,'digest'=>$r->digest,
                 'charged'=>(bool)$r->charged,'isolated_users'=>isset($r->isolated_user_ids)?NativeReconciliation::isolatedUsersLocked($scope,(int)$r->node_id,$report,$r->digest,$payload):null,'received_at'=>(int)$r->received_at,'archived_at'=>(int)$r->archived_at,
-                'rows'=>json_decode($payload,true,512,JSON_THROW_ON_ERROR)];
+                'rows'=>json_decode($payload,true,512,JSON_THROW_ON_ERROR),'settlement_effects'=>self::effects($r)];
         });
     }
 }

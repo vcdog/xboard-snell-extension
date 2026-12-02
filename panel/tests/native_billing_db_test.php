@@ -61,8 +61,8 @@ $trafficMigration=require $argv[1].'/database/migrations/2026_03_28_161536_add_t
 // Add only fields from later upstream migrations needed by this fixture.
 // Avoid unrelated Artisan backfill jobs in the isolated test harness.
 Schema::table('v2_user',function(Blueprint $t){$t->integer('device_limit')->nullable();$t->integer('reset_count')->default(0);$t->integer('last_reset_at')->nullable();});
-Schema::table('v2_server',function(Blueprint $t){$t->boolean('enabled')->default(false);$t->integer('machine_id')->nullable();$t->boolean('rate_time_enable')->default(false);});
-foreach(['2026_12_01_000002_create_xse_native_tables.php','2026_12_01_000003_create_xse_billing_tables.php','2026_12_01_000004_add_xse_period_hash.php','2026_12_01_000005_archive_xse_receipts.php','2026_12_01_000006_create_xse_reconciliation.php','2026_12_02_000007_add_xse_isolated_outcomes.php','2026_12_02_000008_create_xse_reconciliation_decisions.php','2026_12_02_000009_create_xse_period_fences.php','2026_12_02_000010_create_xse_reset_barriers.php','2026_12_02_000011_create_xse_quota_reservations.php','2026_12_02_000012_bind_xse_quota_instance.php','2026_12_02_000013_create_xse_quota_handoffs.php','2026_12_02_000014_index_xse_quota_recovery.php'] as $p){$m=require $argv[1].'/database/migrations/'.$p;$m->up();}
+Schema::table('v2_server',function(Blueprint $t){$t->boolean('enabled')->default(false);$t->integer('machine_id')->nullable();$t->boolean('rate_time_enable')->default(false);$t->text('rate_time_ranges')->nullable();});
+foreach(['2026_12_01_000002_create_xse_native_tables.php','2026_12_01_000003_create_xse_billing_tables.php','2026_12_01_000004_add_xse_period_hash.php','2026_12_01_000005_archive_xse_receipts.php','2026_12_01_000006_create_xse_reconciliation.php','2026_12_02_000007_add_xse_isolated_outcomes.php','2026_12_02_000008_create_xse_reconciliation_decisions.php','2026_12_02_000009_create_xse_period_fences.php','2026_12_02_000010_create_xse_reset_barriers.php','2026_12_02_000011_create_xse_quota_reservations.php','2026_12_02_000012_bind_xse_quota_instance.php','2026_12_02_000013_create_xse_quota_handoffs.php','2026_12_02_000014_index_xse_quota_recovery.php','2026_12_02_000015_add_xse_settlement_effects.php'] as $p){$m=require $argv[1].'/database/migrations/'.$p;$m->up();}
 function check($v,$label){if(!$v)throw new RuntimeException($label);echo "PASS $label\n";}
 function reject(callable $fn,string $label){try{$fn();throw new RuntimeException('Accepted '.$label);}catch(DomainException $e){echo "PASS rejected $label\n";}}
 function totals(int $id):array{$u=DB::table('v2_user')->where('id',$id)->first();return [(int)$u->u,(int)$u->d];}
@@ -110,6 +110,67 @@ try{DB::transaction(function(){
     throw new RuntimeException('compat fixture rollback');
 });}catch(RuntimeException $e){if($e->getMessage()!=='compat fixture rollback')throw $e;}
 check(totals(1)===[0,0]&&DB::table('xse_native_receipts')->count()===0,'compatible fixture rollback');
+// Independent enhanced-compatible fixture, no changes survive into strict tests.
+try{DB::transaction(function()use($config){
+    $config->set('snell-extension.native_time_rate',true);
+    $config->set('snell-extension.native_billing_isolation',true);
+    $n=Server::findOrFail(11);$n->rate_time_enable=true;
+    $n->rate_time_ranges=[['start'=>'08:00','end'=>'09:59','rate'=>3]];$n->saveQuietly();
+    \Illuminate\Support\Carbon::setTestNow('2026-12-02 08:30:00');
+    $g=grants(11,1);$r=[['user_id'=>1,'upload'=>2,'download'=>3]];
+    $first=settle(1,11,str_repeat('8',32),$r,[1=>$g[1]]);
+    check($first['charged']&&totals(1)===[6,9],'native time rate first processing uses active range');
+    \Illuminate\Support\Carbon::setTestNow('2026-12-02 10:00:00');
+    check(grants(11,1)===$g,'time boundary does not rotate grant or transport');
+    check(settle(1,11,str_repeat('8',32),$r,[1=>$g[1]])['status']==='duplicate'&&totals(1)===[6,9],'lost ACK after rate boundary does not reprice');
+    settle(1,11,str_repeat('7',32),$r,[1=>$g[1]]);
+    check(totals(1)===[10,15],'next report uses native fallback rate');
+    $detail=NativeLedger::detail(1,str_repeat('8',32));
+    check($detail['settlement_effects']['native_rate_units']===300&&$detail['settlement_effects']['applied_rate_units']===300&&
+        $detail['rows'][0]['upload']===2,'raw digest and applied time-rate evidence retained');
+    $n->rate_time_ranges=[['start'=>'08:00','end'=>'09:59','rate'=>4]];$n->saveQuietly();
+    $next=grants(11,1);
+    check($next[1]!==$g[1],'schedule edit changes policy grant');
+    $old=locked(1,fn()=>NativeBilling::settleLocked(1,11,str_repeat('6',32),$r,[1=>$g[1]],true));
+    check($old['status']==='isolated'&&totals(1)===[10,15],'stale schedule report isolated, no wrong repricing');
+    $n->rate_time_enable=false;$n->saveQuietly();
+    $config->set('snell-extension.native_traffic_filters',true);
+    $config->set('snell-extension.native_filter_revision',str_repeat('a',64));
+    $calls=[];
+    $firstHook=function($tuple)use(&$calls){$calls[]='modern';$tuple[2][1][0]*=2;return $tuple;};
+    $legacy=function($tuple)use(&$calls){$calls[]='legacy';$tuple[0]['rate']=4;return $tuple;};
+    HookManager::registerFilter('traffic.process.before',$firstHook);
+    HookManager::registerFilter('traffic.before_process',$legacy);
+    try{
+        $pg=grants(11,1);
+        reject(fn()=>settle(1,11,str_repeat('5',32),$r,[1=>str_repeat('f',64)]),'unbound report before filters');
+        check($calls===[],'unknown grant does not execute traffic hooks');
+        settle(1,11,str_repeat('4',32),$r,[1=>$pg[1]]);
+        check($calls===['modern','legacy']&&totals(1)===[26,27],'native filter order and transformed transactional debit');
+        settle(1,11,str_repeat('4',32),$r,[1=>$pg[1]]);
+        check(count($calls)===2,'duplicate receipt does not invoke plugins again');
+        $effect=NativeLedger::detail(1,str_repeat('4',32))['settlement_effects'];
+        check($effect['applied_rate_units']===400&&$effect['rows'][0]['upload']===4&&$effect['rows'][0]['weighted_upload']===16,'transformed bytes and applied rate audited');
+        $bad=function($tuple){$tuple[2][3]=[1,1];return $tuple;};
+        HookManager::registerFilter('traffic.before_process',$bad,30);
+        $config->set('snell-extension.native_filter_revision',str_repeat('b',64));
+        try{
+            $bg=grants(11,1);
+            reject(fn()=>settle(1,11,str_repeat('3',32),$r,[1=>$bg[1]]),'plugin cannot redirect traffic to another user');
+            check(totals(1)===[26,27]&&totals(3)===[0,0],'malformed transform leaves balances untouched');
+        }finally{HookManager::remove('traffic.before_process',$bad,30);}
+    }finally{
+        HookManager::remove('traffic.process.before',$firstHook);
+        HookManager::remove('traffic.before_process',$legacy);
+    }
+    throw new RuntimeException('enhanced fixture rollback');
+});}catch(RuntimeException $e){if($e->getMessage()!=='enhanced fixture rollback')throw $e;}
+finally{
+    \Illuminate\Support\Carbon::setTestNow();
+    foreach(['native_time_rate','native_traffic_filters','native_billing_isolation'] as $flag)$config->set('snell-extension.'.$flag,false);
+    $config->set('snell-extension.native_filter_revision','');
+}
+check(totals(1)===[0,0]&&DB::table('xse_native_receipts')->count()===0,'enhanced fixture rollback');
 $config->set('snell-extension.billing_mode','strict');
 $g=grants(11,1);$g2=grants(12,2);
 check(count($g)===2&&$g[1]!==$g2[1]&&grants(11,1)===$g,'native eligible grants, allowlist and scope isolation');

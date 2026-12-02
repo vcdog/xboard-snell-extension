@@ -43,33 +43,43 @@ final class NativeBilling
             (int)($u->reset_count??0),(int)($u->last_reset_at??0)],JSON_THROW_ON_ERROR));
     }
 
-    private static function requireGate(object $binding,Server $node): int {
+    private static function requireGate(object $binding,Server $node): array {
         if(!$binding->billing_enabled||!filter_var(config('snell-extension.native_billing_preview',false),FILTER_VALIDATE_BOOLEAN)
             ||$node->type!=='snell'||$node->show||$node->enabled||$node->machine_id||$node->parent_id
-            ||($node->protocol_settings['backend']??'')!=='native_preview'||$node->rate_time_enable) {
-            throw new \DomainException('Billing preview not enabled or node not fixed-rate');
+            ||($node->protocol_settings['backend']??'')!=='native_preview') {
+            throw new \DomainException('Billing preview not enabled');
         }
         $strict=NativeBillingMode::assertConfiguration();
-        $units=$strict?self::rateUnits((string)$node->rate):NativeCompatibleRate::fixedUnits($node);
+        if($strict&&$node->rate_time_enable)throw new \DomainException('Strict billing requires fixed rate');
+        if($strict){
+            $units=self::rateUnits((string)$node->rate);
+            $policy=['base_units'=>$units,'rate_units'=>$units,'policy_hash'=>null,'filters'=>false];
+        }else $policy=NativeCompatibleRate::policy($node);
         $driver=DB::connection()->getDriverName();
         if(!in_array($driver,['mysql','sqlite'],true))throw new \DomainException('Unsupported billing database');
         NativeBillingMode::requireLedger($strict);
-        if($driver==='mysql'&&$units%100!==0){
+        self::requireStatPrecision($policy['base_units']);
+        self::requireStatPrecision($policy['rate_units']);
+        return $policy;
+    }
+    private static function requireStatPrecision(int $units): void {
+        if(DB::connection()->getDriverName()==='mysql'&&$units%100!==0){
             // Older deployed DECIMAL columns may silently round server_rate.
             // Never change production native schema automatically.
             $col=DB::selectOne("SELECT NUMERIC_SCALE AS scale_value FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='v2_stat_user' AND COLUMN_NAME='server_rate'");
             if(!$col||(int)$col->scale_value<2)throw new \DomainException('Native stat rate column requires two decimal places');
         }
-        return $units;
     }
 
     /** Only for a scoped compatible device observation, under the user lock. */
     public static function isCurrentCompatibleGrantLocked(object $u,object $g,Server $n): bool {
-        return !NativeBillingMode::assertConfiguration()
-            &&NativeBillingMode::compatibleUserLocked((int)$u->id)
+        if(NativeBillingMode::assertConfiguration())return false;
+        $policy=NativeCompatibleRate::policy($n);
+        return NativeBillingMode::compatibleUserLocked((int)$u->id)
             &&(int)$g->user_id===(int)$u->id&&(int)$g->node_id===(int)$n->id
-            &&$g->user_generation===null&&$g->node_generation===null&&!$n->rate_time_enable
-            &&(int)$g->rate_units===NativeCompatibleRate::fixedUnits($n)
+            &&$g->user_generation===null&&$g->node_generation===null
+            &&($g->settlement_policy_hash??null)===$policy['policy_hash']
+            &&(int)$g->rate_units===$policy['base_units']
             &&is_string($g->period_hash)&&hash_equals($g->period_hash,self::period($u));
     }
 
@@ -84,7 +94,7 @@ final class NativeBilling
         // Lock the authoritative node before registering its rate epoch.
         $node=Server::where('id',$node->id)->lockForUpdate()->first();
         if(!$node||(int)$node->id!==(int)$binding->node_id)throw new \DomainException('Billing node changed');
-        $units=self::requireGate($binding,$node);
+        $policy=self::requireGate($binding,$node);$units=$policy['base_units'];
         $strict=NativeBillingMode::assertConfiguration();
         if($reservationCapable&&!$strict)throw new \DomainException('Strict quota requires strict mode');
         $fence=$strict&&NativePeriodFence::enabled();
@@ -113,6 +123,7 @@ final class NativeBilling
             if(!$fence&&$userGeneration!==null)throw new \DomainException('Cannot disable an active period fence');
             $identity=['v2',(int)$binding->scope_id,(int)$binding->node_id,$uid,$period,$units];
             if($fence){$identity[0]='v3';$identity[]=$userGeneration;$identity[]=$nodeGeneration;}
+            elseif($policy['policy_hash']!==null){$identity[0]='v4';$identity[]=$policy['policy_hash'];}
             $id=hash('sha256',implode(':',$identity));
             $reserved=$strict&&NativeQuotaReservation::requiredLocked($uid);
             if($reserved!==$reservationCapable)continue; // dedicated quota-only contract
@@ -121,7 +132,7 @@ final class NativeBilling
                 if(DB::table('xse_native_billing_grants')->where('node_id',$binding->node_id)->count()>=100000)throw new \OverflowException('Grant capacity exhausted');
                 DB::table('xse_native_billing_grants')->insert(['grant_id'=>$id,'scope_id'=>$binding->scope_id,'node_id'=>$binding->node_id,
                     'user_id'=>$uid,'epoch_hash'=>$epoch,'period_hash'=>$period,'rate_units'=>$units,'created_at'=>time(),
-                    'user_generation'=>$userGeneration,'node_generation'=>$nodeGeneration]);
+                    'user_generation'=>$userGeneration,'node_generation'=>$nodeGeneration,'settlement_policy_hash'=>$policy['policy_hash']]);
             }
             if($reserved){
                 $g=DB::table('xse_native_billing_grants')->where('grant_id',$id)->lockForUpdate()->first();
@@ -177,6 +188,7 @@ final class NativeBilling
         $old=DB::table('xse_native_receipts')->where('scope_id',$scope)->where('report_id',$reportId)->first();
         if($old){
             if((int)$old->node_id!==$nodeId||!hash_equals($old->digest,$digest))throw new \DomainException('Report identity conflict');
+            NativeLedger::effects($old); // verify immutable transformed evidence on replay, never rerun filters
             if(($old->isolated_user_ids??null)!==null){
                 if(!$isolate||$old->charged)throw new \DomainException('Isolated report requires isolation contract');
                 $ids=NativeReconciliation::isolatedUsersLocked($scope,$nodeId,$reportId,$digest,$payload);
@@ -195,15 +207,14 @@ final class NativeBilling
         if(DB::table('xse_native_receipts')->where('scope_id',$scope)->where('archived_at',0)->count()>=NativeReceipt::MAX_RECEIPTS)throw new \OverflowException('Receipt capacity exhausted');
         $node=Server::where('id',$nodeId)->lockForUpdate()->first();
         if(!$node)throw new \DomainException('Unknown node');
-        $units=self::requireGate($b,$node);
+        $policy=self::requireGate($b,$node);
         $strict=NativeBillingMode::assertConfiguration();
         $fence=$strict&&NativePeriodFence::enabled();
         if($fence)NativePeriodFence::assertInstalled();
         $nodeGeneration=NativePeriodFence::generationLocked('node',$nodeId,false);
         if(!$fence&&$nodeGeneration!==null)throw new \DomainException('Cannot disable an active period fence');
         $now=time();$day=strtotime(date('Y-m-d',$now));
-        $rate=sprintf('%d.%02d',intdiv($units,100),$units%100);
-        $rawU=0;$rawD=0;$isolated=[];
+        $rawU=0;$rawD=0;$isolated=[];$prepared=[];$effects=[];
         // Canonical ascending user IDs give cross-scope row lock order.
         foreach(json_decode($payload,true,512,JSON_THROW_ON_ERROR) as $r){
             $uid=$r['user_id'];
@@ -221,22 +232,43 @@ final class NativeBilling
             if(!$fence&&($userGeneration!==null||$gUser!==null||$gNode!==null))
                 throw new \DomainException('Cannot disable an active period fence');
             $wrongGeneration=$fence&&($gUser===null||$gNode===null||$userGeneration!==$gUser||$nodeGeneration!==$gNode);
-            $conflict=$staged||$wrongGeneration||!$u||(int)$g->rate_units!==$units||!(($g->period_hash??null)!==null?hash_equals($g->period_hash,self::period($u)):hash_equals($g->epoch_hash,self::epoch($u)));
-            // Use the original rate and carry only for a valid current grant.
-            // Reservation overrun is evidence, never an implicit new allocation.
-            if(!$conflict){
-                [$up,$ur]=self::weighted($r['upload'],$units,(int)$g->up_remainder);
-                [$down,$dr]=self::weighted($r['download'],$units,(int)$g->down_remainder);
-                if($strict&&!NativeQuotaReservation::consumeLocked($g,$r['upload']+$r['download'],$up+$down,false))$conflict=true;
-            }elseif($strict){
-                NativeQuotaReservation::consumeLocked($g,0,0,true);
-            }
-            if($strict&&$u)NativeResetBarrier::observeLocked($uid,$g->grant_id,$conflict);
+            $conflict=$staged||$wrongGeneration||!$u||(int)$g->rate_units!==$policy['base_units']||
+                ($g->settlement_policy_hash??null)!==$policy['policy_hash']||
+                !(($g->period_hash??null)!==null?hash_equals($g->period_hash,self::period($u)):hash_equals($g->epoch_hash,self::epoch($u)));
             if($conflict){
+                if($strict){
+                    NativeQuotaReservation::consumeLocked($g,0,0,true);
+                    if($u)NativeResetBarrier::observeLocked($uid,$g->grant_id,true);
+                }
                 if(!$isolate)throw new NativeBillingPeriodConflict('Changed billing grant; reconcile pending report');
                 $isolated[]=$uid;
                 continue;
             }
+            $prepared[]=[$r,$u,$g];
+        }
+        // A batch-sensitive filter must not receive a different subset when
+        // another row is stale. Hand off the whole report for reviewed custody.
+        if($policy['filters']&&$isolated){
+            foreach($prepared as [$r])$isolated[]=$r['user_id'];
+            $prepared=[];
+        }
+        [$units,$transformed]=NativeCompatibleRate::transform($node,$policy,array_column($prepared,0));
+        self::requireStatPrecision($units);
+        $rate=sprintf('%d.%02d',intdiv($units,100),$units%100);
+        foreach($prepared as [$r,$u,$g]){
+            $uid=$r['user_id'];[$rawUp,$rawDown]=$transformed[$uid];
+            [$up,$ur]=self::weighted($rawUp,$units,(int)$g->up_remainder);
+            [$down,$dr]=self::weighted($rawDown,$units,(int)$g->down_remainder);
+            $conflict=$strict&&!NativeQuotaReservation::consumeLocked($g,$rawUp+$rawDown,$up+$down,false);
+            if($strict)NativeResetBarrier::observeLocked($uid,$g->grant_id,$conflict);
+            if($conflict){
+                if(!$isolate)throw new NativeBillingPeriodConflict('Changed billing grant; reconcile pending report');
+                $isolated[]=$uid;continue;
+            }
+            if($policy['policy_hash']!==null)$effects[]=['user_id'=>$uid,'grant_id'=>$g->grant_id,
+                'upload'=>$rawUp,'download'=>$rawDown,'weighted_upload'=>$up,'weighted_download'=>$down,
+                'up_remainder_before'=>(int)$g->up_remainder,'down_remainder_before'=>(int)$g->down_remainder,
+                'up_remainder_after'=>$ur,'down_remainder_after'=>$dr];
             if((int)$u->u<0||(int)$u->d<0||(int)$u->u>PHP_INT_MAX-$up||(int)$u->d>PHP_INT_MAX-$down)throw new \DomainException('User counter overflow');
             // A revoked user may have legitimate outstanding traffic from its
             // prior grant. Charge actual bytes even if the quota is now exceeded.
@@ -244,7 +276,7 @@ final class NativeBilling
             self::addStats('v2_stat_user',['user_id'=>$uid,'server_rate'=>$rate,'record_at'=>$day],$up,$down,$now);
             DB::table('xse_native_billing_grants')->where('grant_id',$g->grant_id)->update(['up_remainder'=>$ur,'down_remainder'=>$dr]);
             DB::table('xse_native_quota_pending')->upsert([['user_id'=>$uid,'updated_at'=>$now]],['user_id'],['updated_at']);
-            $rawU+=$r['upload'];$rawD+=$r['download'];
+            $rawU+=$rawUp;$rawD+=$rawDown;
         }
         if($rawU!==0||$rawD!==0){
             if((int)$node->u>PHP_INT_MAX-$rawU||(int)$node->d>PHP_INT_MAX-$rawD)throw new \DomainException('Node counter overflow');
@@ -253,6 +285,13 @@ final class NativeBilling
         }
         $receipt=['scope_id'=>$scope,'node_id'=>$nodeId,'report_id'=>$reportId,'digest'=>$digest,
             'payload'=>$payload,'received_at'=>$now,'charged'=>!$isolated];
+        sort($isolated,SORT_NUMERIC);
+        if($policy['policy_hash']!==null){
+            $effect=json_encode(['policy_hash'=>$policy['policy_hash'],'native_rate_units'=>$policy['rate_units'],
+                'applied_rate_units'=>$units,'record_day'=>$day,'rows'=>$effects,'isolated_users'=>$isolated],JSON_THROW_ON_ERROR);
+            $receipt['settlement_effects']=$effect;
+            $receipt['settlement_effects_digest']=hash('sha256',$effect);
+        }
         if($isolated){
             // The good rows, the evidence for the remaining rows and the
             // immutable mixed outcome are committed together or not at all.
