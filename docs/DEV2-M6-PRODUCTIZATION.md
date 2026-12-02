@@ -56,3 +56,5 @@ R1 fixture correction: the native Machine create/disable/re-enable endpoints are
 The Machine test now waits for successful HTTP 200 settlement acknowledgements for each node and each traffic round before reading monthly native totals. This prevents request-arrival from being mistaken for a completed receipt. Panel workflow is pinned to Node 67a1e101951511674d72adb98684cf97365267bf.
 
 M6.9-R1 Machine capacity is a live-slot ceiling, not a lifetime node-creation ceiling. Creation counts only non-retired managed bindings. A retired node remains a durable billing/history tombstone but releases its Machine slot; the native Machine HTTP fixture retires two nodes and successfully provisions a replacement while preserving the retired node's receipt/statistics.
+
+M6.9-R1 also fixes Machine slot lifecycle: the 16-slot cap counts non-retired bindings, so retirement releases a slot while preserving the tombstone, grants and historical statistics. The native Machine HTTP fixture now retires two bindings, creates a replacement in the released capacity, and verifies old node statistics remain available after Machine deletion.

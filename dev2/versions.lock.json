@@ -876,7 +876,7 @@
     "m69": {
       "stage": "r1_machine_supervisor_acceptance",
       "node_candidate": "4cdaa5c7ee978fe42f0a12f5710fc7100e2d4258",
-      "panel_runtime_candidate": "1fec85b98872fbe5d2af9c732e6472b242c54893",
+      "panel_runtime_candidate": "9a6874343f32165ac284ac7f47c6236cdff76605",
       "core": "7c011db9784758099c8ad24f2d728a2b11fc7088",
       "node_ci_run": null,
       "panel_build_run": null,
@@ -896,7 +896,8 @@
         "real Laravel HTTP Machine 16-child test and 192 reports/min budget",
         "native ARM64 host and live isolated UAT",
         "M6.9-R2 through R6"
-      ]
+      ],
+      "machine_slot_replacement_verified": false
     }
   }
 }
