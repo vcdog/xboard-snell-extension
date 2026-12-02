@@ -100,6 +100,14 @@ def patches(root):
           }
         }
         $oldUpload = $user->u ?? 0;''')])
+    patch('app/Services/NodeSyncService.php',[
+        ("    public static function notifyConfigUpdated(int $nodeId): void\n    {\n","    public static function notifyConfigUpdated(int $nodeId): void\n    {\n        if (\\App\\SnellExtension\\NativeWatchEvents::routeId($nodeId, 'sync.config')) return;\n"),
+        ("    public static function notifyFullSync(int $nodeId): void\n    {\n","    public static function notifyFullSync(int $nodeId): void\n    {\n        if (\\App\\SnellExtension\\NativeWatchEvents::routeId($nodeId, 'sync.users')) return;\n"),
+        ("        foreach ($servers as $server) {\n            if (!self::isNodeOnline($server->id))\n                continue;\n\n            $users = ServerService::getAvailableUsers($server)->toArray();","        foreach ($servers as $server) {\n            if (\\App\\SnellExtension\\NativeWatchEvents::route($server, 'sync.users')) continue;\n            if (!self::isNodeOnline($server->id))\n                continue;\n\n            $users = ServerService::getAvailableUsers($server)->toArray();"),
+        ("        foreach ($servers as $server) {\n            if (!self::isNodeOnline($server->id))\n                continue;\n\n            if ($user->isAvailable()) {","        foreach ($servers as $server) {\n            if (\\App\\SnellExtension\\NativeWatchEvents::route($server, 'sync.user.delta')) continue;\n            if (!self::isNodeOnline($server->id))\n                continue;\n\n            if ($user->isAvailable()) {"),
+        ("        foreach ($servers as $server) {\n            if (!self::isNodeOnline($server->id))\n                continue;\n\n            self::push($server->id, 'sync.user.delta', [","        foreach ($servers as $server) {\n            if (\\App\\SnellExtension\\NativeWatchEvents::route($server, 'sync.user.delta')) continue;\n            if (!self::isNodeOnline($server->id))\n                continue;\n\n            self::push($server->id, 'sync.user.delta', [")])
+    patch('app/Console/Commands/CheckTrafficExceeded.php',[
+        ("            foreach ($servers as $server) {\n                if (!NodeSyncService::isNodeOnline($server->id)) {","            foreach ($servers as $server) {\n                if (\\App\\SnellExtension\\NativeWatchEvents::route($server, 'sync.user.delta')) continue;\n                if (!NodeSyncService::isNodeOnline($server->id)) {")])
     patch('app/Console/Kernel.php',[
         ("        // reset\n", '''        // Snell preview maintenance: explicit opt-in only.
         if (filter_var(config('snell-extension.native_preview', false), FILTER_VALIDATE_BOOLEAN)) {

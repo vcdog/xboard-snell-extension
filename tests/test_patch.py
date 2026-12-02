@@ -3,6 +3,53 @@
 import pathlib, subprocess, sys, tempfile, unittest
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 FIXTURES={
+'app/Services/NodeSyncService.php':'''<?php
+class NodeSyncService {
+    public static function notifyConfigUpdated(int $nodeId): void
+    {
+    }
+    public static function notifyFullSync(int $nodeId): void
+    {
+    }
+    public static function group($servers) {
+        foreach ($servers as $server) {
+            if (!self::isNodeOnline($server->id))
+                continue;
+
+            $users = ServerService::getAvailableUsers($server)->toArray();
+        }
+    }
+    public static function changed($servers,$user) {
+        foreach ($servers as $server) {
+            if (!self::isNodeOnline($server->id))
+                continue;
+
+            if ($user->isAvailable()) {
+            }
+        }
+    }
+    public static function removed($servers) {
+        foreach ($servers as $server) {
+            if (!self::isNodeOnline($server->id))
+                continue;
+
+            self::push($server->id, 'sync.user.delta', [
+            ]);
+        }
+    }
+}
+''',
+'app/Console/Commands/CheckTrafficExceeded.php':'''<?php
+class CheckTrafficExceeded {
+    function check($servers) {
+            foreach ($servers as $server) {
+                if (!NodeSyncService::isNodeOnline($server->id)) {
+                    continue;
+                }
+            }
+    }
+}
+''',
 'app/Http/Controllers/V2/Admin/TrafficResetController.php':'''<?php
 class TrafficResetController {
     function resetUser($user,$success){
@@ -110,6 +157,8 @@ class TestPatch(unittest.TestCase):
         self.assertIn('NativeResetBarrier::readyLocked',reset)
         self.assertIn('lockForUpdate()',reset)
         self.assertIn('reset_pending',(self.root/'app/Http/Controllers/V2/Admin/TrafficResetController.php').read_text())
+        self.assertIn('NativeWatchEvents::route', (self.root/'app/Services/NodeSyncService.php').read_text())
+        self.assertIn('NativeWatchEvents::route', (self.root/'app/Console/Commands/CheckTrafficExceeded.php').read_text())
         kernel=(self.root/'app/Console/Kernel.php').read_text()
         self.assertIn("config('snell-extension.native_archive', false)",kernel)
         self.assertIn("config('snell-extension.native_quota_schedule', false)",kernel)
