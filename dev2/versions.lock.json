@@ -780,7 +780,7 @@
         },
         "panel_http": {
           "id": 46857151245,
-          "status": "pending",
+          "status": "success",
           "head_sha": "b40424e3b97db3f2850d2774f3119cdad232f86c"
         }
       },
@@ -805,16 +805,15 @@
       "amd64_runtime_verified": true,
       "arm64_cross_build_verified": true,
       "arm64_native_runtime_verified": false,
-      "actual_laravel_cli_verified": false,
+      "actual_laravel_cli_verified": true,
       "legacy_migration_verified": true,
       "native_service_coexistence_verified": true,
       "legacy_source_archive_verified": true,
       "remaining": [
-        "fixed-revision real Laravel CLI HTTP joint regression and log evidence",
         "native ARM64 host runtime",
         "live isolated UAT, M6.9 gates, formal release/tag and production rollout approval"
       ],
-      "acceptance_status": "pending_joint_ci"
+      "acceptance_status": "ci_accepted_uat_candidate"
     },
     "cli_previous_verified": {
       "panel": "c103e1d404a4c3bc0c0386650b3f9940258c40c1",

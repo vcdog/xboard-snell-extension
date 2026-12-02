@@ -1,6 +1,6 @@
 # M6.6-R final acceptance evidence
 
-Classification: **pending joint CI; gate closed**. Production readiness remains false.
+Classification: **CI-accepted isolated UAT candidate**. Production readiness remains false.
 
 ## Fixed source identities
 
@@ -17,7 +17,7 @@ The reviewed compare between panel runtime and validation revisions contains onl
 | node | [46856659538](https://github.com/vcdog/Xboard-Node/actions/runs/46856659538) | success |
 | panel_build | [46857151212](https://github.com/vcdog/xboard-snell-extension/actions/runs/46857151212) | success |
 | panel_matrix | [46857151238](https://github.com/vcdog/xboard-snell-extension/actions/runs/46857151238) | success |
-| panel_http | [46857151245](https://github.com/vcdog/xboard-snell-extension/actions/runs/46857151245) | pending |
+| panel_http | [46857151245](https://github.com/vcdog/xboard-snell-extension/actions/runs/46857151245) | success |
 
 ## Verified Node and migration evidence
 
@@ -34,8 +34,10 @@ The following exact Actions ZIPs were downloaded into an isolated verification c
 
 Old Shell archive 15586975402 was also independently downloaded, verified as legacy, and refused as compiled ELF. Its archived Node/CLI/unit checksums are in the UAT runbook.
 
-The gate refuses production, mismatched CI head, pending migration/HTTP and unverified archives. Do not pass the CLI candidate through the UAT gate until the fixed HTTP run passes and explicit log evidence is verified.
+The gate refuses production, mismatched CI head, pending migration/HTTP and unverified archives. Both current real Laravel Redis jobs passed the actual compiled CLI, scoped native monthly statistics and stopped/retired receipt tests. Both job logs were explicitly verified for these assertions.
 
 ## Remaining release boundary
 
 Native ARM64 host, real-host UAT, actual public ingress security and real Surge/Mihomo client verification, multi-process Laravel Machine scale/limit acceptance, browser React integration and production/tag approval remain M6.9 or later. No production deployment, published subscription, auto-update, release or tag was made in this acceptance.
+
+The M6.6-R R1–R8 planned preview code and fixed CI acceptance are complete. The compiled gate permits only a verified isolated UAT artifact; it does not certify a live host or production readiness. No formal tag or Release has been created.
