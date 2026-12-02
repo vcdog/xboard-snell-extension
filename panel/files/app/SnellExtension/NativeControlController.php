@@ -204,6 +204,17 @@ final class NativeControlController
         try{return self::reply(NativeResetBarrier::status((int)$v['user_id']));}
         catch(\DomainException $e){abort(409,'Reset barrier unavailable');}
     }
+    public function quotaRecovery(Request $r)
+    {
+        self::gate();
+        $v=$r->validate(['scope_id'=>'required|integer|min:1','node_id'=>'required|integer|min:1',
+            'instance_id'=>'required|regex:/^[a-f0-9]{32}$/D','user_id'=>'sometimes|integer|min:1',
+            'after'=>'sometimes|regex:/^[a-f0-9]{64}$/D','limit'=>'sometimes|integer|between:1,200']);
+        try{return self::reply(NativeQuotaRecovery::inspect((int)$v['scope_id'],(int)$v['node_id'],$v['instance_id'],
+            isset($v['user_id'])?(int)$v['user_id']:null,$v['after']??null,(int)($v['limit']??100)));}
+        catch(\InvalidArgumentException $e){abort(422,'Invalid quota recovery query');}
+        catch(\DomainException $e){abort(409,'Quota recovery evidence unavailable');}
+    }
     public function quotaHandoff(Request $r)
     {
         self::gate();

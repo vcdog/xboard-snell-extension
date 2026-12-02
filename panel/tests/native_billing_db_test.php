@@ -15,6 +15,7 @@ use App\SnellExtension\NativePeriodFence;
 use App\SnellExtension\NativeResetBarrier;
 use App\SnellExtension\NativeQuotaReservation;
 use App\SnellExtension\NativeWatchState;
+use App\SnellExtension\NativeQuotaRecovery;
 use App\SnellExtension\NativeBillingPeriodConflict;
 use Illuminate\Config\Repository;
 use Illuminate\Container\Container;
@@ -59,7 +60,7 @@ $trafficMigration=require $argv[1].'/database/migrations/2026_03_28_161536_add_t
 // Avoid unrelated Artisan backfill jobs in the isolated test harness.
 Schema::table('v2_user',function(Blueprint $t){$t->integer('device_limit')->nullable();$t->integer('reset_count')->default(0);$t->integer('last_reset_at')->nullable();});
 Schema::table('v2_server',function(Blueprint $t){$t->boolean('enabled')->default(false);$t->integer('machine_id')->nullable();$t->boolean('rate_time_enable')->default(false);});
-foreach(['2026_12_01_000002_create_xse_native_tables.php','2026_12_01_000003_create_xse_billing_tables.php','2026_12_01_000004_add_xse_period_hash.php','2026_12_01_000005_archive_xse_receipts.php','2026_12_01_000006_create_xse_reconciliation.php','2026_12_02_000007_add_xse_isolated_outcomes.php','2026_12_02_000008_create_xse_reconciliation_decisions.php','2026_12_02_000009_create_xse_period_fences.php','2026_12_02_000010_create_xse_reset_barriers.php','2026_12_02_000011_create_xse_quota_reservations.php','2026_12_02_000012_bind_xse_quota_instance.php','2026_12_02_000013_create_xse_quota_handoffs.php'] as $p){$m=require $argv[1].'/database/migrations/'.$p;$m->up();}
+foreach(['2026_12_01_000002_create_xse_native_tables.php','2026_12_01_000003_create_xse_billing_tables.php','2026_12_01_000004_add_xse_period_hash.php','2026_12_01_000005_archive_xse_receipts.php','2026_12_01_000006_create_xse_reconciliation.php','2026_12_02_000007_add_xse_isolated_outcomes.php','2026_12_02_000008_create_xse_reconciliation_decisions.php','2026_12_02_000009_create_xse_period_fences.php','2026_12_02_000010_create_xse_reset_barriers.php','2026_12_02_000011_create_xse_quota_reservations.php','2026_12_02_000012_bind_xse_quota_instance.php','2026_12_02_000013_create_xse_quota_handoffs.php','2026_12_02_000014_index_xse_quota_recovery.php'] as $p){$m=require $argv[1].'/database/migrations/'.$p;$m->up();}
 function check($v,$label){if(!$v)throw new RuntimeException($label);echo "PASS $label\n";}
 function reject(callable $fn,string $label){try{$fn();throw new RuntimeException('Accepted '.$label);}catch(DomainException $e){echo "PASS rejected $label\n";}}
 function totals(int $id):array{$u=DB::table('v2_user')->where('id',$id)->first();return [(int)$u->u,(int)$u->d];}
@@ -523,5 +524,20 @@ reject($watch,'disabled scope watch closed');
 DB::table('xse_native_scopes')->where('id',1)->update(['enabled'=>true]);
 $config->set('snell-extension.native_watch',false);
 reject($watch,'disabled watch feature');
+
+$beforeRecovery=totals(5);$rowBefore=$resRow($rA['grant_id']);
+$recovery=NativeQuotaRecovery::inspect(1,11,$newOwner,5);
+check($recovery['read_only']&&!$recovery['auto_release']&&!$recovery['outstanding_is_observed_usage']&&
+    !$recovery['retired']&&$recovery['handoff_in']->from_instance===$oldOwner&&count($recovery['items'])===1,'recovery exposes audited owner and bound, not estimated traffic');
+$item=$recovery['items'][0];
+check($item['raw_settled']===8&&$item['raw_outstanding']===32&&$item['weighted_settled']===9&&
+    $item['weighted_outstanding']===41,'recovery exact unsettled reservation bounds');
+$oldRecovery=NativeQuotaRecovery::inspect(1,11,$oldOwner,null,null,1);
+check($oldRecovery['retired']&&$oldRecovery['handoff_out']->to_instance===$newOwner&&count($oldRecovery['items'])===1&&
+    $oldRecovery['next_after']!==null,'retired owner omitted reservations remain inspectable');
+$page=NativeQuotaRecovery::inspect(1,11,$oldOwner,null,$oldRecovery['next_after'],1);
+check(count($page['items'])===1&&$page['items'][0]['grant_id']!==$oldRecovery['items'][0]['grant_id'],'recovery pagination deterministic');
+reject(fn()=>NativeQuotaRecovery::inspect(2,11,$newOwner),'foreign recovery node');
+check(totals(5)===$beforeRecovery&&$resRow($rA['grant_id'])==$rowBefore,'recovery inspection never changes billing evidence');
 echo "PASS $driver transactional billing suite\n";
 if($driver==='mysql'){echo "PASS actual database version $version\n";}

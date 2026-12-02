@@ -51,6 +51,7 @@ def patches(root):
             $router->get('/snell/native/monthly', [\\App\\SnellExtension\\NativeControlController::class, 'monthly']);
             $router->post('/snell/native/receipts/archive', [\\App\\SnellExtension\\NativeControlController::class, 'archiveReceipts']);
             $router->get('/snell/native/receipts/detail', [\\App\\SnellExtension\\NativeControlController::class, 'receiptDetail']);
+            $router->get('/snell/native/quota/recovery', [\\App\\SnellExtension\\NativeControlController::class, 'quotaRecovery']);
             $router->get('/snell/native/reset/status', [\\App\\SnellExtension\\NativeControlController::class, 'resetStatus']);
             $router->get('/snell/native/reconciliation/detail', [\\App\\SnellExtension\\NativeControlController::class, 'reconciliationDetail']);
             $router->get('/snell/native/reconciliation/pending', [\\App\\SnellExtension\\NativeControlController::class, 'reconciliationPending']);
