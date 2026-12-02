@@ -684,7 +684,7 @@
     "tag_created": false,
     "stage": "productization_preview",
     "admin_api_candidate": true,
-    "standalone_node_candidate": "7dc0cf3e4e8c724dfa5274655bcd9d1005bc921b",
+    "standalone_node_candidate": "46150cffcf018c2072a72aef792dd54f3a375b4c",
     "public_listener": false,
     "subscription_published": false,
     "production_ready": false,
@@ -693,6 +693,67 @@
     "admin_api_matrix_verified": true,
     "node_initial_test_compile_failure": 46839586891,
     "real_product_http_candidate": true,
-    "real_product_http_verified": false
+    "real_product_http_verified": true,
+    "accepted_product_baseline": {
+      "panel": "4d7c0ad0bfedce0651e576d2b0bd117d5e36c653",
+      "node": "d9ddb9dcdef9421f70c3c4185bf2c30fa36a1b0b",
+      "core": "7c011db9784758099c8ad24f2d728a2b11fc7088",
+      "panel_build_run": 46844460689,
+      "panel_matrix_run": 46844460556,
+      "panel_http_run": 46844460575,
+      "node_run": 46844007336,
+      "ci": "success"
+    },
+    "machine_supervisor_fixture_verified": true,
+    "independent_installer_disposable_verified": true,
+    "native_admin_shell_api_verified": true,
+    "restricted_private_ingress_candidate": true,
+    "restricted_private_ingress_node_ci_verified": true,
+    "restricted_private_ingress_panel_http_verified": false,
+    "real_react_integration": false,
+    "browser_uat": false,
+    "native_machine_multi_process_laravel_verified": false,
+    "live_uat_verified": false,
+    "release_candidate": {
+      "panel": "3ce0cdde8a0fe8f12547919bb44bc7f46a38a157",
+      "node": "46150cffcf018c2072a72aef792dd54f3a375b4c",
+      "core": "7c011db9784758099c8ad24f2d728a2b11fc7088",
+      "upstream": "e68fec50ef48d86f7666c5ff5e758f2a6e9fa313",
+      "architecture": "linux-amd64",
+      "runs": {
+        "node": {
+          "id": 46844911042,
+          "status": "success"
+        },
+        "panel_build": {
+          "id": 46845206084,
+          "status": "success"
+        },
+        "panel_matrix": {
+          "id": 46845205947,
+          "status": "success"
+        },
+        "panel_http": {
+          "id": 46845206110,
+          "status": "pending"
+        }
+      },
+      "artifact": {
+        "repository": "vcdog/Xboard-Node",
+        "run_id": 46844911042,
+        "id": 15586975402,
+        "name": "xboard-node-snell-linux-amd64-m6-candidate",
+        "sha256": "a640e929d7ccf227d2d732bef1ea9b68aee4d7ab7a8d38aae89f0969c0aa5b37"
+      },
+      "production_ready": false,
+      "remaining": [
+        "native React route and real-browser administrator flow",
+        "real Laravel multi-process machine integration and 16-node rate-limit/load validation",
+        "real isolated host and systemd start/stop/upgrade/rollback UAT",
+        "external firewall/reachability and general-purpose public ingress security validation",
+        "real Surge/Mihomo client traffic and accounting reconciliation",
+        "approved release/tag and production rollout decision"
+      ]
+    }
   }
 }

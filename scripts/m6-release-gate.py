@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Read-only M6 candidate integrity gate; trust a reviewed lock file.
+No network, installation, runtime action or production certification.
+"""
+import argparse
+import hashlib
+import json
+import pathlib
+import re
+import stat
+import sys
+import zipfile
+
+PAYLOAD = {"xboard-node-snell", "install.sh", "xbctl-snell",
+           "xboard-node-snell.service", "snell-m6-executable.md"}
+RUNS = {"node", "panel_build", "panel_matrix", "panel_http"}
+MAX_ARCHIVE = 128 * 1024 * 1024
+MAX_UNPACKED = 256 * 1024 * 1024
+
+
+def need(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def sha256(stream):
+    h = hashlib.sha256()
+    while chunk := stream.read(1024 * 1024):
+        h.update(chunk)
+    return h.hexdigest()
+
+
+def verify_evidence(candidate, panel, node, core, mode):
+    need(mode == "uat", "production release is disabled for M6 preview")
+    for key, supplied in (("panel", panel), ("node", node), ("core", core)):
+        need(re.fullmatch(r"[0-9a-f]{40}", supplied) is not None
+             and supplied == candidate.get(key), "revision mismatch: " + key)
+    need(candidate.get("architecture") == "linux-amd64", "unsupported architecture")
+    need(candidate.get("production_ready") is False, "unexpected release classification")
+    runs = candidate["runs"]
+    need(set(runs) == RUNS, "missing or unexpected CI evidence")
+    for key in sorted(RUNS):
+        run = runs[key]
+        need(type(run["id"]) is int and run["id"] > 0
+             and run["status"] == "success", "CI not verified: " + key)
+    artifact = candidate["artifact"]
+    need(artifact["repository"] == "vcdog/Xboard-Node"
+         and artifact["run_id"] == runs["node"]["id"]
+         and type(artifact["id"]) is int and artifact["id"] > 0
+         and artifact["name"] == "xboard-node-snell-linux-amd64-m6-candidate"
+         and re.fullmatch(r"[0-9a-f]{64}", artifact["sha256"]) is not None,
+         "artifact provenance mismatch")
+    return artifact
+
+
+def verify_archive(path, expected):
+    need(path.is_file() and not path.is_symlink(), "archive must be a regular file")
+    need(0 < path.stat().st_size <= MAX_ARCHIVE, "archive size out of bounds")
+    with path.open("rb") as raw:
+        need(sha256(raw) == expected, "archive SHA256 mismatch")
+        raw.seek(0)
+        with zipfile.ZipFile(raw) as archive:
+            entries = archive.infolist()
+            names = [entry.filename for entry in entries]
+            need(len(names) == len(set(names)) and set(names) == PAYLOAD | {"SHA256SUMS.txt"},
+                 "archive file list mismatch")
+            need(sum(entry.file_size for entry in entries) <= MAX_UNPACKED,
+                 "unpacked size out of bounds")
+            for entry in entries:
+                mode = entry.external_attr >> 16
+                need(not entry.is_dir() and not entry.flag_bits & 1
+                     and stat.S_IFMT(mode) in (0, stat.S_IFREG),
+                     "archive contains non-regular or encrypted entries")
+            sums = archive.getinfo("SHA256SUMS.txt")
+            need(sums.file_size <= 4096, "checksum list too large")
+            checks = {}
+            for line in archive.read(sums).decode("ascii").splitlines():
+                match = re.fullmatch(r"([0-9a-f]{64})  ([A-Za-z0-9_.-]+)", line)
+                need(match is not None, "malformed checksum entry")
+                digest, name = match.groups()
+                need(name in PAYLOAD and name not in checks, "unexpected checksum entry")
+                checks[name] = digest
+            need(set(checks) == PAYLOAD, "incomplete checksum list")
+            for name, digest in checks.items():
+                with archive.open(name) as stream:
+                    need(sha256(stream) == digest, "payload checksum mismatch: " + name)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--manifest", type=pathlib.Path,
+                        default=pathlib.Path(__file__).resolve().parents[1] / "dev2/versions.lock.json")
+    parser.add_argument("--panel-sha", required=True)
+    parser.add_argument("--node-sha", required=True)
+    parser.add_argument("--core-sha", required=True)
+    parser.add_argument("--archive", required=True, type=pathlib.Path)
+    parser.add_argument("--mode", choices=("uat", "production"), default="uat")
+    args = parser.parse_args()
+    candidate = json.loads(args.manifest.read_text())["m6"]["release_candidate"]
+    artifact = verify_evidence(candidate, args.panel_sha, args.node_sha, args.core_sha, args.mode)
+    verify_archive(args.archive, artifact["sha256"])
+    print("PASS: pinned CI evidence and exact Actions ZIP/payload checksums")
+    print("UAT candidate only; no runtime, live environment, or production readiness claim.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError, zipfile.BadZipFile) as error:
+        print("REFUSED:", error, file=sys.stderr)
+        sys.exit(1)
