@@ -473,10 +473,11 @@
       "node_run_id": 46801447635,
       "panel_http_two_scope_verified": true,
       "panel_http_run_id": 46802787597,
-      "real_two_go_nodes_verified": false,
+      "real_two_go_nodes_verified": true,
       "durable_drain_proof_recovery_verified": true,
       "recovery_node_commit": "e8a2f4ba572129080a2b1b03432479ea1e510f2d",
-      "recovery_node_run_id": 46802887947
+      "recovery_node_run_id": 46802887947,
+      "real_two_node_reset_ci": 46805318987
     },
     "quota_reservation": {
       "sql_candidate": true,
@@ -505,7 +506,7 @@
         "baseline_two_node_http_run_id": 46805076796,
         "baseline_two_node_tcp_verified": true,
         "baseline_two_node_socket_verified": true,
-        "real_two_node_reset": "pending_at_recording",
+        "real_two_node_reset": "success",
         "baseline_node": "60d7906f58aacc4a3e88983d50fa8b89024912b1",
         "baseline_panel": "29bf5c125b0cd38add31d74260b64817bb1d2b5b",
         "panel_matrix_run_id": 46805076782,
@@ -516,7 +517,15 @@
         "shared_native_protocols": false
       },
       "runtime_preview_verified": true,
-      "default_enabled": false
+      "default_enabled": false,
+      "clean_restart": {
+        "node": "3c98197b43e799fa780b691d7cfb3f5f37bdfab4",
+        "panel_handoff": "c3a13424b05d6f151afd238f121f6f3470f45b5c",
+        "candidate": true,
+        "actual_http_verified": false,
+        "dirty_restart_auto_recovery": false,
+        "default_enabled": false
+      }
     },
     "durability": {
       "real_enospc_tmpfs_verified": true,

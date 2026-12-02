@@ -84,6 +84,13 @@ if($argv[1]==='seed-quota'){
     expect((int)$other[14]->raw_used===16&&(int)$other[14]->weighted_used===20&&(int)$other[14]->raw_limit>=48&&
         (int)$other[14]->raw_limit-(int)$other[14]->raw_used<=40&&(int)$other[15]->raw_used===0,'healthy user monotonic topup and separate quota');
     expect(DB::table('xse_native_reconciliation')->whereIn('scope_id',[4,5])->count()===0,'no isolated or overspent report in real quota test');
+    $handoff=DB::table('xse_native_quota_handoffs')->where('scope_id',4)->where('node_id',14)->first();
+    $proofs=$handoff?json_decode($handoff->proofs,true,512,JSON_THROW_ON_ERROR):[];
+    $proofs=array_column($proofs,null,'user_id');
+    expect($handoff&&$handoff->from_instance!==$handoff->to_instance&&$handoff->to_instance===$ra->instance_id&&
+        $handoff->digest===hash('sha256',$handoff->proofs)&&count($proofs)===2&&
+        $proofs[6]['grant_id']===$ra->grant_id&&$proofs[6]['raw_used']===8&&$proofs[7]['raw_used']===0&&
+        DB::table('xse_native_quota_handoffs')->count()===1,'one real clean restart handoff and exact old usage; copied checkpoint denied');
 }elseif($argv[1]==='seed-barrier'){
     expect(config('snell-extension.native_reset_barrier')===true,'explicit reset barrier HTTP fixture');
     expect(DB::table('v2_user')->whereIn('id',[4,5])->count()===0,'fresh barrier users');
