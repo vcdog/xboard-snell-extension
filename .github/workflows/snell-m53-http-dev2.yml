@@ -1,0 +1,90 @@
+name: Snell M5.3 real Laravel HTTP UAT
+on:
+  push:
+    branches: ["feature/snell-m5-dev2"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  laravel-mariadb-http:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mariadb:10.7.3
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-not-production
+          MYSQL_DATABASE: xse_http_ci
+          MYSQL_USER: xse_ci
+          MYSQL_PASSWORD: ci-http-not-production
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+      redis:
+        image: redis:6.2.17-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=20
+    env:
+      XSE_HTTP_CI: '1'
+      APP_ENV: testing
+      APP_DEBUG: 'false'
+      APP_URL: http://127.0.0.1:18080
+      INSTALLED: 'true'
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: '3306'
+      DB_DATABASE: xse_http_ci
+      DB_USERNAME: xse_ci
+      DB_PASSWORD: ci-http-not-production
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: '6379'
+      REDIS_PREFIX: xse-http-ci-
+      CACHE_DRIVER: redis
+      CACHE_PREFIX: xse-http-ci
+      QUEUE_CONNECTION: sync
+      XSE_NATIVE_PREVIEW: 'true'
+      XSE_NATIVE_BILLING_PREVIEW: 'true'
+      XSE_NATIVE_BILLING_USERS: '1,2'
+      XSE_NATIVE_BILLING_ISOLATION: 'true'
+      XSE_NATIVE_HISTORICAL_REVIEW: 'true'
+      XSE_NATIVE_PERIOD_FENCE: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: cedar2025/Xboard
+          ref: e68fec50ef48d86f7666c5ff5e758f2a6e9fa313
+          path: upstream-panel
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, redis, mbstring, curl, xml, zip, intl, pcntl, posix, sockets, gd, bcmath
+          tools: composer:v2
+      - run: php panel/tests/native_http_fixture.php preflight
+      - run: python3 panel/apply.py upstream-panel --backup "$RUNNER_TEMP/xse-backup" --apply
+      - run: composer install --working-dir=upstream-panel --no-interaction --prefer-dist --no-scripts --no-dev
+      - name: Actual Laravel migrations and isolated HTTP fixture
+        run: |
+          echo "APP_KEY=$(php -r 'echo "base64:".base64_encode(random_bytes(32));')" >> "$GITHUB_ENV"
+      - working-directory: upstream-panel
+        run: php artisan migrate --force
+      - run: php panel/tests/native_http_fixture.php seed upstream-panel "$RUNNER_TEMP/xse-http.json"
+      - name: Real Laravel routes, native reset, billing and admin review
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd upstream-panel && exec php artisan serve --host=127.0.0.1 --port=18080 --no-reload) > "$RUNNER_TEMP/xse-http.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; rm -f "$RUNNER_TEMP/xse-http.json"' EXIT
+          python3 panel/tests/native_http_e2e.py "$RUNNER_TEMP/xse-http.json"
+          php panel/tests/native_http_fixture.php verify upstream-panel "$RUNNER_TEMP/xse-http.json"
