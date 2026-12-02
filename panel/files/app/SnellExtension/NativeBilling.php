@@ -199,6 +199,29 @@ final class NativeBilling
         return ['node_id'=>$nodeId,'report_id'=>$reportId,'digest'=>$digest,'status'=>'recorded','charged'=>true];
     }
 
+    // Called only by the authenticated historical review transaction,
+    // after scope, server, grant and user locks. Never touch v2_user.u/d.
+    public static function postHistoricalLocked(object $node,object $grant,array $row,int $day,int $now): array {
+        if(!self::allowUser((int)$row['user_id'])||$node->type!=='snell'||
+            (int)$grant->node_id!==(int)$node->id||(int)$grant->user_id!==(int)$row['user_id'])
+            throw new \DomainException('Historical review outside isolated allowlist or grant');
+        $units=(int)$grant->rate_units;
+        if(DB::connection()->getDriverName()==='mysql'&&$units%100!==0){
+            $col=DB::selectOne("SELECT NUMERIC_SCALE AS scale_value FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='v2_stat_user' AND COLUMN_NAME='server_rate'");
+            if(!$col||(int)$col->scale_value<2)throw new \DomainException('Native stat rate column requires two decimal places');
+        }
+        [$up,$ur]=self::weighted($row['upload'],$units,(int)$grant->up_remainder);
+        [$down,$dr]=self::weighted($row['download'],$units,(int)$grant->down_remainder);
+        $rate=sprintf('%d.%02d',intdiv($units,100),$units%100);
+        if((int)$node->u<0||(int)$node->d<0||(int)$node->u>PHP_INT_MAX-$row['upload']||(int)$node->d>PHP_INT_MAX-$row['download'])
+            throw new \DomainException('Historical node counter overflow');
+        self::addStats('v2_stat_user',['user_id'=>$row['user_id'],'server_rate'=>$rate,'record_at'=>$day],$up,$down,$now);
+        self::addStats('v2_stat_server',['server_id'=>$node->id,'server_type'=>'snell','record_at'=>$day],$row['upload'],$row['download'],$now);
+        DB::table('v2_server')->where('id',$node->id)->incrementEach(['u'=>$row['upload'],'d'=>$row['download']],['updated_at'=>date('Y-m-d H:i:s',$now)]);
+        DB::table('xse_native_billing_grants')->where('grant_id',$grant->grant_id)->update(['up_remainder'=>$ur,'down_remainder'=>$dr]);
+        return [$up,$down];
+    }
+
     // Native readers often sum all records in the time range, and unique
     // keys omit record_type. Derive monthly totals from DAILY records only.
     public static function monthly(string $kind,int $id,int $at): array {

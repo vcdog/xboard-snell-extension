@@ -29,7 +29,7 @@ final class NativeReconciliation
                 ->where('scope_id',$scope)->where('node_id',$node)->where('user_id',$row['user_id'])->exists())
                 throw new \DomainException('Unknown reconciliation grant');
         }
-        if(DB::table('xse_native_reconciliation')->where('scope_id',$scope)->count()>=2000)
+        if(DB::table('xse_native_reconciliation')->where('scope_id',$scope)->where('state','pending')->count()>=2000)
             throw new \OverflowException('Reconciliation capacity exhausted');
         DB::table('xse_native_reconciliation')->insert(['scope_id'=>$scope,'node_id'=>$node,
             'report_id'=>$id,'digest'=>$digest,'payload'=>$payload,'reason'=>'period_or_rate_changed','created_at'=>time()]);
@@ -67,6 +67,6 @@ final class NativeReconciliation
         if(!$r||!hash_equals((string)$r->digest,hash('sha256',(string)$r->payload)))throw new \DomainException('Conflict missing or corrupt');
         return ['scope_id'=>(int)$r->scope_id,'node_id'=>(int)$r->node_id,'report_id'=>$r->report_id,
             'digest'=>$r->digest,'reason'=>$r->reason,'state'=>$r->state,'created_at'=>(int)$r->created_at,
-            'settled_at'=>(int)$r->settled_at,'isolated_users'=>isset($r->isolated_user_ids)?self::isolatedUsersLocked($scope,(int)$r->node_id,$id,$r->digest,$r->payload):null,'rows'=>json_decode($r->payload,true,512,JSON_THROW_ON_ERROR)];
+            'settled_at'=>(int)$r->settled_at,'decisions'=>isset($r->isolated_user_ids)?NativeHistoricalReview::decisions($scope,$id):[],'isolated_users'=>isset($r->isolated_user_ids)?self::isolatedUsersLocked($scope,(int)$r->node_id,$id,$r->digest,$r->payload):null,'rows'=>json_decode($r->payload,true,512,JSON_THROW_ON_ERROR)];
     }
 }

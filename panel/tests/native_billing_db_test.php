@@ -10,6 +10,7 @@ use App\SnellExtension\NativeReceipt;
 use App\SnellExtension\NativeLedger;
 use App\SnellExtension\NativeQuotaBridge;
 use App\SnellExtension\NativeReconciliation;
+use App\SnellExtension\NativeHistoricalReview;
 use App\SnellExtension\NativeBillingPeriodConflict;
 use Illuminate\Config\Repository;
 use Illuminate\Container\Container;
@@ -54,7 +55,7 @@ $trafficMigration=require $argv[1].'/database/migrations/2026_03_28_161536_add_t
 // Avoid unrelated Artisan backfill jobs in the isolated test harness.
 Schema::table('v2_user',function(Blueprint $t){$t->integer('device_limit')->nullable();$t->integer('reset_count')->default(0);$t->integer('last_reset_at')->nullable();});
 Schema::table('v2_server',function(Blueprint $t){$t->boolean('enabled')->default(false);$t->integer('machine_id')->nullable();$t->boolean('rate_time_enable')->default(false);});
-foreach(['2026_12_01_000002_create_xse_native_tables.php','2026_12_01_000003_create_xse_billing_tables.php','2026_12_01_000004_add_xse_period_hash.php','2026_12_01_000005_archive_xse_receipts.php','2026_12_01_000006_create_xse_reconciliation.php','2026_12_02_000007_add_xse_isolated_outcomes.php'] as $p){$m=require $argv[1].'/database/migrations/'.$p;$m->up();}
+foreach(['2026_12_01_000002_create_xse_native_tables.php','2026_12_01_000003_create_xse_billing_tables.php','2026_12_01_000004_add_xse_period_hash.php','2026_12_01_000005_archive_xse_receipts.php','2026_12_01_000006_create_xse_reconciliation.php','2026_12_02_000007_add_xse_isolated_outcomes.php','2026_12_02_000008_create_xse_reconciliation_decisions.php'] as $p){$m=require $argv[1].'/database/migrations/'.$p;$m->up();}
 function check($v,$label){if(!$v)throw new RuntimeException($label);echo "PASS $label\n";}
 function reject(callable $fn,string $label){try{$fn();throw new RuntimeException('Accepted '.$label);}catch(DomainException $e){echo "PASS rejected $label\n";}}
 function totals(int $id):array{$u=DB::table('v2_user')->where('id',$id)->first();return [(int)$u->u,(int)$u->d];}
@@ -245,5 +246,27 @@ $legacy=locked(1,fn()=>NativeBilling::settleLocked(1,11,$conflictID,$renewRows,[
 check($legacy['isolated_users']===[2]&&totals(2)===$beforeB,'legacy evidence transferred without automatic historical debit');
 $config->set('snell-extension.native_billing_isolation',false);
 reject(fn()=>locked(1,fn()=>NativeBilling::settleLocked(1,11,bin2hex(random_bytes(16)),$mix,$pair,true)),'isolation defaults to explicit gate');
+// Historical review posts only isolated rows with their original rate.
+$config->set('snell-extension.native_billing_isolation',true);
+$config->set('snell-extension.native_historical_review',true);
+$day=date('Y-m-d',$now);
+$beforeHistory=NativeBilling::monthly('user',2,$now);
+$beforeNodeHistory=NativeBilling::monthly('server',11,$now);
+$currentQuota=totals(2);
+$review=NativeHistoricalReview::resolve(1,$mid,2,$isolated['digest'],'historical',$day,'verified old-period fixture',99);
+check((int)$review['weighted_upload']===10&&(int)$review['weighted_download']===10&&totals(2)===$currentQuota,'historical original rate without current quota debit');
+check(NativeBilling::monthly('user',2,$now)===['upload'=>$beforeHistory['upload']+10,'download'=>$beforeHistory['download']+10]&&
+    NativeBilling::monthly('server',11,$now)===['upload'=>$beforeNodeHistory['upload']+8,'download'=>$beforeNodeHistory['download']+8],'historical native daily stats');
+$again=NativeHistoricalReview::resolve(1,$mid,2,$isolated['digest'],'historical',$day,'verified old-period fixture',99);
+check((int)$again['id']===(int)$review['id']&&totals(2)===$currentQuota&&NativeReconciliation::detail(1,$mid)['state']==='resolved','historical review idempotent after archive');
+reject(fn()=>NativeHistoricalReview::resolve(1,$mid,1,$isolated['digest'],'waive',null,'not isolated',99),'cannot review already charged user');
+reject(fn()=>NativeHistoricalReview::resolve(1,$mid,2,$isolated['digest'],'waive',null,'changed decision',99),'immutable historical decision');
+reject(fn()=>NativeHistoricalReview::resolve(1,$mid,2,str_repeat('a',64),'historical',$day,'invalid digest',99),'historical evidence digest mismatch');
+$old=NativeReconciliation::detail(1,$conflictID);
+reject(fn()=>NativeHistoricalReview::resolve(1,$conflictID,2,$old['digest'],'historical','2020-01-01','invalid day',99),'historical day outside grant evidence');
+$waiver=NativeHistoricalReview::resolve(1,$conflictID,2,$old['digest'],'waive',null,'operator accepts uncharged usage',99);
+check((int)$waiver['weighted_upload']===0&&(int)$waiver['weighted_download']===0&&totals(2)===$currentQuota&&NativeReconciliation::detail(1,$conflictID)['state']==='resolved','audited waiver without debit');
+check(count(NativeHistoricalReview::pending(1))===0&&count(NativeHistoricalReview::decisions(1,$mid))===1,'resolved evidence retained outside pending capacity');
+check(locked(1,fn()=>NativeBilling::settleLocked(1,11,$mid,$mix,$pair,true))===$isolated,'resolved mixed receipt remains immutable');
 echo "PASS $driver transactional billing suite\n";
 if($driver==='mysql'){echo "PASS actual database version $version\n";}

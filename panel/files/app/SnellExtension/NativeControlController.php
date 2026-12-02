@@ -6,6 +6,7 @@ use App\Models\Server;
 use App\Services\ServerService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 final class NativeControlController
@@ -190,6 +191,30 @@ final class NativeControlController
         catch(\DomainException $e){abort(409,'Reconciliation evidence unavailable');}
     }
 
+
+    public function reconciliationPending(Request $r)
+    {
+        self::gate();
+        $v=$r->validate(['scope_id'=>'required|integer|min:1','after'=>'sometimes|integer|min:0','limit'=>'sometimes|integer|between:1,200']);
+        return self::reply(NativeHistoricalReview::pending((int)$v['scope_id'],(int)($v['after']??0),(int)($v['limit']??100)));
+    }
+
+    public function reconciliationResolve(Request $r)
+    {
+        self::gate();
+        abort_unless(filter_var(config('snell-extension.native_historical_review',false),FILTER_VALIDATE_BOOLEAN),404);
+        $operator=Auth::guard('sanctum')->user();
+        abort_unless($operator&&$operator->is_admin,403);
+        $v=$r->validate(['scope_id'=>'required|integer|min:1','report_id'=>'required|regex:/^[a-f0-9]{32}$/D',
+            'user_id'=>'required|integer|min:1','digest'=>'required|regex:/^[a-f0-9]{64}$/D',
+            'action'=>'required|in:historical,waive','record_day'=>'required_if:action,historical|nullable|date_format:Y-m-d',
+            'reason'=>'required|string|max:500']);
+        try {
+            return self::reply(NativeHistoricalReview::resolve((int)$v['scope_id'],$v['report_id'],(int)$v['user_id'],
+                $v['digest'],$v['action'],$v['record_day']??null,$v['reason'],(int)$operator->id));
+        } catch(\InvalidArgumentException $e){abort(422,'Invalid review decision');}
+          catch(\DomainException $e){abort(409,'Historical review conflict or unavailable evidence');}
+    }
 
     public function monthly(Request $r)
     {
