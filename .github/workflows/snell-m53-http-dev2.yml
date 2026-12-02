@@ -253,6 +253,7 @@ jobs:
           done
           (cd upstream-node && XSE_HTTP_FIXTURE="$RUNNER_TEMP/xse-product.json" bash scripts/snell-dev2-node-psk.sh ../upstream-core)
           php panel/tests/native_http_fixture.php verify-product upstream-panel "$RUNNER_TEMP/xse-product.json"
+          python3 panel/tests/native_machine_product_e2e.py "$RUNNER_TEMP/xse-product.json"
       - name: Remove disposable Redis socket container
         if: always() && matrix.redis_mode == 'socket-8.10.3'
         run: docker rm -f xse-redis-socket-ci || true

@@ -42,10 +42,25 @@ final class NativeControlController
     public function createScope(Request $r)
     {
         self::gate();
-        $v=$r->validate(['name'=>'required|string|max:100','kind'=>'required|in:node,machine']);
+        $v=$r->validate(['name'=>'required|string|max:100','kind'=>'required|in:node,machine',
+            'native_machine_id'=>'sometimes|required|integer|min:1']);
+        $machineId=isset($v['native_machine_id'])?(int)$v['native_machine_id']:null;
+        if($machineId!==null){
+            NativeProductController::gate();
+            abort_unless($v['kind']==='machine',422,'Native Machine requires machine scope');
+        }
         $token=bin2hex(random_bytes(32));
-        $id=DB::table('xse_native_scopes')->insertGetId($v+['token_hash'=>hash('sha256',$token)]);
-        return self::reply(['scope_id'=>(int)$id,'token'=>$token,'enabled'=>false]);
+        $id=DB::transaction(function()use($v,$machineId,$token){
+            if($machineId!==null){
+                // Serialize one extension credential per existing native Machine.
+                $machine=DB::table('v2_server_machine')->where('id',$machineId)->lockForUpdate()->first();
+                abort_unless($machine&&$machine->is_active,409,'Native Machine unavailable');
+                abort_if(DB::table('xse_native_scopes')->where('native_machine_id',$machineId)->exists(),409,'Native Machine already bound');
+            }
+            return DB::table('xse_native_scopes')->insertGetId($v+['token_hash'=>hash('sha256',$token)]);
+        },3);
+        return self::reply(['scope_id'=>(int)$id,'token'=>$token,'enabled'=>false]+
+            ($machineId!==null?['native_machine_id'=>$machineId]:[]));
     }
     public function productCreate(Request $r)
     {
@@ -71,7 +86,12 @@ final class NativeControlController
         $id=DB::transaction(function()use($v,$product){
             $s=DB::table('xse_native_scopes')->where('id',$v['scope_id'])->lockForUpdate()->first();
             abort_unless($s,404);
-            if($product)abort_if($s->kind!=='node'||$s->enabled,409,'Product requires a fresh disabled single-node scope');
+            $machineId=NativeProductMachine::id($s);
+            if($product){
+                abort_unless(($s->kind==='node'&&!$s->enabled)||($s->kind==='machine'&&$machineId!==null),409,
+                    'Product requires fresh single-node or bound native Machine scope');
+                if($machineId!==null)NativeProductMachine::assertPort($s,(int)$v['port']);
+            }else abort_if($machineId!==null,409,'Use managed Machine lifecycle');
             $count=DB::table('xse_native_nodes')->where('scope_id',$s->id)->count();
             abort_if($count>=($s->kind==='node'?1:16),409,'Scope node capacity reached');
             $host=strtolower($v['host']);
@@ -117,8 +137,13 @@ final class NativeControlController
     {
         return DB::transaction(function()use($r){
             $s=self::scope($r);
-            return self::reply(['scope_id'=>(int)$s->id,'kind'=>$s->kind,
-                'nodes'=>DB::table('xse_native_nodes')->where('scope_id',$s->id)->where('enabled',true)->orderBy('node_id')->pluck('node_id')->map(fn($id)=>(int)$id)->all()]);
+            $nodes=DB::table('xse_native_nodes')->where('scope_id',$s->id)->where('enabled',true)->orderBy('node_id')->pluck('node_id')->map(fn($id)=>(int)$id)->all();
+            if(NativeProductMachine::id($s)!==null){
+                // This is admission inventory only; the settlement credential
+                // stays valid when the original Machine is disabled/deleted.
+                $nodes=NativeProductMachine::inventory($s,$nodes);
+            }
+            return self::reply(['scope_id'=>(int)$s->id,'kind'=>$s->kind,'nodes'=>$nodes]);
         });
     }
     public function snapshot(Request $r)
@@ -131,6 +156,10 @@ final class NativeControlController
             abort_unless($b,404);
             $n=Server::where('type','snell')->lockForUpdate()->find($b->node_id);
             abort_unless($n && !$n->show && !$n->enabled && !$n->machine_id && !$n->parent_id && ($n->protocol_settings['backend']??'')==='native_preview',409);
+            if(NativeProductMachine::id($s)!==null){
+                abort_unless($b->product_managed,409,'Managed Machine required');
+                NativeProductMachine::assertPort($s,(int)$n->server_port,(int)$n->id);
+            }
             $p=$n->protocol_settings;
             try{$strict=NativeBillingMode::assertConfiguration();}
             catch(\DomainException $e){abort(409,'Invalid billing profile');}

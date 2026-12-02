@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Native Machine identity + managed Snell admission; disposable Laravel CI only."""
+import json
+import os
+import secrets
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("XSE_PRODUCT_HTTP_CI") != "1":
+    raise SystemExit("isolated product CI only")
+path = Path(sys.argv[1]).resolve()
+if path.parent != Path(os.environ["RUNNER_TEMP"]).resolve() or path.stat().st_mode & 0o077:
+    raise SystemExit("unsafe fixture")
+fixture = json.loads(path.read_text())
+BASE = "http://127.0.0.1:18088/api/v2"
+ADMIN = "/xse-ci-admin"
+NODE = "/server/snell/native"
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+def call(route, token, data=None, expected=200):
+    req = urllib.request.Request(BASE+route, headers={"Authorization":"Bearer "+token,
+        "Accept":"application/json", "Content-Type":"application/json"},
+        data=None if data is None else json.dumps(data).encode())
+    try:
+        res = opener.open(req, timeout=5)
+    except urllib.error.HTTPError as e:
+        res = e
+    with res:
+        body = res.read(524289)
+        if res.status != expected:
+            raise AssertionError(f"{route.split('?')[0]}: HTTP {res.status}, expected {expected}")
+    if len(body)>524288:
+        raise AssertionError("oversized response")
+    return json.loads(body)
+
+def admin(route, data=None, expected=200):
+    return call(ADMIN+route,fixture["admin_token"],data,expected)
+def check(ok,label):
+    if not ok:
+        raise AssertionError(label)
+    print("PASS "+label,flush=True)
+
+machine = admin("/server/machine/save",{"name":"isolated native Machine CI"})["data"]["id"]
+scope_data = {"name":"managed machine fixture","kind":"machine","native_machine_id":machine}
+scope = admin("/snell/native/scope/create",scope_data)
+sid, token = scope["scope_id"], scope["token"]
+check(scope["native_machine_id"]==machine,"native Machine reused, distinct scope credential")
+admin("/snell/native/scope/create",scope_data,409)
+admin("/snell/native/scope/create",dict(scope_data,kind="node"),422)
+admin("/snell/native/scope/create",dict(scope_data,native_machine_id=2147483647),409)
+def draft(port,host):
+    return {"scope_id":sid,"name":"machine node","host":host,"port":port,
+        "version":6,"mode":"default","group_ids":[16],"rate":1}
+def create(port,host,expected=200):
+    return admin("/snell/product/create",draft(port,host),expected)
+def state(n,rev,action,expected=200):
+    return admin("/snell/product/state",{"scope_id":sid,"node_id":n,"revision":rev,"action":action},expected)
+def node(route,data=None,expected=200):
+    return call(NODE+route,token,{} if data is None else data,expected)
+def snapshot(n,expected=200):
+    return node("/snapshot",{"node_id":n,"nonce":secrets.token_hex(16),"billing":True},expected)
+
+a=create(48101,"machine-a.example.invalid")["node_id"]
+create(48101,"machine-alias.example.invalid",409)
+admin("/snell/native/node/create",draft(48102,"machine-bypass.example.invalid"),409)
+state(a,1,"enable")
+b=create(48102,"machine-b.example.invalid")["node_id"]
+admin("/snell/product/edit",{"scope_id":sid,"node_id":b,"revision":1,"name":"machine second edited",
+    "group_ids":[16],"version":5,"mode":"default","rate":1})
+state(b,2,"enable")
+check(node("/inventory")["nodes"]==[a,b],"two independently managed nodes, unique machine ports")
+g=snapshot(a)["users"]
+check(len(g)==1 and g[0]["id"]==14,"native group and synthetic billing allowlist retained")
+check(snapshot(b)["version"]==5,"independent node configuration")
+check(all(n["native_machine_id"]==machine for n in admin("/snell/product/index")["nodes"] if n["node_id"] in (a,b)),
+      "admin inventory identifies native Machine")
+check(admin("/server/machine/nodes?machine_id="+str(machine))["data"]==[],
+      "ordinary machine dispatcher has no extension bindings")
+report={"node_id":a,"report_id":secrets.token_hex(16),"rows":[{"user_id":14,"upload":1,"download":1}],
+    "grants":{"14":g[0]["grant_id"]},"isolate":True}
+check(node("/settle",report)["charged"],"managed machine receipt recorded")
+admin("/server/machine/save",{"id":machine,"name":"isolated native Machine CI","is_active":False})
+check(node("/inventory")["nodes"]==[],"disabled native Machine removes admission inventory")
+snapshot(a,409)
+snapshot(b,409)
+check(node("/settle",report)["status"]=="duplicate","disabled native Machine retains receipt replay")
+state(a,2,"stop")
+state(a,3,"enable",409)
+admin("/server/machine/save",{"id":machine,"name":"isolated native Machine CI","is_active":True})
+state(a,3,"enable")
+check(node("/inventory")["nodes"]==[a,b],"reactivated native Machine restores eligible inventory")
+admin("/server/machine/drop",{"id":machine})
+check(node("/inventory")["nodes"]==[],"deleted native Machine revokes admission without scope deletion")
+snapshot(a,409)
+check(node("/settle",report)["status"]=="duplicate","deleted native Machine retains receipt evidence")
+state(a,4,"stop")
+state(a,5,"retire")
+state(b,3,"stop")
+state(b,4,"retire")
+print("PASS M6.5 native Machine binding and admission lifecycle",flush=True)

@@ -1,0 +1,56 @@
+<?php
+declare(strict_types=1);
+namespace App\SnellExtension;
+
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Bind a managed Snell scope to an existing native Xboard Machine identity.
+ * Keep runtime credentials and ordinary dispatcher registration separate.
+ * All callers hold the scope row lock before admission checks.
+ */
+final class NativeProductMachine
+{
+    public static function id(object $scope): ?int
+    {
+        return isset($scope->native_machine_id)?(int)$scope->native_machine_id:null;
+    }
+
+    private static function active(object $scope): bool
+    {
+        return $scope->kind==='machine'&&self::id($scope)!==null&&
+            DB::table('v2_server_machine')->where('id',self::id($scope))->where('is_active',true)->exists();
+    }
+
+    private static function available(object $scope,int $port,?int $nodeId=null): bool
+    {
+        // Distinct hostnames do not make the same local listener port safe.
+        // Keep retired endpoints reserved until an explicit migration exists.
+        $siblings=DB::table('xse_native_nodes as b')->join('v2_server as n','n.id','=','b.node_id')
+            ->where('b.scope_id',$scope->id)->where('n.server_port',$port);
+        if($nodeId!==null)$siblings->where('b.node_id','!=',$nodeId);
+        if($siblings->exists())return false;
+        // Existing ordinary nodes take precedence; do not edit or stop them.
+        return !DB::table('v2_server')->where('machine_id',self::id($scope))->where('server_port',$port)->exists();
+    }
+
+    public static function assertPort(object $scope,int $port,?int $nodeId=null): void
+    {
+        abort_unless(self::active($scope),409,'Native Machine unavailable');
+        abort_unless(self::available($scope,$port,$nodeId),409,'Machine listener port already reserved');
+    }
+
+    public static function inventory(object $scope,array $ids): array
+    {
+        if(!self::active($scope))return [];
+        $rows=DB::table('xse_native_nodes as b')->join('v2_server as n','n.id','=','b.node_id')
+            ->where('b.scope_id',$scope->id)->whereIn('b.node_id',$ids)->where('b.product_managed',true)
+            ->where('b.product_retired_at',0)->where('n.type','snell')->where('n.show',false)
+            ->where('n.enabled',false)->whereNull('n.machine_id')->whereNull('n.parent_id')
+            ->orderBy('b.node_id')->get(['b.node_id','n.server_port']);
+        $result=[];
+        foreach($rows as $row)
+            if(self::available($scope,(int)$row->server_port,(int)$row->node_id))$result[]=(int)$row->node_id;
+        return $result;
+    }
+}
