@@ -47,7 +47,12 @@ final class NativeControlController
         $id=DB::table('xse_native_scopes')->insertGetId($v+['token_hash'=>hash('sha256',$token)]);
         return self::reply(['scope_id'=>(int)$id,'token'=>$token,'enabled'=>false]);
     }
-    public function createNode(Request $r)
+    public function productCreate(Request $r)
+    {
+        NativeProductController::gate();
+        return $this->createNode($r,true);
+    }
+    public function createNode(Request $r,bool $product=false)
     {
         self::gate();
         $v=$r->validate([
@@ -59,9 +64,14 @@ final class NativeControlController
             'rate'=>'required|numeric|min:0.01|max:100',
         ]);
         abort_if(preg_match('/[\x00-\x1f\x7f,=\[\]]/u',$v['name']) || ((int)$v['version']===5 && $v['mode']!=='default'),422,'Invalid name or mode');
-        $id=DB::transaction(function()use($v){
+        if($product){
+            abort_if(trim($v['name'])!==$v['name'],422,'Invalid name');
+            try{NativeBilling::rateUnits((string)$v['rate']);}catch(\DomainException $e){abort(422,'Invalid rate precision');}
+        }
+        $id=DB::transaction(function()use($v,$product){
             $s=DB::table('xse_native_scopes')->where('id',$v['scope_id'])->lockForUpdate()->first();
             abort_unless($s,404);
+            if($product)abort_if($s->kind!=='node'||$s->enabled,409,'Product requires a fresh disabled single-node scope');
             $count=DB::table('xse_native_nodes')->where('scope_id',$s->id)->count();
             abort_if($count>=($s->kind==='node'?1:16),409,'Scope node capacity reached');
             $host=strtolower($v['host']);
@@ -73,12 +83,14 @@ final class NativeControlController
             $n->show=false;$n->enabled=false;
             $n->protocol_settings=['backend'=>'native_preview','version'=>(int)$v['version'],'mode'=>$v['mode']];
             $n->saveQuietly();
-            DB::table('xse_native_nodes')->insert(['node_id'=>$n->id,'scope_id'=>$s->id,
+            $binding=['node_id'=>$n->id,'scope_id'=>$s->id,
                 'endpoint_hash'=>hash('sha256',$host.':'.(int)$v['port']),
-                'derivation_key_enc'=>Crypt::encryptString(bin2hex(random_bytes(32)))]);
+                'derivation_key_enc'=>Crypt::encryptString(bin2hex(random_bytes(32)))];
+            if($product)$binding+=['product_managed'=>true,'product_revision'=>1];
+            DB::table('xse_native_nodes')->insert($binding);
             return (int)$n->id;
         });
-        return self::reply(['node_id'=>$id,'enabled'=>false,'published'=>false]);
+        return self::reply(['node_id'=>$id,'enabled'=>false,'published'=>false]+($product?['revision'=>1,'state'=>'draft']:[]));
     }
     public function setEnabled(Request $r)
     {
@@ -87,6 +99,10 @@ final class NativeControlController
         DB::transaction(function()use($v){
             $s=DB::table('xse_native_scopes')->where('id',$v['scope_id'])->lockForUpdate()->first();
             abort_unless($s,404);
+            // Generic preview toggles cannot bypass managed lifecycle,
+            // even if the product admin flag was turned off later.
+            foreach(DB::table('xse_native_nodes')->where('scope_id',$s->id)->get() as $b)
+                abort_if($b->product_managed??false,409,'Use managed node lifecycle');
             if (!empty($v['node_id'])) {
                 $q=DB::table('xse_native_nodes')->where('scope_id',$s->id)->where('node_id',$v['node_id']);
                 abort_unless($q->exists(),404);
@@ -118,6 +134,7 @@ final class NativeControlController
             $p=$n->protocol_settings;
             try{$strict=NativeBillingMode::assertConfiguration();}
             catch(\DomainException $e){abort(409,'Invalid billing profile');}
+            abort_if(($b->product_managed??false)&&($strict||empty($v['billing'])||!$b->billing_enabled||$b->product_retired_at),409,'Managed node requires compatible billing');
             abort_if(!$strict&&(!empty($v['reset_drain'])||!empty($v['quota_reservation'])),409,'Strict billing profile required');
             abort_if(!empty($v['reset_drain'])&&empty($v['billing']),422,'Reset drain requires billing');
             abort_if($strict&&NativeResetBarrier::enabled()&&!empty($v['billing'])&&empty($v['reset_drain']),409,'Reset drain capable node required');

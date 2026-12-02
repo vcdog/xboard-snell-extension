@@ -1,7 +1,7 @@
 {
   "stage": "v1.0.0-dev.2-m5.3-transactional-accounting",
   "production_ready": false,
-  "branch": "feature/snell-m53-native-compat",
+  "branch": "feature/snell-m6-productization",
   "panel_upstream": {
     "repository": "cedar2025/Xboard",
     "commit": "e68fec50ef48d86f7666c5ff5e758f2a6e9fa313"
@@ -653,18 +653,40 @@
     "r8_enhanced_historical_review_matrix_verified": true,
     "r8_review_effects_migration": "2026_12_02_000016_add_xse_review_effects.php",
     "accepted_baseline": {
-      "panel": "02f99e944e8a6bef3aa9560aa7e9091ff4a2e333",
+      "panel": "af787aef8d78ba3cc7adf5e20f49f02374f76db6",
       "node": "3e22971f4cd40ed1d87852faa6bca77c1353ed61",
       "core": "7c011db9784758099c8ad24f2d728a2b11fc7088",
-      "matrix_run": 46836265654,
-      "http_run": 46836265725,
-      "build_run": 46836265592,
+      "matrix_run": 46836882739,
+      "http_run": 46836882784,
+      "build_run": 46836882857,
       "node_run": 46835600172,
       "ci": "success",
       "production_ready": false
     },
-    "final_parameter_guard_ci": "pending",
+    "final_parameter_guard_ci": "success",
     "live_uat_verified": false,
-    "m6_started": false
+    "m6_started": true,
+    "development_closed": true
+  },
+  "m6": {
+    "baseline": {
+      "panel": "af787aef8d78ba3cc7adf5e20f49f02374f76db6",
+      "node": "3e22971f4cd40ed1d87852faa6bca77c1353ed61",
+      "core": "7c011db9784758099c8ad24f2d728a2b11fc7088",
+      "matrix_run": 46836882739,
+      "http_run": 46836882784,
+      "build_run": 46836882857,
+      "node_run": 46835600172,
+      "ci": "success",
+      "production_ready": false
+    },
+    "tag_requested": "v1.0.0-dev.2-m53r",
+    "tag_created": false,
+    "stage": "productization_preview",
+    "admin_api_candidate": true,
+    "standalone_node_candidate": "b014f41f56083888ddc99679cbb2c5b7b55a43ac",
+    "public_listener": false,
+    "subscription_published": false,
+    "production_ready": false
   }
 }

@@ -1,0 +1,122 @@
+<?php
+declare(strict_types=1);
+namespace App\SnellExtension;
+
+use App\Models\Server;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * M6 first product management slice, still hidden from ordinary
+ * subscriptions and ordinary NodeRegistry. Only new managed single
+ * nodes; never adopt a historical preview or strict scope in place.
+ */
+final class NativeProductController
+{
+    public static function gate(): void {
+        abort_unless(config('app.debug')===false&&
+            filter_var(config('snell-extension.native_preview',false),FILTER_VALIDATE_BOOLEAN)&&
+            filter_var(config('snell-extension.native_product_admin',false),FILTER_VALIDATE_BOOLEAN),404);
+        try{abort_if(NativeBillingMode::assertConfiguration(),409,'Product preview requires native-compatible profile');}
+        catch(\DomainException $e){abort(409,'Invalid product billing profile');}
+    }
+
+    private static function reply(array $data) {
+        return response()->json($data)->header('Cache-Control','no-store, private');
+    }
+
+    public function index(Request $r) {
+        self::gate();
+        $v=$r->validate(['after'=>'sometimes|integer|min:0','limit'=>'sometimes|integer|between:1,100']);
+        $limit=(int)($v['limit']??50);
+        $rows=DB::table('xse_native_nodes as b')->join('xse_native_scopes as s','s.id','=','b.scope_id')
+            ->join('v2_server as n','n.id','=','b.node_id')->where('b.product_managed',true)
+            ->where('n.type','snell')->where('b.node_id','>',(int)($v['after']??0))->orderBy('b.node_id')->limit($limit+1)
+            ->get(['b.node_id','b.scope_id','b.enabled','b.billing_enabled','b.product_revision','b.product_activated_at',
+                'b.product_retired_at','s.enabled as scope_enabled','s.last_seen','n.name','n.host','n.server_port','n.group_ids',
+                'n.rate','n.protocol_settings']);
+        $more=$rows->count()>$limit;
+        $rows=$rows->take($limit)->map(function($row){
+            $settings=json_decode($row->protocol_settings,true,512,JSON_THROW_ON_ERROR);
+            $groups=json_decode($row->group_ids,true,512,JSON_THROW_ON_ERROR);
+            return ['node_id'=>(int)$row->node_id,'scope_id'=>(int)$row->scope_id,'name'=>$row->name,'host'=>$row->host,
+                'port'=>(int)$row->server_port,'group_ids'=>array_map('intval',$groups??[]),'rate'=>(string)$row->rate,
+                'version'=>(int)$settings['version'],'mode'=>(string)$settings['mode'],
+                'revision'=>(int)$row->product_revision,'state'=>$row->product_retired_at?'retired':($row->enabled?'enabled':($row->product_activated_at?'stopped':'draft')),
+                'scope_enabled'=>(bool)$row->scope_enabled,'last_snapshot_at'=>(int)$row->last_seen,'published'=>false];
+        })->values()->all();
+        return self::reply(['nodes'=>$rows,'next_after'=>$more?end($rows)['node_id']:null]);
+    }
+
+    private static function locked(array $v): array {
+        $s=DB::table('xse_native_scopes')->where('id',$v['scope_id'])->lockForUpdate()->first();
+        abort_unless($s&&$s->kind==='node',404);
+        $b=DB::table('xse_native_nodes')->where('scope_id',$s->id)->where('node_id',$v['node_id'])->lockForUpdate()->first();
+        abort_unless($b&&$b->product_managed,404);
+        $n=Server::where('type','snell')->lockForUpdate()->find($b->node_id);
+        abort_unless($n&&!$n->show&&!$n->enabled&&!$n->machine_id&&!$n->parent_id&&
+            ($n->protocol_settings['backend']??'')==='native_preview',409,'Node no longer satisfies product preview boundary');
+        abort_unless((int)$b->product_revision===(int)$v['revision'],409,'Stale node revision');
+        abort_if($b->product_retired_at,409,'Retired node is immutable');
+        abort_if(!hash_equals($b->endpoint_hash,hash('sha256',strtolower($n->host).':'.(int)$n->server_port)),409,'Node endpoint evidence mismatch');
+        return [$s,$b,$n];
+    }
+
+    public function editDraft(Request $r) {
+        self::gate();
+        $v=$r->validate(['scope_id'=>'required|integer|min:1','node_id'=>'required|integer|min:1','revision'=>'required|integer|min:1',
+            'name'=>'required|string|max:100','group_ids'=>'required|array|min:1|max:50',
+            'group_ids.*'=>'required|integer|min:1|distinct|exists:v2_server_group,id',
+            'rate'=>'required|numeric|min:0.01|max:100','version'=>'required|integer|in:5,6','mode'=>'required|in:default,unshaped']);
+        abort_if(trim($v['name'])!==$v['name']||preg_match('/[\x00-\x1f\x7f,=\[\]]/u',$v['name'])||
+            ((int)$v['version']===5&&$v['mode']!=='default'),422,'Invalid name or mode');
+        try{NativeBilling::rateUnits((string)$v['rate']);}catch(\DomainException $e){abort(422,'Invalid rate precision');}
+        return DB::transaction(function()use($v){
+            [$s,$b,$n]=self::locked($v);
+            // No endpoint change, key rotation or billing reinterpretation
+            // after first activation, even if no grant has arrived yet.
+            abort_if($s->enabled||$b->enabled||$b->product_activated_at||NativeStrictEvidence::nodeLocked((int)$n->id)||
+                DB::table('xse_native_billing_grants')->where('node_id',$n->id)->exists()||
+                DB::table('xse_native_receipts')->where('node_id',$n->id)->exists(),409,'Only unused drafts can be edited');
+            $n->name=$v['name'];$n->group_ids=array_map('strval',$v['group_ids']);$n->rate=$v['rate'];
+            $n->protocol_settings=['backend'=>'native_preview','version'=>(int)$v['version'],'mode'=>$v['mode']];
+            $n->saveQuietly();
+            DB::table('xse_native_nodes')->where('node_id',$n->id)->increment('product_revision');
+            return self::reply(['node_id'=>(int)$n->id,'revision'=>(int)$b->product_revision+1,'state'=>'draft']);
+        },3);
+    }
+
+    public function state(Request $r) {
+        self::gate();
+        $v=$r->validate(['scope_id'=>'required|integer|min:1','node_id'=>'required|integer|min:1','revision'=>'required|integer|min:1',
+            'action'=>'required|in:enable,stop,retire']);
+        return DB::transaction(function()use($v){
+            [$s,$b,$n]=self::locked($v);
+            $action=$v['action'];$change=['product_revision'=>(int)$b->product_revision+1];
+            if($action==='enable'){
+                abort_unless(filter_var(config('snell-extension.native_billing_preview',false),FILTER_VALIDATE_BOOLEAN)&&
+                    filter_var(config('snell-extension.native_billing_isolation',false),FILTER_VALIDATE_BOOLEAN)&&
+                    preg_match('/^[1-9][0-9]*(?:\s*,\s*[1-9][0-9]*)*$/D',trim((string)config('snell-extension.native_billing_users',''))),
+                    409,'Explicit synthetic billing users and isolated billing required');
+                abort_if(NativeStrictEvidence::nodeLocked((int)$n->id),409,'Strict evidence prevents compatible activation');
+                try{NativeCompatibleRate::policy($n);NativeBillingMode::requireLedger(false);}
+                catch(\DomainException $e){abort(409,'Billing policy unavailable');}
+                // Scope remains able to submit already-issued grants when
+                // admission is stopped. Never disable it as a stop button.
+                DB::table('xse_native_scopes')->where('id',$s->id)->update(['enabled'=>true]);
+                $change+=['enabled'=>true,'billing_enabled'=>true,'product_activated_at'=>$b->product_activated_at?:time()];
+                $state='enabled';
+            }else{
+                $change['enabled']=false;
+                // Retire is a tombstone, not deletion or credential
+                // destruction. Keep old endpoint, grants and receipts.
+                if($action==='retire'){
+                    abort_if($b->enabled,409,'Stop admission before retiring');
+                    $change['product_retired_at']=time();$state='retired';
+                }else $state=$b->product_activated_at?'stopped':'draft';
+            }
+            DB::table('xse_native_nodes')->where('node_id',$n->id)->update($change);
+            return self::reply(['node_id'=>(int)$n->id,'revision'=>$change['product_revision'],'state'=>$state,'published'=>false]);
+        },3);
+    }
+}

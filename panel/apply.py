@@ -44,6 +44,10 @@ def patches(root):
         ('ServerService::getAllServers()->map(function ($item) {', "ServerService::getAllServers()->filter(fn($node) => $node->type !== 'snell')->values()->map(function ($item) {")])
     patch('app/Http/Routes/V2/AdminRoute.php',[
         ('            // Config\n', '''            // Snell native preview: inherited admin auth; no public export or billing.
+            $router->get('/snell/product/index', [\\App\\SnellExtension\\NativeProductController::class, 'index']);
+            $router->post('/snell/product/create', [\\App\\SnellExtension\\NativeControlController::class, 'productCreate']);
+            $router->post('/snell/product/edit', [\\App\\SnellExtension\\NativeProductController::class, 'editDraft']);
+            $router->post('/snell/product/state', [\\App\\SnellExtension\\NativeProductController::class, 'state']);
             $router->get('/snell/native/index', [\\App\\SnellExtension\\NativeControlController::class, 'index']);
             $router->post('/snell/native/scope/create', [\\App\\SnellExtension\\NativeControlController::class, 'createScope']);
             $router->post('/snell/native/node/create', [\\App\\SnellExtension\\NativeControlController::class, 'createNode']);

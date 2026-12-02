@@ -50,6 +50,7 @@ final class NativeBilling
             throw new \DomainException('Billing preview not enabled');
         }
         $strict=NativeBillingMode::assertConfiguration();
+        if($strict&&($binding->product_managed??false))throw new \DomainException('Managed product requires compatible billing');
         if($strict&&$node->rate_time_enable)throw new \DomainException('Strict billing requires fixed rate');
         if($strict){
             $units=self::rateUnits((string)$node->rate);
