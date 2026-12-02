@@ -69,3 +69,5 @@ R1 diagnostic rerun: Node a7559740615c84363dee0bef6f4fa4a3030c678a adds bounded,
 R1 compile fix: Node acf68c1220d23790e58bbb28aed0dbc5374f0f27 corrects the malformed Go string escape in the bounded child diagnostic. The HTTP workflow is pinned to this exact commit and remains MariaDB 10.7.3 + Redis 8.10.3 Unix socket only.
 
 Redis policy: all remaining M6.9 Redis-backed CI/UAT is pinned exclusively to Xboard embedded Redis 8.10.3 over Unix socket, paired with MariaDB 10.7.3 in real Laravel HTTP UAT. No active workflow should provision Redis 6.2.17. Historical logs are not acceptance evidence.
+
+R1 follow-up: Node 5d836f65ce7beb685c240ab4207382798a8fb5c1 replaces the concurrently-written bytes.Buffer in the real Machine integration test with a mutex-protected writer, eliminating the Go race detector finding. It also records bounded 429 response headers/body (without credentials) so the inventory throttle can be diagnosed from the next real MariaDB 10.7.3 + Redis 8.10.3 HTTP run. R1 remains open until all 16 listeners, 8 rounds, no-429, lifecycle and clean shutdown pass.

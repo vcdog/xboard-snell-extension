@@ -875,7 +875,7 @@
     },
     "m69": {
       "stage": "r1_machine_supervisor_acceptance",
-      "node_candidate": "acf68c1220d23790e58bbb28aed0dbc5374f0f27",
+      "node_candidate": "5d836f65ce7beb685c240ab4207382798a8fb5c1",
       "panel_runtime_candidate": "9a6874343f32165ac284ac7f47c6236cdff76605",
       "core": "7c011db9784758099c8ad24f2d728a2b11fc7088",
       "node_ci_run": null,
@@ -901,7 +901,8 @@
       "redis_test_target": "MariaDB 10.7.3 + Redis 8.10.3 Unix Socket",
       "redis_6_2_17_testing": false,
       "redis_matrix_single_target": true,
-      "note": "Per user instruction on 2026-12-03, all subsequent M6.9 CI/UAT uses only MariaDB 10.7.3 + the embedded Xboard Redis 8.10.3 Unix socket. Redis 6.2.17 is excluded from the active M6.9 workflow. Diagnostics commit a755974 captures bounded, redacted child stderr and per-node runtime/checkpoint evidence for the previously failing final Machine child. The fixed Redis 8.10.3-only Laravel workflow is repinned to this exact Node commit. Latest Node diagnostic build is acf68c1220d23790e58bbb28aed0dbc5374f0f27; corrected the Go fmt newline escape. Awaiting new Node and single-target MariaDB 10.7.3 + Redis 8.10.3 Laravel HTTP CI. All active Redis-backed CI workflows now use only the Xboard embedded Redis 8.10.3 Unix socket. Redis 6.2.17 has been removed from both the Laravel HTTP workflow and pinned-panel workflow. The Node Go string diagnostic fix is acf68c1."
+      "note": "Per user instruction on 2026-12-03, all subsequent M6.9 CI/UAT uses only MariaDB 10.7.3 + the embedded Xboard Redis 8.10.3 Unix socket. Redis 6.2.17 is excluded from the active M6.9 workflow. Diagnostics commit a755974 captures bounded, redacted child stderr and per-node runtime/checkpoint evidence for the previously failing final Machine child. The fixed Redis 8.10.3-only Laravel workflow is repinned to this exact Node commit. Latest Node diagnostic build is acf68c1220d23790e58bbb28aed0dbc5374f0f27; corrected the Go fmt newline escape. Awaiting new Node and single-target MariaDB 10.7.3 + Redis 8.10.3 Laravel HTTP CI. All active Redis-backed CI workflows now use only the Xboard embedded Redis 8.10.3 Unix socket. Redis 6.2.17 has been removed from both the Laravel HTTP workflow and pinned-panel workflow. The Node Go string diagnostic fix is acf68c1. Node 5d836f65ce7beb685c240ab4207382798a8fb5c1 fixes a race in the integration test output buffer and records HTTP 429 headers/body safely for diagnosis. Redis 8.10.3 socket remains the sole target.",
+      "http_run": null
     }
   }
 }
