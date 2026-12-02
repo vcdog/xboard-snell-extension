@@ -495,13 +495,17 @@
       "production_ready": false,
       "runtime_candidate": true,
       "data_plane": {
-        "node": "60d7906f58aacc4a3e88983d50fa8b89024912b1",
+        "node": "52a3f9de68135bbc971a0160c3020edd5fb551c4",
         "panel_contract": "448b0e9b7025de45024dee3ef30157d6e70ddf33",
         "local_wire_ci": 46804625205,
         "local_wire_verified": true,
         "real_two_node_http": "pending",
         "instance_bound": true,
-        "production_ready": false
+        "production_ready": false,
+        "baseline_two_node_http_run_id": 46804978227,
+        "baseline_two_node_tcp_verified": true,
+        "baseline_two_node_socket_verified": false,
+        "real_two_node_reset": "pending"
       }
     },
     "durability": {
