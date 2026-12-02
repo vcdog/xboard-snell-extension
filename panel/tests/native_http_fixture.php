@@ -13,7 +13,7 @@ if(($argv[1]??'')==='preflight'){
     if($pdo->query('SHOW TABLES')->fetchAll())throw new RuntimeException('Expected empty disposable HTTP database');
     echo "PASS empty isolated HTTP database $version\n";exit;
 }
-if(!in_array($argv[1]??'',['seed','verify'],true)||count($argv)!==4)throw new RuntimeException('Invalid fixture mode');
+if(!in_array($argv[1]??'',['seed','verify','verify-node'],true)||count($argv)!==4)throw new RuntimeException('Invalid fixture mode');
 $root=realpath($argv[2]);$file=$argv[3];
 if(!$root||basename($root)!=='upstream-panel'||!is_dir(dirname($file))||realpath(dirname($file))!==realpath(getenv('RUNNER_TEMP')))
     throw new RuntimeException('Invalid fixture path');
@@ -54,7 +54,7 @@ if($argv[1]==='seed'){
         'month'=>date('Y-m'),'day'=>date('Y-m-d'),'node_id'=>11,'scope_id'=>1],JSON_THROW_ON_ERROR),LOCK_EX);
     chmod($file,0600);
     echo "PASS seeded real panel with synthetic users and scoped tokens\n";
-}else{
+}elseif($argv[1]==='verify'){
     expect(totals(1)===[8,10]&&totals(2)===[14,18]&&totals(3)===[0,0],'native counters after reset and historical approval');
     $n=DB::table('v2_server')->where('id',11)->first();
     expect([(int)$n->u,(int)$n->d]===[16,22],'raw native node total');
@@ -64,4 +64,11 @@ if($argv[1]==='seed'){
     $decision=DB::table('xse_native_reconciliation_decisions')->first();
     expect($decision&&(int)$decision->operator_id===3&&(int)$decision->weighted_upload===4&&(int)$decision->weighted_download===6,'historical decision audited with Sanctum administrator identity');
     expect(DB::table('xse_native_reconciliation_decisions')->count()===1&&DB::table('xse_native_reconciliation')->where('state','resolved')->count()===1,'historical retry resolves once');
+}else{
+    expect(totals(1)===[14,26]&&totals(2)===[30,34]&&totals(3)===[0,0],'real Go native TCP UDP current-period counters');
+    $n=DB::table('v2_server')->where('id',11)->first();
+    expect([(int)$n->u,(int)$n->d]===[35,47],'real Go raw native node total');
+    $logs=DB::table('v2_traffic_reset_logs')->where('user_id',1)->orderBy('id')->get();
+    expect($logs->count()===2&&(int)$logs[1]->old_upload===16&&(int)$logs[1]->old_download===18,'second actual reset log after real Snell TCP');
+    expect(DB::table('xse_native_reconciliation_decisions')->count()===1,'prior historical decision unchanged by real Go node');
 }

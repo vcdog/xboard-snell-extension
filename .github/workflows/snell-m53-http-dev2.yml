@@ -65,6 +65,22 @@ jobs:
           ref: e68fec50ef48d86f7666c5ff5e758f2a6e9fa313
           path: upstream-panel
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: vcdog/Xboard-Node
+          ref: de3a97c4e5f80dfddedb8735162152aa5a1a47f9
+          path: upstream-node
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: vcdog/sing-box
+          ref: 7c011db9784758099c8ad24f2d728a2b11fc7088
+          path: upstream-core
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.11'
+          cache-dependency-path: upstream-node/go.sum
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
@@ -79,7 +95,7 @@ jobs:
       - working-directory: upstream-panel
         run: php artisan migrate --force
       - run: php panel/tests/native_http_fixture.php seed upstream-panel "$RUNNER_TEMP/xse-http.json"
-      - name: Real Laravel routes, native reset, billing and admin review
+      - name: Real Laravel routes and Go Snell TCP UDP end-to-end
         shell: bash
         run: |
           set -euo pipefail
@@ -88,3 +104,5 @@ jobs:
           trap 'kill "$pid" 2>/dev/null || true; rm -f "$RUNNER_TEMP/xse-http.json"' EXIT
           python3 panel/tests/native_http_e2e.py "$RUNNER_TEMP/xse-http.json"
           php panel/tests/native_http_fixture.php verify upstream-panel "$RUNNER_TEMP/xse-http.json"
+          (cd upstream-node && XSE_HTTP_FIXTURE="$RUNNER_TEMP/xse-http.json" bash scripts/snell-dev2-node-psk.sh ../upstream-core)
+          php panel/tests/native_http_fixture.php verify-node upstream-panel "$RUNNER_TEMP/xse-http.json"
