@@ -73,7 +73,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: vcdog/Xboard-Node
-          ref: 450a3acfae1c1469e06ff829a5ca6ac523aabdfc
+          ref: 46150cffcf018c2072a72aef792dd54f3a375b4c
           path: upstream-node
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -238,6 +238,8 @@ jobs:
           XSE_NATIVE_PERIOD_FENCE: 'false'
           XSE_NATIVE_BILLING_USERS: '14'
           XSE_NATIVE_PRODUCT_ADMIN: 'true'
+          XSE_NATIVE_PRODUCT_INGRESS: 'true'
+          XSE_NATIVE_PRODUCT_SUBSCRIPTION: 'true'
           XSE_PRODUCT_HTTP_CI: '1'
           APP_URL: http://127.0.0.1:18088
         run: |
@@ -254,6 +256,7 @@ jobs:
           (cd upstream-node && XSE_HTTP_FIXTURE="$RUNNER_TEMP/xse-product.json" bash scripts/snell-dev2-node-psk.sh ../upstream-core)
           php panel/tests/native_http_fixture.php verify-product upstream-panel "$RUNNER_TEMP/xse-product.json"
           python3 panel/tests/native_machine_product_e2e.py "$RUNNER_TEMP/xse-product.json"
+          python3 panel/tests/native_ingress_product_e2e.py "$RUNNER_TEMP/xse-product.json"
       - name: Remove disposable Redis socket container
         if: always() && matrix.redis_mode == 'socket-8.10.3'
         run: docker rm -f xse-redis-socket-ci || true

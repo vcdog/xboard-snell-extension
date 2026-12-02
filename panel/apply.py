@@ -55,6 +55,7 @@ def patches(root):
             $router->post('/snell/product/create', [\\App\\SnellExtension\\NativeControlController::class, 'productCreate']);
             $router->post('/snell/product/edit', [\\App\\SnellExtension\\NativeProductController::class, 'editDraft']);
             $router->post('/snell/product/state', [\\App\\SnellExtension\\NativeProductController::class, 'state']);
+            $router->post('/snell/product/publication', [\\App\\SnellExtension\\NativeProductController::class, 'publication']);
             $router->get('/snell/native/index', [\\App\\SnellExtension\\NativeControlController::class, 'index']);
             $router->post('/snell/native/scope/create', [\\App\\SnellExtension\\NativeControlController::class, 'createScope']);
             $router->post('/snell/native/node/create', [\\App\\SnellExtension\\NativeControlController::class, 'createNode']);
@@ -80,6 +81,7 @@ def patches(root):
         ("        $router->group([\n            'prefix' => 'server/machine',", '''        // Native PSK preview uses separately scoped bearer credentials.
         $router->post('server/snell/native/inventory', [\\App\\SnellExtension\\NativeControlController::class, 'inventory'])->middleware('throttle:120,1');
         $router->post('server/snell/native/snapshot', [\\App\\SnellExtension\\NativeControlController::class, 'snapshot'])->middleware('throttle:120,1');
+        $router->post('server/snell/native/ingress/ready', [\\App\\SnellExtension\\NativeControlController::class, 'ingressReady'])->middleware('throttle:120,1');
         $router->post('server/snell/native/devices', [\\App\\SnellExtension\\NativeControlController::class, 'devices'])->middleware('throttle:120,1');
         $router->post('server/snell/native/report', [\\App\\SnellExtension\\NativeControlController::class, 'report'])->middleware('throttle:120,1');
         $router->post('server/snell/native/settle', [\\App\\SnellExtension\\NativeControlController::class, 'settle'])->middleware('throttle:120,1');
@@ -143,6 +145,14 @@ def patches(root):
         }
         // reset
 ''')])
+    patch('app/Http/Controllers/V1/Client/ClientController.php',[
+        ('            $servers = ServerService::getAvailableServers($user);', '''            $servers = ServerService::getAvailableServers($user);
+            $servers = array_merge($servers, \\App\\SnellExtension\\NativeProductIngress::subscriptionNodes($request, $user));'''),
+        ('        return $protocolInstance->handle();', '''        $response = $protocolInstance->handle();
+        if ($request->query('snell_preview') === '1' && $response instanceof \\Symfony\\Component\\HttpFoundation\\Response) {
+            $response->headers->set('Cache-Control', 'no-store, private');
+        }
+        return $response;''')])
     # Add only a new branch to the existing generation loop. Preserve custom templates.
     patch('app/Protocols/Surge.php',[
         ('        Server::TYPE_HTTP,','        Server::TYPE_HTTP,\n        Server::TYPE_SNELL,'),

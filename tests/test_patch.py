@@ -3,6 +3,12 @@
 import pathlib, subprocess, sys, tempfile, unittest
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 FIXTURES={
+'app/Http/Controllers/V1/Client/ClientController.php':'''<?php
+class ClientController {function a($request,$user,$protocolInstance) {
+            $servers = ServerService::getAvailableServers($user);
+        return $protocolInstance->handle();
+}}
+''',
 'resources/views/admin.blade.php':'''<!doctype html>
 <html><body>
   <div id="root"></div>

@@ -27,7 +27,7 @@ if(typeof document!=='undefined')(()=>{
     function disconnect(){
         epoch++;token='';busy=false;edit=null;clearSecret();connect.reset();scope.reset();form.reset();
         $('content').hidden=true;$('rows').replaceChildren();$('notice').textContent='';
-        resources={group:[],machine:[],scope:[]};
+        resources={group:[],machine:[],scope:[]};choices();
     }
     async function request(path,data){
         if(!token)throw Error('请先连接管理 API');
@@ -67,13 +67,15 @@ if(typeof document!=='undefined')(()=>{
         ms.value=m;
         ss.replaceChildren();option(ss,'','请选择授权范围');
         for(const row of resources.scope)option(ss,row.id,row.id+' · '+row.name+(row.native_machine_id?' · Machine '+row.native_machine_id:' · 单节点'));
+        if(edit&&!Array.from(ss.options).some(o=>Number(o.value)===edit.scope_id))
+            option(ss,edit.scope_id,edit.scope_id+' · 已绑定');
         ss.value=s;
         gs.replaceChildren();
         for(const row of resources.group){option(gs,row.id,row.id+' · '+row.name);gs.lastElementChild.selected=g.has(String(row.id));}
     }
     function resetForm(){
         edit=null;form.reset();form.elements.scope_id.disabled=false;form.elements.host.disabled=false;form.elements.port.disabled=false;
-        $('save').textContent='创建草稿';modeChanged();choices();
+        form.elements.ingress_preview.disabled=false;$('save').textContent='创建草稿';modeChanged();choices();
     }
     function modeChanged(){
         const v=form.elements.version.value;
@@ -93,6 +95,7 @@ if(typeof document!=='undefined')(()=>{
         }
         for(const o of form.elements.group_ids.options)o.selected=row.group_ids.includes(Number(o.value));
         form.elements.scope_id.disabled=true;form.elements.host.disabled=true;form.elements.port.disabled=true;
+        form.elements.ingress_preview.checked=!!row.ingress_preview;form.elements.ingress_preview.disabled=true;
         modeChanged();$('save').textContent='保存草稿';form.scrollIntoView({block:'nearest'});
     }
     function action(td,label,fn){
@@ -104,7 +107,7 @@ if(typeof document!=='undefined')(()=>{
         for(const row of nodes){
             const tr=document.createElement('tr');
             for(const value of [row.node_id+' · '+row.name,(row.native_machine_id??'单节点')+' / '+row.scope_id,
-                row.host+':'+row.port,'V'+row.version+' / '+row.mode+' / '+row.rate,row.state,
+                row.host+':'+row.port,'V'+row.version+' / '+row.mode+' / '+row.rate,row.state+(row.ingress_preview?(row.published?' · 测试发布':row.ingress_ready_at?' · 曾就绪':' · 私网测试'):''),
                 row.last_snapshot_at?new Date(row.last_snapshot_at*1000).toLocaleString():'—']){
                 const td=document.createElement('td');td.textContent=String(value);tr.append(td);
             }
@@ -117,6 +120,14 @@ if(typeof document!=='undefined')(()=>{
             if(row.state==='draft')action(td,'编辑',()=>{editDraft(row);});
             if(row.state==='draft'||row.state==='stopped')action(td,'启用',()=>mutate('enable'));
             if(row.state==='enabled')action(td,'停止',()=>mutate('stop'));
+            if(row.state==='enabled'&&row.ingress_preview){
+                const operation=row.publication_enabled?'unpublish':'publish';
+                action(td,row.publication_enabled?'取消测试发布':'测试发布',async()=>{
+                    if(!window.confirm('仅发布给合成测试用户，且要求短时就绪。继续？'))return;
+                    await request('/publication',{scope_id:row.scope_id,node_id:row.node_id,revision:row.revision,action:operation});
+                    resetForm();await refresh();
+                });
+            }
             if(row.state==='draft'||row.state==='stopped')action(td,'退役',()=>mutate('retire'));
             tr.append(td);body.append(tr);
         }
@@ -142,6 +153,7 @@ if(typeof document!=='undefined')(()=>{
     form.elements.version.addEventListener('change',modeChanged);
     connect.addEventListener('submit',e=>{
         e.preventDefault();task(async()=>{
+            $('content').hidden=true;$('rows').replaceChildren();clearSecret();
             token=connect.elements.token.value.trim().replace(/^Bearer\s+/i,'');
             connect.elements.token.value='';await refresh();$('content').hidden=false;scopeChanged();
         },e.submitter);
@@ -162,7 +174,7 @@ if(typeof document!=='undefined')(()=>{
                 version:Number(form.elements.version.value),mode:form.elements.mode.value,rate:form.elements.rate.value,
                 group_ids:Array.from(form.elements.group_ids.selectedOptions,o=>xsePositive(o.value))};
             if(edit){data.node_id=edit.node_id;data.revision=edit.revision;await request('/edit',data);}
-            else{data.host=form.elements.host.value.trim();data.port=xsePositive(form.elements.port.value);await request('/create',data);}
+            else{data.host=form.elements.host.value.trim();data.port=xsePositive(form.elements.port.value);data.ingress_preview=form.elements.ingress_preview.checked;await request('/create',data);}
             resetForm();await refresh();
         },e.submitter);
     });

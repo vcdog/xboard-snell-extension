@@ -63,7 +63,7 @@ final class NativeProductController
             ->join('v2_server as n','n.id','=','b.node_id')->where('b.product_managed',true)
             ->where('n.type','snell')->where('b.node_id','>',(int)($v['after']??0))->orderBy('b.node_id')->limit($limit+1)
             ->get(['b.node_id','b.scope_id','b.enabled','b.billing_enabled','b.product_revision','b.product_activated_at',
-                'b.product_retired_at','s.enabled as scope_enabled','s.last_seen','s.native_machine_id','n.name','n.host','n.server_port','n.group_ids',
+                'b.product_retired_at','b.product_ingress','b.product_publish','b.product_ready_at','s.enabled as scope_enabled','s.last_seen','s.native_machine_id','n.name','n.host','n.server_port','n.group_ids',
                 'n.rate','n.protocol_settings']);
         $more=$rows->count()>$limit;
         $rows=$rows->take($limit)->map(function($row){
@@ -74,7 +74,10 @@ final class NativeProductController
                 'version'=>(int)$settings['version'],'mode'=>(string)$settings['mode'],
                 'revision'=>(int)$row->product_revision,'state'=>$row->product_retired_at?'retired':($row->enabled?'enabled':($row->product_activated_at?'stopped':'draft')),
                 'scope_enabled'=>(bool)$row->scope_enabled,'last_snapshot_at'=>(int)$row->last_seen,
-                'native_machine_id'=>$row->native_machine_id===null?null:(int)$row->native_machine_id,'published'=>false];
+                'native_machine_id'=>$row->native_machine_id===null?null:(int)$row->native_machine_id,
+                'ingress_preview'=>(bool)$row->product_ingress,'ingress_ready_at'=>(int)$row->product_ready_at,
+                'publication_enabled'=>(bool)$row->product_publish,
+                'published'=>NativeProductIngress::publicationFresh($row)];
         })->values()->all();
         return self::reply(['nodes'=>$rows,'next_after'=>$more?end($rows)['node_id']:null]);
     }
@@ -117,6 +120,21 @@ final class NativeProductController
         },3);
     }
 
+    public function publication(Request $r) {
+        self::gate();
+        $v=$r->validate(['scope_id'=>'required|integer|min:1','node_id'=>'required|integer|min:1','revision'=>'required|integer|min:1',
+            'action'=>'required|in:publish,unpublish']);
+        return DB::transaction(function()use($v){
+            [$s,$b,$n]=self::locked($v);
+            abort_unless($b->product_ingress,409,'Not a private ingress preview node');
+            $publish=$v['action']==='publish';
+            if($publish)abort_unless(NativeProductIngress::subscriptionEnabled()&&$s->enabled&&$b->enabled&&$b->billing_enabled&&
+                NativeProductIngress::readyFresh($b),409,'Fresh applied ingress readiness required');
+            $revision=(int)$b->product_revision+1;
+            DB::table('xse_native_nodes')->where('node_id',$n->id)->update(['product_publish'=>$publish,'product_revision'=>$revision]);
+            return self::reply(['node_id'=>(int)$n->id,'revision'=>$revision,'publication_enabled'=>$publish]);
+        },3);
+    }
     public function state(Request $r) {
         self::gate();
         $v=$r->validate(['scope_id'=>'required|integer|min:1','node_id'=>'required|integer|min:1','revision'=>'required|integer|min:1',
@@ -125,6 +143,7 @@ final class NativeProductController
             [$s,$b,$n]=self::locked($v);
             $action=$v['action'];$change=['product_revision'=>(int)$b->product_revision+1];
             if($action==='enable'){
+                if($b->product_ingress??false)abort_unless(NativeProductIngress::enabled(),409,'Restricted ingress disabled');
                 if(NativeProductMachine::id($s)!==null)
                     NativeProductMachine::assertPort($s,(int)$n->server_port,(int)$n->id);
                 abort_unless(filter_var(config('snell-extension.native_billing_preview',false),FILTER_VALIDATE_BOOLEAN)&&
@@ -141,6 +160,7 @@ final class NativeProductController
                 $state='enabled';
             }else{
                 $change['enabled']=false;
+                $change+=NativeProductIngress::clearPublication();
                 // Retire is a tombstone, not deletion or credential
                 // destruction. Keep old endpoint, grants and receipts.
                 if($action==='retire'){

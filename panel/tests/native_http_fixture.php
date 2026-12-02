@@ -39,12 +39,12 @@ if($argv[1]==='seed-product'){
     foreach([16,17] as $id)DB::table('v2_server_group')->insert(['id'=>$id,'name'=>'isolated product '.$id,'created_at'=>$now,'updated_at'=>$now]);
     DB::table('v2_plan')->insert(['id'=>8,'name'=>'product fixture','group_id'=>16,'transfer_enable'=>1000,'reset_traffic_method'=>0,'created_at'=>$now,'updated_at'=>$now]);
     foreach([14,15] as $id)DB::table('v2_user')->insert(['id'=>$id,'email'=>'fixture'.$id.'@example.invalid','password'=>str_repeat('x',60),
-        'uuid'=>sprintf('123e4567-e89b-42d3-a456-%012d',$id),'token'=>str_repeat($id===14?'e':'f',32),
+        'uuid'=>sprintf('123e4567-e89b-42d3-a456-%012d',$id),'token'=>bin2hex(random_bytes(16)),
         'group_id'=>16,'plan_id'=>8,'expired_at'=>$now+3600,'transfer_enable'=>100000,'speed_limit'=>100,'device_limit'=>2,
         'created_at'=>$now,'updated_at'=>$now]);
     $admin=User::findOrFail(3)->createToken('xse-product-ci-admin')->plainTextToken;
     $ordinary=User::findOrFail(15)->createToken('xse-product-ci-ordinary')->plainTextToken;
-    umask(0077);file_put_contents($file,json_encode(['admin_token'=>$admin,'ordinary_token'=>$ordinary],JSON_THROW_ON_ERROR),LOCK_EX);chmod($file,0600);
+    umask(0077);file_put_contents($file,json_encode(['admin_token'=>$admin,'ordinary_token'=>$ordinary,'subscription_token'=>User::findOrFail(14)->token,'ordinary_subscription_token'=>User::findOrFail(15)->token],JSON_THROW_ON_ERROR),LOCK_EX);chmod($file,0600);
 }elseif($argv[1]==='verify-product'){
     $b=DB::table('xse_native_nodes')->where('product_managed',true)->first();
     expect($b&&DB::table('xse_native_nodes')->where('product_managed',true)->count()===1&&

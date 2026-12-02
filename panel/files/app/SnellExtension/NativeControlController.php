@@ -83,18 +83,21 @@ final class NativeControlController
             'port'=>'required|integer|between:1024,65535','version'=>'required|integer|in:5,6',
             'mode'=>'required|in:default,unshaped',
             'group_ids'=>'required|array|min:1|max:50','group_ids.*'=>'required|integer|min:1|distinct|exists:v2_server_group,id',
-            'rate'=>'required|numeric|min:0.01|max:100',
+            'rate'=>'required|numeric|min:0.01|max:100','ingress_preview'=>'sometimes|boolean',
         ]);
         abort_if(preg_match('/[\x00-\x1f\x7f,=\[\]]/u',$v['name']) || ((int)$v['version']===5 && $v['mode']!=='default'),422,'Invalid name or mode');
+        $ingress=!empty($v['ingress_preview']);
+        abort_if($ingress&&(!$product||!NativeProductIngress::enabled()||!NativeProductIngress::privateIPv4($v['host'])),422,'Restricted private ingress unavailable');
         if($product){
             abort_if(trim($v['name'])!==$v['name'],422,'Invalid name');
             try{NativeBilling::rateUnits((string)$v['rate']);}catch(\DomainException $e){abort(422,'Invalid rate precision');}
         }
-        $id=DB::transaction(function()use($v,$product){
+        $id=DB::transaction(function()use($v,$product,$ingress){
             $s=DB::table('xse_native_scopes')->where('id',$v['scope_id'])->lockForUpdate()->first();
             abort_unless($s,404);
             $machineId=NativeProductMachine::id($s);
             if($product){
+                abort_if($ingress&&$s->kind!=='node',422,'Ingress preview requires single-node scope');
                 abort_unless(($s->kind==='node'&&!$s->enabled)||($s->kind==='machine'&&$machineId!==null),409,
                     'Product requires fresh single-node or bound native Machine scope');
                 if($machineId!==null)NativeProductMachine::assertPort($s,(int)$v['port']);
@@ -113,7 +116,7 @@ final class NativeControlController
             $binding=['node_id'=>$n->id,'scope_id'=>$s->id,
                 'endpoint_hash'=>hash('sha256',$host.':'.(int)$v['port']),
                 'derivation_key_enc'=>Crypt::encryptString(bin2hex(random_bytes(32)))];
-            if($product)$binding+=['product_managed'=>true,'product_revision'=>1];
+            if($product)$binding+=['product_managed'=>true,'product_revision'=>1,'product_ingress'=>$ingress];
             DB::table('xse_native_nodes')->insert($binding);
             return (int)$n->id;
         });
@@ -158,7 +161,7 @@ final class NativeControlController
     public function snapshot(Request $r)
     {
         self::gate();
-        $v=$r->validate(['node_id'=>'required|integer|min:1','nonce'=>'required|regex:/^[a-f0-9]{32}$/D','billing'=>'sometimes|boolean','reset_drain'=>'sometimes|boolean','quota_reservation'=>'sometimes|boolean','quota_instance'=>'sometimes|regex:/^[a-f0-9]{32}$/D']);
+        $v=$r->validate(['node_id'=>'required|integer|min:1','nonce'=>'required|regex:/^[a-f0-9]{32}$/D','billing'=>'sometimes|boolean','reset_drain'=>'sometimes|boolean','quota_reservation'=>'sometimes|boolean','quota_instance'=>'sometimes|regex:/^[a-f0-9]{32}$/D','ingress_ip'=>'sometimes|required|string|max:15']);
         return DB::transaction(function()use($r,$v){
             $s=self::scope($r);
             $b=DB::table('xse_native_nodes')->where('scope_id',$s->id)->where('node_id',$v['node_id'])->where('enabled',true)->first();
@@ -169,6 +172,7 @@ final class NativeControlController
                 abort_unless($b->product_managed,409,'Managed Machine required');
                 NativeProductMachine::assertPort($s,(int)$n->server_port,(int)$n->id);
             }
+            NativeProductIngress::assertSnapshot($s,$b,$n,$v['ingress_ip']??null);
             $p=$n->protocol_settings;
             try{$strict=NativeBillingMode::assertConfiguration();}
             catch(\DomainException $e){abort(409,'Invalid billing profile');}
@@ -204,6 +208,10 @@ final class NativeControlController
             $reply=['scope_id'=>(int)$s->id,'node_id'=>(int)$n->id,'nonce'=>$v['nonce'],
                 'lease_seconds'=>self::LEASE,'version'=>(int)$p['version'],'mode'=>(string)$p['mode'],
                 'port'=>(int)$n->server_port,'derivation_key'=>Crypt::decryptString($b->derivation_key_enc),'users'=>$users];
+            if($b->product_ingress??false){
+                NativeProductIngress::offerLocked($b,$v['nonce'],$users,$now);
+                $reply['ingress_ip']=(string)$n->host;
+            }
             if($quota)$reply['quota_instance']=$v['quota_instance'];
             if(!empty($v['reset_drain'])){
                 try{$reply['drain_targets']=NativeResetBarrier::targetsLocked((int)$s->id,(int)$n->id);}
@@ -211,6 +219,19 @@ final class NativeControlController
             }
             return self::reply($reply);
         });
+    }
+    public function ingressReady(Request $r)
+    {
+        self::gate();
+        abort_if(strlen($r->getContent())>65536,413);
+        $v=$r->validate(['node_id'=>'required|integer|min:1','nonce'=>'required|regex:/^[a-f0-9]{32}$/D',
+            'listen_ip'=>'required|string|max:15','user_ids'=>'present|array|max:2000',
+            'user_ids.*'=>'required|integer|min:1|distinct']);
+        return DB::transaction(function()use($r,$v){
+            $s=self::scope($r);
+            NativeProductIngress::readyLocked($s,$v);
+            return self::reply(['ok'=>true]);
+        },3);
     }
     public function devices(Request $r)
     {

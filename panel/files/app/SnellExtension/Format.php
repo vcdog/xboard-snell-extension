@@ -21,7 +21,9 @@ final class Format
     {
         $f=self::fields($s); if (!$f) return null;
         [$name,$host,$port,$psk,$v,$mode,$p]=$f;
-        $line="$name = snell, $host, $port, psk=$psk, version=$v, reuse=true, tfo=true";
+        $managed=($p['backend']??'')==='native_product_ingress';
+        if($managed&&(!in_array($v,[5,6],true)||!empty($p['shadow_tls'])))return null;
+        $line="$name = snell, $host, $port, psk=$psk, version=$v, ".($managed?'reuse=false, tfo=false, udp-relay=false':'reuse=true, tfo=true');
         if ($v===6) $line.=", mode=$mode";
         if (!empty($p['shadow_tls'])) $line.=', shadow-tls-version=3, shadow-tls-sni='.$p['shadow_host'].', shadow-tls-password='.$p['shadow_password'];
         return $line."\n";
@@ -30,7 +32,9 @@ final class Format
     {
         $f=self::fields($s); if (!$f) return null;
         [$name,$host,$port,$psk,$v,$mode,$p]=$f;
-        $out=['name'=>$name,'type'=>'snell','server'=>$host,'port'=>$port,'psk'=>$psk,'version'=>$v,'udp'=>true,'reuse'=>true,'tfo'=>true];
+        $managed=($p['backend']??'')==='native_product_ingress';
+        if($managed&&(!in_array($v,[5,6],true)||!empty($p['shadow_tls'])))return null;
+        $out=['name'=>$name,'type'=>'snell','server'=>$host,'port'=>$port,'psk'=>$psk,'version'=>$v,'udp'=>!$managed,'reuse'=>!$managed,'tfo'=>!$managed];
         if ($v===6) $out['mode']=$mode;
         if (!empty($p['shadow_tls'])) {
             $out['client-fingerprint']='chrome';

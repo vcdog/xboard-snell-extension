@@ -36,6 +36,7 @@
                 <label>名称<input name="name" required maxlength="100"></label>
                 <label>域名 / IPv4<input name="host" required maxlength="253"></label>
                 <label>端口<input name="port" type="number" min="1024" max="65535" required></label>
+                <label>受控私网测试入口<input name="ingress_preview" type="checkbox">仅独立节点、私有 IPv4 与实验回显目标</label>
                 <label>版本<select name="version"><option value="6">Snell V6</option><option value="5">Snell V5</option></select></label>
                 <label>模式<select name="mode"><option value="default">default</option><option value="unshaped">unshaped</option></select></label>
                 <label>倍率<input name="rate" type="number" min="0.01" max="100" step="0.01" value="1.00" required></label>
@@ -52,7 +53,7 @@
                 <table><thead><tr><th>ID / 名称</th><th>Machine / Scope</th><th>地址</th><th>协议 / 倍率</th><th>状态</th><th>最近授权快照</th><th>操作</th></tr></thead>
                 <tbody id="xse-product-rows"></tbody></table>
             </div>
-            <p>授权快照不等于监听就绪。节点不会自动加入公开订阅。</p>
+            <p>授权快照不等于监听就绪。受控测试发布还需实际就绪证明与显式订阅参数，不是正式公网服务。</p>
         </section>
     </div>
 </dialog>
