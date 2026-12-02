@@ -66,6 +66,7 @@ jobs:
         image: ${{ matrix.image }}
         env:
           MYSQL_ROOT_PASSWORD: ci-root-not-production
+          MYSQL_ROOT_HOST: '%'
           MYSQL_DATABASE: xse_billing_ci
           MYSQL_USER: xse_ci
           MYSQL_PASSWORD: ci-billing-not-production
@@ -94,5 +95,6 @@ jobs:
       - name: Actual ${{ matrix.database }} transactional native billing
         env:
           XSE_CI_MYSQL_PASSWORD: ci-billing-not-production
+          XSE_CI_TRIGGER_DDL_PASSWORD: ci-root-not-production
           XSE_CI_DB_EXPECTED: ${{ matrix.database }}
         run: php panel/tests/native_billing_db_test.php upstream-panel mysql

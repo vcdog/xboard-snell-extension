@@ -273,7 +273,25 @@ check(locked(1,fn()=>NativeBilling::settleLocked(1,11,$mid,$mix,$pair,true))===$
 check(NativePeriodFence::installedCount()===0,'period fence migration leaves native triggers untouched');
 $config->set('snell-extension.native_period_fence',true);
 reject(fn()=>grants(11,1),'fence enabled without installed triggers');
-NativePeriodFence::install();NativePeriodFence::install();
+if($driver==='mysql'){
+    // The disposable CI root connection is used ONLY for installing
+    // triggers. MySQL 8 binary logging can reject CREATE TRIGGER for
+    // non-SUPER users (1419). Never modify global server settings or
+    // run application settlement as root.
+    $ddlPassword=getenv('XSE_CI_TRIGGER_DDL_PASSWORD');
+    if($ddlPassword!=='ci-root-not-production')throw new RuntimeException('Expected isolated trigger DDL fixture credentials');
+    $db->addConnection(['driver'=>'mysql','host'=>'127.0.0.1','port'=>3306,
+        'database'=>'xse_billing_ci','username'=>'root','password'=>$ddlPassword,
+        'charset'=>'utf8mb4','collation'=>'utf8mb4_unicode_ci','strict'=>true,'prefix'=>''],'fence_ddl');
+    try{
+        DB::setDefaultConnection('fence_ddl');
+        NativePeriodFence::install();NativePeriodFence::install();
+    }finally{
+        DB::disconnect('fence_ddl');
+        DB::setDefaultConnection('mysql');
+    }
+    check(str_starts_with((string)DB::selectOne('SELECT CURRENT_USER() AS account')->account,'xse_ci@'),'application settlement remains unprivileged after trigger installation');
+}else{NativePeriodFence::install();NativePeriodFence::install();}
 check(NativePeriodFence::installedCount()===4,'four actual SQL period fences installed idempotently');
 $preFence=grants(11,1);
 check($preFence[1]!==$pair[1],'first fenced grant supersedes legacy grant');
