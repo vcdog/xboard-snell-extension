@@ -98,6 +98,18 @@ if($argv[1]==='seed-lifecycle'){
     $last=DB::table('v2_traffic_reset_logs')->where('user_id',12)->orderByDesc('id')->first();
     expect([(int)$last->old_upload,(int)$last->old_download]===[15,21]&&totals(12)===[0,0]&&(int)$stale->reset_count===6,
         'native reset reads locked latest counters and keeps caller model current');
+    // Exercise the native optional renewal event, which otherwise runs
+    // after order commit. Selected compatible users must reset atomically.
+    admin_setting(['renew_order_event_id'=>1]);
+    DB::table('v2_user')->where('id',12)->incrementEach(['u'=>3,'d'=>4]);
+    $before=User::findOrFail(12);
+    $renewal=\App\Services\OrderService::createFromRequest($before,\App\Models\Plan::findOrFail(7),'month_price');
+    expect((new \App\Services\OrderService($renewal))->paid('isolated_fixture')&&
+        (int)$renewal->fresh()->status===3&&totals(12)===[0,0]&&
+        (int)User::findOrFail(12)->reset_count===7&&User::findOrFail(12)->expired_at>$before->expired_at,
+        'configured native renewal reset runs exactly once in order transaction');
+    $eventLog=DB::table('v2_traffic_reset_logs')->where('user_id',12)->orderByDesc('id')->first();
+    expect([(int)$eventLog->old_upload,(int)$eventLog->old_download]===[3,4],'configured order reset captures old quota');
     // Force a native reset failure inside an order transaction. Its order
     // must stay processing, not complete with a silently failed reset.
     $order=new \App\Models\Order(['user_id'=>12,'plan_id'=>7,'trade_no'=>bin2hex(random_bytes(16)),
@@ -108,8 +120,23 @@ if($argv[1]==='seed-lifecycle'){
         try{(new \App\Services\OrderService($order))->open();throw new RuntimeException('unexpected order completion');}
         catch(RuntimeException $e){expect($e->getMessage()==='Native compatible order reset failed; order must not complete','failed native reset aborts compatible order opening');}
     }finally{\App\Services\Plugin\HookManager::remove('traffic.reset.after',$fail);}
-    expect((int)$order->fresh()->status===1&&totals(12)===[0,0]&&(int)User::findOrFail(12)->reset_count===6,
+    expect((int)$order->fresh()->status===1&&totals(12)===[0,0]&&(int)User::findOrFail(12)->reset_count===7,
         'failed order rolls back reset and preserves processing state');
+    // Deliberately staged processing renewal, bypassing order creation only
+    // to test recovery of an already-paid order independently of the above.
+    $order2=new \App\Models\Order(['user_id'=>12,'plan_id'=>7,'trade_no'=>bin2hex(random_bytes(16)),
+        'period'=>'monthly','total_amount'=>100,'type'=>2,'status'=>1]);$order2->saveQuietly();
+    DB::table('v2_user')->where('id',12)->incrementEach(['u'=>5,'d'=>6]);
+    $beforeExpiry=User::findOrFail(12)->expired_at;
+    \App\Services\Plugin\HookManager::register('traffic.reset.after',$fail);
+    try{
+        try{(new \App\Services\OrderService($order2))->open();throw new RuntimeException('unexpected order completion');}
+        catch(RuntimeException $e){expect($e->getMessage()==='Native compatible order reset failed; order must not complete','configured event failure aborts order');}
+    }finally{\App\Services\Plugin\HookManager::remove('traffic.reset.after',$fail);}
+    expect((int)$order2->fresh()->status===1&&totals(12)===[5,6]&&
+        (int)User::findOrFail(12)->reset_count===7&&User::findOrFail(12)->expired_at===$beforeExpiry,
+        'configured event rollback preserves pre-renewal expiry and balance');
+    admin_setting(['renew_order_event_id'=>0]);
 }elseif($argv[1]==='seed-compat-wire'){
     expect(config('snell-extension.billing_mode')==='native_compatible'&&!config('snell-extension.native_period_fence')&&config('snell-extension.native_devices'),'explicit mixed wire preview');
     $now=time();

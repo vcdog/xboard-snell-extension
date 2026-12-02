@@ -5,11 +5,21 @@ ROOT=pathlib.Path(__file__).resolve().parents[1]
 FIXTURES={
 'app/Services/OrderService.php':'''<?php
 class OrderService {
-    function open($order) {
-        return match($order->period) {
+    public function open(): void
+    {
+        $openedOrder = DB::transaction(function () {
+            $order = $this->lockCurrentOrderWhenStatus(Order::STATUS_PROCESSING);
+            match($order->period) {
                 Plan::PERIOD_RESET_TRAFFIC => app(TrafficResetService::class)->performReset($this->user, TrafficResetLog::SOURCE_ORDER),
                 default => null
-        };
+            };
+            $order->status = Order::STATUS_COMPLETED;
+            return $order;
+        });
+        $eventId = 1;
+        if ($eventId) {
+            $this->openEvent($eventId);
+        }
     }
     function buyByPeriod($order) {
         if ($this->user->expired_at === NULL || $order->type === Order::TYPE_NEW_PURCHASE)
@@ -175,6 +185,7 @@ class TestPatch(unittest.TestCase):
         self.assertIn('NativeResetBarrier::readyLocked',reset)
         self.assertIn('NativeCompatibleReset::refreshLocked',reset)
         self.assertIn('NativeCompatibleReset::orderReset',(self.root/'app/Services/OrderService.php').read_text())
+        self.assertIn('if ($eventId && !$handledOrderEvent)',(self.root/'app/Services/OrderService.php').read_text())
         self.assertIn('lockForUpdate()',reset)
         self.assertIn('reset_pending',(self.root/'app/Http/Controllers/V2/Admin/TrafficResetController.php').read_text())
         self.assertIn('NativeWatchEvents::route', (self.root/'app/Services/NodeSyncService.php').read_text())
