@@ -1,0 +1,35 @@
+import importlib.util
+import pathlib
+import unittest
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+spec=importlib.util.spec_from_file_location("uat_preflight",ROOT/"scripts/uat-preflight.py")
+m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+
+class UATPreflight(unittest.TestCase):
+    def row(self):
+        return {"db_version":m.DB_VERSION,"db_name":"panel_test","auth_user":"panel_test@%","active_role":None,
+            "redis_host":"/data/redis.sock","redis_port":0,"grants":[
+                {"privileges":"USAGE","object":"*.*","grant_option":False},
+                {"privileges":"ALL PRIVILEGES","object":"panel_test.*","grant_option":False}]}
+    def test_accept_isolated(self):
+        m.verify_identity("panel_test","panel_test","panel_test")
+        m.verify_db(self.row(),"panel_test","panel_test")
+    def test_refuse_wrong_scope(self):
+        for obj in ("panel.*","*.*"):
+            r=self.row();r["grants"][1]["object"]=obj
+            with self.assertRaises(ValueError):m.verify_db(r,"panel_test","panel_test")
+        r=self.row();r["grants"][1]["grant_option"]=True
+        with self.assertRaises(ValueError):m.verify_db(r,"panel_test","panel_test")
+        r=self.row();r["active_role"]="operator"
+        with self.assertRaises(ValueError):m.verify_db(r,"panel_test","panel_test")
+        with self.assertRaises(ValueError):m.verify_identity("panel","panel_test","panel_test")
+        with self.assertRaises(ValueError):m.verify_identity("panel_test","panel_test","root")
+    def test_volume_isolation(self):
+        root=pathlib.Path("/tmp/panel_test")
+        c={"Config":{"Labels":{"com.docker.compose.project":"panel_test","com.docker.compose.service":"xboard"}},
+           "Mounts":[{"Destination":"/www/.env","Source":str(root/".env"),"Type":"bind"},
+                     {"Destination":"/data","Name":"panel_test_redis-data","Type":"volume"}]}
+        self.assertEqual(m.verify_mounts(c,root,"panel_test"),"panel_test_redis-data")
+        c["Mounts"][1]["Name"]="panel_redis-data"
+        with self.assertRaises(ValueError):m.verify_mounts(c,root,"panel_test")
+if __name__=="__main__":unittest.main()

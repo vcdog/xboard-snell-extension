@@ -87,3 +87,11 @@ Migration 000011 adds `xse_native_quota_reservations`. A current grant's cumulat
 The original administrator reset route returns 409 `reset_pending` with barrier status instead of misreporting a deferred reset as an internal error. A read-only admin status endpoint reports both participants, revisions, remaining ACKs and generation mismatch; no operator bypass is added. The real Laravel/MariaDB HTTP fixture exercises two independent synthetic scope identities, delayed second ACK, stale-revision rejection, duplicate settlement, old/new native counters and a healthy user. This is panel-side HTTP acceptance with synthetic accounting reports, NOT two actual Go data-plane nodes. MySQL-family concurrent reservation fixtures use separate processes and scoped SQL transactions. CI pending.
 
 HTTP acceptance correction: use an independent port for the second Laravel process; a surviving development-server child from the first phase may otherwise answer with the original feature flags. A 409 must be observed for the legacy snapshot before barrier tests continue.
+
+## Round 6 verified results and outstanding gates
+
+- SQL weighted reservation and concurrent two-scope transactions verified on four database engines; run 46802787619. HTTP quota mode intentionally refused. Node local permit and admission ledger candidate 897096f control-contract run 46802999254 passed.
+- Actual Laravel two-scope synthetic accounting HTTP reset verified on both Redis modes (46802787597). Separate port fixed the earlier service lifecycle mismatch. Not a two-Go-node data-plane test.
+- Drain-proof restart recovery and actual kernel ENOSPC on 4 MiB isolated tmpfs passed (46802887947). Physical power loss and uncheckpointed bytes remain unverified.
+- Read-only UAT preflight and migration/rollback runbook added; no live deployment.
+- All remaining release gates are listed in the runbook. No stable branch merge or production readiness.

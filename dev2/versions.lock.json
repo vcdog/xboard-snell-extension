@@ -454,7 +454,7 @@
       },
       "production_reported": {
         "binary_version": "8.10.3",
-        "runtime_transport": "unverified"
+        "runtime_transport": "unix_socket_reported"
       },
       "production_ready": false,
       "runs": {
@@ -467,16 +467,45 @@
       "panel_candidate": true,
       "default_enabled": false,
       "node_quiescence_verified": true,
-      "native_reset_http_verified": false,
+      "native_reset_http_verified": true,
       "production_ready": false,
       "panel_run_id": 46801519610,
-      "node_run_id": 46801447635
+      "node_run_id": 46801447635,
+      "panel_http_two_scope_verified": true,
+      "panel_http_run_id": 46802787597,
+      "real_two_go_nodes_verified": false,
+      "durable_drain_proof_recovery_verified": true,
+      "recovery_node_commit": "e8a2f4ba572129080a2b1b03432479ea1e510f2d",
+      "recovery_node_run_id": 46802887947
     },
     "quota_reservation": {
       "sql_candidate": true,
+      "sql_four_engine_verified": true,
+      "sql_concurrency_verified": true,
+      "panel_commit": "69cf5502940db58e9f3063fad8d449ad43abc06d",
+      "panel_run_id": 46802787619,
+      "node_local_permit_candidate": true,
+      "node_durable_admission_candidate": true,
+      "node_commit": "897096fa45207e4ed71365e6b2b93438b11079fd",
+      "node_control_contract_verified": true,
+      "node_run_id": 46802999254,
+      "node_full_regression": "pending_at_recording",
       "runtime_enabled": false,
       "shared_native_protocols": false,
       "production_ready": false
+    },
+    "durability": {
+      "real_enospc_tmpfs_verified": true,
+      "run_id": 46802887947,
+      "job_id": 143193541748,
+      "physical_power_loss_verified": false,
+      "uncheckpointed_crash_bytes_durable": false
+    },
+    "uat": {
+      "read_only_preflight_candidate": true,
+      "runbook": "docs/DEV2-M53-UAT-RUNBOOK.md",
+      "actual_deployment": false,
+      "actual_rollback_rehearsal": false
     }
   }
 }
