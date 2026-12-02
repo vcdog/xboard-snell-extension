@@ -49,10 +49,11 @@ final class NativeBilling
             ||($node->protocol_settings['backend']??'')!=='native_preview'||$node->rate_time_enable) {
             throw new \DomainException('Billing preview not enabled or node not fixed-rate');
         }
-        $units=self::rateUnits((string)$node->rate);
+        $strict=NativeBillingMode::assertConfiguration();
+        $units=$strict?self::rateUnits((string)$node->rate):NativeCompatibleRate::fixedUnits($node);
         $driver=DB::connection()->getDriverName();
         if(!in_array($driver,['mysql','sqlite'],true))throw new \DomainException('Unsupported billing database');
-        NativeBillingMode::requireLedger(NativeBillingMode::assertConfiguration());
+        NativeBillingMode::requireLedger($strict);
         if($driver==='mysql'&&$units%100!==0){
             // Older deployed DECIMAL columns may silently round server_rate.
             // Never change production native schema automatically.
@@ -68,7 +69,7 @@ final class NativeBilling
             &&NativeBillingMode::compatibleUserLocked((int)$u->id)
             &&(int)$g->user_id===(int)$u->id&&(int)$g->node_id===(int)$n->id
             &&$g->user_generation===null&&$g->node_generation===null&&!$n->rate_time_enable
-            &&(int)$g->rate_units===self::rateUnits((string)$n->rate)
+            &&(int)$g->rate_units===NativeCompatibleRate::fixedUnits($n)
             &&is_string($g->period_hash)&&hash_equals($g->period_hash,self::period($u));
     }
 

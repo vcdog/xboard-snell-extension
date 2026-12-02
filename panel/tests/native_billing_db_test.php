@@ -5,6 +5,7 @@ declare(strict_types=1);
 require $argv[1].'/vendor/autoload.php';
 use App\Models\Server;
 use App\Services\ServerService;
+use App\Services\Plugin\HookManager;
 use App\SnellExtension\NativeBilling;
 use App\SnellExtension\NativeBillingMode;
 use App\SnellExtension\NativeReceipt;
@@ -90,6 +91,15 @@ reject(fn()=>NativePeriodFence::install(),'compatible trigger installation');
 $config->set('snell-extension.billing_mode','invalid');
 reject(fn()=>grants(11,1),'unknown billing profile');
 $config->set('snell-extension.billing_mode','native_compatible');
+$filter=function($value){throw new RuntimeException('Unsupported traffic hook must never run in settlement');};
+foreach(['traffic.process.before','traffic.before_process'] as $hook){
+    HookManager::registerFilter($hook,$filter);
+    reject(fn()=>grants(11,1),'compatible refuses unreviewed '.$hook);
+    HookManager::remove($hook,$filter);
+}
+DB::table('v2_server')->where('id',11)->update(['rate_time_enable'=>true]);
+reject(fn()=>grants(11,1),'time-rate unsupported until adapter acceptance');
+DB::table('v2_server')->where('id',11)->update(['rate_time_enable'=>false]);
 try{DB::transaction(function(){
     $cg=grants(11,1);
     check(count($cg)===2,'compatible native entitlement');

@@ -62,12 +62,12 @@ final class NativeDeviceAdapter
             $u=DB::table('v2_user')->where('id',$uid)->lockForUpdate()->first();
             $g=DB::table('xse_native_billing_grants')->where('scope_id',$scope)->where('node_id',$node)
                 ->where('user_id',$uid)->where('grant_id',$r['grant'])->first();
-            if(!$u||!$g||$g->user_generation!==null||$g->node_generation!==null)
+            if(!$g||$g->user_generation!==null||$g->node_generation!==null)
                 throw new \DomainException('Unknown compatible device grant');
             // A known revoked user may clear ONLY this node's own IPs.
             // New observations require current native eligibility, allowlist,
             // current period and no old strict evidence.
-            $ok=in_array((string)$uid,$allowed,true)&&$eligible->has($uid)&&
+            $ok=$u&&in_array((string)$uid,$allowed,true)&&$eligible->has($uid)&&
                 !$u->banned&&($u->expired_at===null||(int)$u->expired_at>=time())&&
                 (int)$u->u<(int)$u->transfer_enable&&(int)$u->d<(int)$u->transfer_enable-(int)$u->u&&
                 in_array((string)$u->group_id,array_map('strval',$n->group_ids??[]),true)&&

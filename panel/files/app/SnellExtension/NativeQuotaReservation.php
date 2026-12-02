@@ -32,6 +32,7 @@ final class NativeQuotaReservation
         foreach($users as $entry){
             $uid=(int)$entry['id'];
             if(!DB::table('v2_user')->where('id',$uid)->lockForUpdate()->first())continue;
+            if(!NativeBillingMode::assertConfiguration()&&!NativeBillingMode::compatibleUserLocked($uid))continue;
             if(!self::requiredLocked($uid))$out[]=$entry;
         }
         return $out;

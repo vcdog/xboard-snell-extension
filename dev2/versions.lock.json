@@ -603,8 +603,20 @@
     "preview_only": true,
     "profile_scope": "panel",
     "strict_baseline_preserved": true,
-    "r1": "candidate",
+    "r1": "verified_first_increment",
     "mixed_protocol_verified": false,
-    "production_ready": false
+    "production_ready": false,
+    "r1_ci": [
+      46830769865,
+      46830769739,
+      46830769846
+    ],
+    "r2": "fixed_rate_source_and_unsupported_filter_guard_candidate",
+    "r3_native_http_jobs_verified": true,
+    "r3_native_http_run": 46830954438,
+    "r5_panel_device_http_verified": true,
+    "r5_run": 46831205584,
+    "r6_node_candidate": "de313dbde7e56263973709a471213d71614d472b",
+    "r6_real_runtime_verified": false
   }
 }
