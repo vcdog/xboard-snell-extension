@@ -13,7 +13,7 @@ if(($argv[1]??'')==='preflight'){
     if($pdo->query('SHOW TABLES')->fetchAll())throw new RuntimeException('Expected empty disposable HTTP database');
     echo "PASS empty isolated HTTP database $version\n";exit;
 }
-if(!in_array($argv[1]??'',['seed','verify','verify-node','seed-barrier','verify-barrier','seed-quota','verify-quota'],true)||count($argv)!==4)throw new RuntimeException('Invalid fixture mode');
+if(!in_array($argv[1]??'',['seed','verify','verify-node','seed-barrier','verify-barrier','seed-quota','verify-quota','seed-watch','verify-watch'],true)||count($argv)!==4)throw new RuntimeException('Invalid fixture mode');
 $root=realpath($argv[2]);$file=$argv[3];
 if(!$root||basename($root)!=='upstream-panel'||!is_dir(dirname($file))||realpath(dirname($file))!==realpath(getenv('RUNNER_TEMP')))
     throw new RuntimeException('Invalid fixture path');
@@ -32,7 +32,33 @@ if(config('app.env')!=='testing'||config('app.debug')!==false||
     config('database.connections.mysql.username')!=='xse_ci')throw new RuntimeException('Unexpected Laravel fixture config');
 function expect(bool $v,string $label):void{if(!$v)throw new RuntimeException($label);echo "PASS $label\n";}
 function totals(int $id):array{$u=DB::table('v2_user')->where('id',$id)->first();return [(int)$u->u,(int)$u->d];}
-if($argv[1]==='seed-quota'){
+if($argv[1]==='seed-watch'){
+    expect(config('snell-extension.native_watch')===true,'explicit watch HTTP fixture');
+    $now=time();
+    DB::table('v2_server_group')->insert(['id'=>11,'name'=>'isolated watch fixture','created_at'=>$now,'updated_at'=>$now]);
+    DB::table('v2_plan')->insert(['id'=>3,'name'=>'watch fixture','group_id'=>11,'transfer_enable'=>1000,'reset_traffic_method'=>0,'created_at'=>$now,'updated_at'=>$now]);
+    foreach([8,9] as $uid)DB::table('v2_user')->insert(['id'=>$uid,'email'=>"fixture$uid@example.invalid",
+        'password'=>str_repeat('x',60),'uuid'=>sprintf('123e4567-e89b-42d3-a456-%012d',$uid),'token'=>str_repeat((string)$uid,32),
+        'group_id'=>11,'plan_id'=>3,'expired_at'=>$now+3600,'transfer_enable'=>100000,'created_at'=>$now,'updated_at'=>$now]);
+    $token=bin2hex(random_bytes(32));
+    DB::table('xse_native_scopes')->insert(['id'=>6,'name'=>'watch fixture','kind'=>'node','token_hash'=>hash('sha256',$token),'enabled'=>true]);
+    $n=new Server();$n->id=16;$n->name='watch fixture';$n->type='snell';$n->host='127.0.0.1';$n->port='24016';$n->server_port=24016;
+    $n->group_ids=['11'];$n->rate='1.00';$n->show=false;$n->enabled=false;
+    $n->protocol_settings=['backend'=>'native_preview','version'=>6,'mode'=>'default'];$n->saveQuietly();
+    DB::table('xse_native_nodes')->insert(['node_id'=>16,'scope_id'=>6,'endpoint_hash'=>hash('sha256','127.0.0.1:24016'),
+        'derivation_key_enc'=>Crypt::encryptString(bin2hex(random_bytes(32))),'enabled'=>true,'billing_enabled'=>true]);
+    $admin=User::findOrFail(3)->createToken('xse-watch-ci')->plainTextToken;
+    umask(0077);
+    file_put_contents($file,json_encode(['scope_token'=>$token,'admin_token'=>$admin],JSON_THROW_ON_ERROR),LOCK_EX);
+    chmod($file,0600);
+}elseif($argv[1]==='verify-watch'){
+    expect(totals(8)===[4,4]&&totals(9)===[8,8],'watch real old/new and healthy native counters');
+    $log=DB::table('v2_traffic_reset_logs')->where('user_id',8)->first();
+    expect($log&&(int)$log->old_upload===4&&(int)$log->old_download===4,'watch-driven drain included old traffic');
+    $b=DB::table('xse_native_reset_barriers')->where('user_id',8)->first();
+    expect($b&&$b->state==='completed'&&DB::table('xse_native_reset_targets')->where('request_id',$b->request_id)->whereNotNull('acked_at')->count()===1,'watch-driven drain ACK and native reset persisted');
+    expect(DB::table('xse_native_reconciliation')->where('scope_id',6)->count()===0,'no isolated traffic in watch test');
+}elseif($argv[1]==='seed-quota'){
     expect(config('snell-extension.native_quota_reservation')===true&&config('snell-extension.native_reset_barrier')===true,'explicit quota HTTP fixture');
     expect(DB::table('v2_user')->whereIn('id',[6,7])->count()===0,'fresh reserved users');
     $now=time();

@@ -72,7 +72,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: vcdog/Xboard-Node
-          ref: 3c98197b43e799fa780b691d7cfb3f5f37bdfab4
+          ref: 7fa12c697f88b116b1a581333066ff93a40f0bf5
           path: upstream-node
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -151,6 +151,29 @@ jobs:
           trap 'kill "$pid" 2>/dev/null || true; rm -f "$RUNNER_TEMP/xse-quota.json"' EXIT
           (cd upstream-node && XSE_HTTP_FIXTURE="$RUNNER_TEMP/xse-quota.json" bash scripts/snell-dev2-node-psk.sh ../upstream-core)
           php panel/tests/native_http_fixture.php verify-quota upstream-panel "$RUNNER_TEMP/xse-quota.json"
+      - name: Actual scoped Workerman WSS notification and native reset
+        shell: bash
+        env:
+          XSE_NATIVE_BILLING_USERS: '8,9'
+          XSE_NATIVE_RESET_BARRIER: 'true'
+          XSE_NATIVE_WATCH: 'true'
+          XSE_WATCH_HTTP_CI: '1'
+          APP_URL: http://127.0.0.1:18084
+        run: |
+          set -euo pipefail
+          php panel/tests/native_http_fixture.php seed-watch upstream-panel "$RUNNER_TEMP/xse-watch.json"
+          (cd upstream-panel && exec php artisan serve --host=127.0.0.1 --port=18084 --no-reload) > "$RUNNER_TEMP/xse-watch-http.log" 2>&1 &
+          pid=$!
+          (cd upstream-panel && exec php artisan snell:native-watch --port=18083) > "$RUNNER_TEMP/xse-watch-ws.log" 2>&1 &
+          wpid=$!
+          trap 'kill "$pid" "$wpid" 2>/dev/null || true; rm -f "$RUNNER_TEMP/xse-watch.json"' EXIT
+          for attempt in $(seq 1 30); do
+            if (echo > /dev/tcp/127.0.0.1/18083) 2>/dev/null; then break; fi
+            if ! kill -0 "$wpid" 2>/dev/null; then echo "Workerman process failed to start"; exit 1; fi
+            sleep 1
+          done
+          (cd upstream-node && XSE_HTTP_FIXTURE="$RUNNER_TEMP/xse-watch.json" bash scripts/snell-dev2-node-psk.sh ../upstream-core)
+          php panel/tests/native_http_fixture.php verify-watch upstream-panel "$RUNNER_TEMP/xse-watch.json"
       - name: Remove disposable Redis socket container
         if: always() && matrix.redis_mode == 'socket-8.10.3'
         run: docker rm -f xse-redis-socket-ci || true

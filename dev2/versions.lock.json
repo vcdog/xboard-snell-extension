@@ -522,9 +522,12 @@
         "node": "3c98197b43e799fa780b691d7cfb3f5f37bdfab4",
         "panel_handoff": "c3a13424b05d6f151afd238f121f6f3470f45b5c",
         "candidate": true,
-        "actual_http_verified": false,
+        "actual_http_verified": true,
         "dirty_restart_auto_recovery": false,
-        "default_enabled": false
+        "default_enabled": false,
+        "http_run_id": 46810516219,
+        "panel_matrix_run_id": 46810516125,
+        "node_run_id": 46810478418
       }
     },
     "durability": {
@@ -539,6 +542,14 @@
       "runbook": "docs/DEV2-M53-UAT-RUNBOOK.md",
       "actual_deployment": false,
       "actual_rollback_rehearsal": false
+    },
+    "watch": {
+      "panel_candidate": "ce8cbf5f07e1e0a8ce6aaad6eedf97ac48bbce2f",
+      "node_candidate": "7fa12c697f88b116b1a581333066ff93a40f0bf5",
+      "default_enabled": false,
+      "read_only_fingerprint_seconds": 1,
+      "actual_workerman_verified": false,
+      "production_ready": false
     }
   }
 }
