@@ -22,6 +22,8 @@ $app=require $root.'/bootstrap/app.php';
 $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Redis;
+use App\SnellExtension\NativeQuotaBridge;
 use App\Models\User;
 use App\Models\Server;
 use App\SnellExtension\NativePeriodFence;
@@ -31,6 +33,16 @@ if(config('app.env')!=='testing'||config('app.debug')!==false||
 function expect(bool $v,string $label):void{if(!$v)throw new RuntimeException($label);echo "PASS $label\n";}
 function totals(int $id):array{$u=DB::table('v2_user')->where('id',$id)->first();return [(int)$u->u,(int)$u->d];}
 if($argv[1]==='seed'){
+    $expected=getenv('XSE_CI_REDIS_EXPECTED');
+    $socket=getenv('XSE_CI_REDIS_SOCKET');
+    $host=config('database.redis.default.host');
+    $port=(int)config('database.redis.default.port');
+    $isSocket=$socket!==false&&$socket!=='';
+    expect($isSocket?($socket===getenv('RUNNER_TEMP').'/xse-redis-socket-ci/redis.sock'&&$host===$socket&&$port===0):
+        ($host==='127.0.0.1'&&$port===6379),'actual Laravel Redis connection configuration');
+    $info=Redis::info('server');
+    expect(($info['redis_version']??null)===$expected&&(int)($info['tcp_port']??-1)===$port,
+        'actual Laravel Redis '.$expected.($isSocket?' Unix socket':' TCP'));
     expect(DB::table('v2_user')->count()===0&&DB::table('xse_native_scopes')->count()===0,'fresh native migrations');
     admin_setting(['secure_path'=>'xse-ci-admin','force_https'=>false,'app_url'=>'http://127.0.0.1:18080']);
     $now=time();
@@ -71,4 +83,11 @@ if($argv[1]==='seed'){
     $logs=DB::table('v2_traffic_reset_logs')->where('user_id',1)->orderBy('id')->get();
     expect($logs->count()===2&&(int)$logs[1]->old_upload===16&&(int)$logs[1]->old_download===18,'second actual reset log after real Snell TCP');
     expect(DB::table('xse_native_reconciliation_decisions')->count()===1,'prior historical decision unchanged by real Go node');
+    // Use the real Laravel facade and connection, not a mocked publisher.
+    // No Horizon worker is running in this disposable HTTP fixture.
+    expect(DB::table('xse_native_quota_pending')->count()===2,'real billing produces durable quota markers');
+    expect(NativeQuotaBridge::flush([NativeQuotaBridge::class,'publishNative'])===2,'real Laravel publishes pending quota markers');
+    $members=array_map('intval',Redis::smembers('traffic:pending_check'));sort($members);
+    expect($members===[1,2]&&DB::table('xse_native_quota_pending')->count()===0,'actual native Redis queue and SQL marker cleanup');
+    expect(NativeQuotaBridge::flush([NativeQuotaBridge::class,'publishNative'])===0,'actual native Redis queue retry idempotent');
 }

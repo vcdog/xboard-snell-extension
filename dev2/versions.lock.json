@@ -431,6 +431,32 @@
         "real node HTTP UAT completion"
       ],
       "production_ready": false
+    },
+    "redis_compatibility": {
+      "required": [
+        {
+          "version": "6.2.17",
+          "transport": "tcp",
+          "status": "previously_verified"
+        },
+        {
+          "version": "8.10.3",
+          "transport": "unix_socket",
+          "source_image": "ghcr.io/cedar2025/xboard:e68fec5",
+          "status": "ci_pending"
+        }
+      ],
+      "uat_reported": {
+        "version": "8.10.3",
+        "transport": "unix_socket",
+        "socket": "/data/redis.sock",
+        "tcp_port": 0
+      },
+      "production_reported": {
+        "binary_version": "8.10.3",
+        "runtime_transport": "unverified"
+      },
+      "production_ready": false
     }
   }
 }

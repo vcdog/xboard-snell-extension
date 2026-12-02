@@ -180,10 +180,24 @@ check(NativeQuotaBridge::flush(fn($ids)=>throw new RuntimeException('empty queue
 // Real local Redis service, isolated DB 15, never a production Redis DSN.
 if(getenv('XSE_CI_REDIS')==='1'){
     if($driver!=='sqlite')throw new RuntimeException('Unexpected Redis fixture driver');
+    $socket=getenv('XSE_CI_REDIS_SOCKET');
+    $expected=getenv('XSE_CI_REDIS_EXPECTED');
+    $host='127.0.0.1';$port=6379;
+    if($socket!==false&&$socket!==''){
+        if(getenv('GITHUB_ACTIONS')!=='true'||$socket!==getenv('RUNNER_TEMP').'/xse-redis-socket-ci/redis.sock'||
+            !file_exists($socket)||filetype($socket)!=='socket'||$expected!=='8.10.3')
+            throw new RuntimeException('Unexpected isolated Redis socket fixture');
+        $host=$socket;$port=0;
+    }
     $redis=new \Illuminate\Redis\RedisManager($c,'phpredis',[
-        'default'=>['host'=>'127.0.0.1','port'=>6379,'database'=>15],
+        'default'=>['host'=>$host,'port'=>$port,'database'=>15],
     ]);
     \Illuminate\Support\Facades\Redis::swap($redis);
+    $info=\Illuminate\Support\Facades\Redis::info('server');
+    if($expected!==false&&$expected!==''&&($info['redis_version']??null)!==$expected)
+        throw new RuntimeException('Wrong Redis fixture version');
+    if((int)($info['tcp_port']??-1)!==$port)throw new RuntimeException('Wrong Redis fixture transport');
+    echo 'PASS actual Redis '.($info['redis_version']??'unknown').($port===0?' Unix socket':' TCP')."\n";
     \Illuminate\Support\Facades\Redis::del('traffic:pending_check');
     DB::table('xse_native_quota_pending')->insert([['user_id'=>1,'updated_at'=>$now],['user_id'=>2,'updated_at'=>$now]]);
     try{NativeQuotaBridge::flush(function($ids){NativeQuotaBridge::publishNative($ids);throw new DomainException('simulated lost ACK after Redis SADD');});throw new RuntimeException('Redis failure accepted');}

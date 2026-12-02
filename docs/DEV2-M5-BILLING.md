@@ -67,3 +67,7 @@ Separate branch-only workflow runs pinned Xboard migrations on a fresh MariaDB 1
 - Full Go TCP/UDP over TLS pass-through to actual Laravel candidate: panel `ce61ee4`, Node `04d22ed`, core `7c011db`, runs 46791307229 and 46791282118 pending at recording. Local TLS reverse proxy does not synthesize responses. Previous runner selector quoting failure fixed. Do not claim full end-to-end until CI passes.
 
 Still open: distributed pre-reset drain, realtime cross-node revocation, hard quota and device/IP reservation (including coexistence with other native protocols), actual power-loss/ENOSPC durability, full Go HTTP UAT acceptance. `production_ready=false`; no M6 or deployment, no changes to stable branches or production database.
+
+## Redis deployment compatibility target
+
+Operator-reported environments embed Redis 8.10.3 in Xboard `e68fec5`, with the UAT running instance verified through `/data/redis.sock` and `REDIS_PORT=0`. Keep existing Redis 6.2.17 TCP CI and add Redis 8.10.3 socket coverage to the pinned-panel and real Laravel/Go/MariaDB workflows. The socket fixture runs only the Redis binary from the Xboard image in a disposable, network-disabled container, asserts the exact running version and disabled TCP listener, and uses the real Laravel phpredis connection. Verify SQL-to-Redis quota handoff, retry and deduplication. This is CI coverage, not deployment to the operator's UAT or production; both require separate operational acceptance. CI status pending.
