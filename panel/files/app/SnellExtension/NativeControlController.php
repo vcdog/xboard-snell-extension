@@ -108,7 +108,7 @@ final class NativeControlController
     public function snapshot(Request $r)
     {
         self::gate();
-        $v=$r->validate(['node_id'=>'required|integer|min:1','nonce'=>'required|regex:/^[a-f0-9]{32}$/D','billing'=>'sometimes|boolean','reset_drain'=>'sometimes|boolean']);
+        $v=$r->validate(['node_id'=>'required|integer|min:1','nonce'=>'required|regex:/^[a-f0-9]{32}$/D','billing'=>'sometimes|boolean','reset_drain'=>'sometimes|boolean','quota_reservation'=>'sometimes|boolean']);
         return DB::transaction(function()use($r,$v){
             $s=self::scope($r);
             $b=DB::table('xse_native_nodes')->where('scope_id',$s->id)->where('node_id',$v['node_id'])->where('enabled',true)->first();
@@ -118,6 +118,9 @@ final class NativeControlController
             $p=$n->protocol_settings;
             abort_if(!empty($v['reset_drain'])&&empty($v['billing']),422,'Reset drain requires billing');
             abort_if(NativeResetBarrier::enabled()&&!empty($v['billing'])&&empty($v['reset_drain']),409,'Reset drain capable node required');
+            // The reservation contract stays inaccessible until the node
+            // byte gate is implemented and separately reviewed.
+            abort_if(!empty($v['quota_reservation']),409,'Reservation runtime not yet enabled');
             $users=[];
             // Authoritative native entitlement filter, including configured limits.
             foreach(ServerService::getAvailableUsers($n) as $u){

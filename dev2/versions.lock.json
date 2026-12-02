@@ -466,8 +466,16 @@
     "reset_barrier": {
       "panel_candidate": true,
       "default_enabled": false,
-      "node_quiescence_verified": false,
+      "node_quiescence_verified": true,
       "native_reset_http_verified": false,
+      "production_ready": false,
+      "panel_run_id": 46801519610,
+      "node_run_id": 46801447635
+    },
+    "quota_reservation": {
+      "sql_candidate": true,
+      "runtime_enabled": false,
+      "shared_native_protocols": false,
       "production_ready": false
     }
   }

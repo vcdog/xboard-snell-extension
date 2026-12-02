@@ -57,6 +57,7 @@ final class NativeResetBarrier
             $targets=DB::table('xse_native_reset_targets')->where('request_id',$pending->request_id)->orderBy('id')->lockForUpdate()->get();
             if($targets->isEmpty())throw new \DomainException('Reset barrier missing participants');
             foreach($targets as $t)if($t->conflicted||$t->acked_at===null)return false;
+            NativeQuotaReservation::closeForResetLocked($uid,$targets);
             DB::table('xse_native_reset_barriers')->where('request_id',$pending->request_id)
                 ->update(['state'=>'completed','completed_at'=>time()]);
             return true;

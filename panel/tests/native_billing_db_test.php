@@ -13,6 +13,7 @@ use App\SnellExtension\NativeReconciliation;
 use App\SnellExtension\NativeHistoricalReview;
 use App\SnellExtension\NativePeriodFence;
 use App\SnellExtension\NativeResetBarrier;
+use App\SnellExtension\NativeQuotaReservation;
 use App\SnellExtension\NativeBillingPeriodConflict;
 use Illuminate\Config\Repository;
 use Illuminate\Container\Container;
@@ -57,7 +58,7 @@ $trafficMigration=require $argv[1].'/database/migrations/2026_03_28_161536_add_t
 // Avoid unrelated Artisan backfill jobs in the isolated test harness.
 Schema::table('v2_user',function(Blueprint $t){$t->integer('device_limit')->nullable();$t->integer('reset_count')->default(0);$t->integer('last_reset_at')->nullable();});
 Schema::table('v2_server',function(Blueprint $t){$t->boolean('enabled')->default(false);$t->integer('machine_id')->nullable();$t->boolean('rate_time_enable')->default(false);});
-foreach(['2026_12_01_000002_create_xse_native_tables.php','2026_12_01_000003_create_xse_billing_tables.php','2026_12_01_000004_add_xse_period_hash.php','2026_12_01_000005_archive_xse_receipts.php','2026_12_01_000006_create_xse_reconciliation.php','2026_12_02_000007_add_xse_isolated_outcomes.php','2026_12_02_000008_create_xse_reconciliation_decisions.php','2026_12_02_000009_create_xse_period_fences.php','2026_12_02_000010_create_xse_reset_barriers.php'] as $p){$m=require $argv[1].'/database/migrations/'.$p;$m->up();}
+foreach(['2026_12_01_000002_create_xse_native_tables.php','2026_12_01_000003_create_xse_billing_tables.php','2026_12_01_000004_add_xse_period_hash.php','2026_12_01_000005_archive_xse_receipts.php','2026_12_01_000006_create_xse_reconciliation.php','2026_12_02_000007_add_xse_isolated_outcomes.php','2026_12_02_000008_create_xse_reconciliation_decisions.php','2026_12_02_000009_create_xse_period_fences.php','2026_12_02_000010_create_xse_reset_barriers.php','2026_12_02_000011_create_xse_quota_reservations.php'] as $p){$m=require $argv[1].'/database/migrations/'.$p;$m->up();}
 function check($v,$label){if(!$v)throw new RuntimeException($label);echo "PASS $label\n";}
 function reject(callable $fn,string $label){try{$fn();throw new RuntimeException('Accepted '.$label);}catch(DomainException $e){echo "PASS rejected $label\n";}}
 function totals(int $id):array{$u=DB::table('v2_user')->where('id',$id)->first();return [(int)$u->u,(int)$u->d];}
@@ -388,5 +389,56 @@ $new4=grants(11,1)[4];
 check($new4!==$drainA&&grants(12,2)[4]!==$drainB,'new generation admitted after reset');
 $late4=locked(1,fn()=>NativeBilling::settleLocked(1,11,bin2hex(random_bytes(16)),$rr,[4=>$drainA],true));
 check($late4['isolated_users']===[4]&&totals(4)===[0,0],'post-reset late old traffic stays historical');
+
+// Reservation integration: fresh user, two scopes, actual SQL and native stats.
+$config->set('snell-extension.native_billing_users','1,2,4,5,6,7');
+$config->set('snell-extension.native_quota_reservation',true);
+$config->set('snell-extension.native_quota_users','5,6,7');
+$config->set('snell-extension.native_quota_window_raw',40);
+foreach([5,6,7] as $uid)DB::table('v2_user')->insert(['id'=>$uid,'email'=>"fixture$uid@example.invalid",
+    'password'=>str_repeat('x',60),'uuid'=>sprintf('123e4567-e89b-42d3-a456-%012d',$uid),'token'=>str_repeat((string)$uid,32),
+    'group_id'=>9,'plan_id'=>1,'expired_at'=>$now+3600,'transfer_enable'=>100,'created_at'=>$now,'updated_at'=>$now]);
+$reserve=function(int $node,int $scope):array{return locked($scope,function()use($node){
+    $n=Server::findOrFail($node);$b=DB::table('xse_native_nodes')->where('node_id',$node)->first();
+    $u=ServerService::getAvailableUsers($n)->map(fn($u)=>(array)$u)->sortBy('id')->values()->all();
+    return array_column(NativeBilling::issueLocked($b,$n,$u,true),null,'id');
+});};
+check(!isset(grants(11,1)[5]),'legacy node contract cannot receive reserved user');
+$rA=$reserve(11,1)[5];$rB=$reserve(12,2)[5];
+check($rA['quota_raw_limit']===40&&$rB['quota_raw_limit']===25,'weighted reservations split 100 bytes at 1.25x and 2x');
+check($reserve(11,1)[5]===$rA&&$reserve(12,2)[5]===$rB,'repeat snapshot cannot reserve extra allowance');
+$resRow=fn($grant)=>DB::table('xse_native_quota_reservations')->where('grant_id',$grant)->first();
+check((int)$resRow($rA['grant_id'])->weighted_limit===50&&(int)$resRow($rB['grant_id'])->weighted_limit===50,'aggregate outstanding equals available quota');
+$qid=bin2hex(random_bytes(16));$qr=[['user_id'=>5,'upload'=>3,'download'=>5]];
+settle(1,11,$qid,$qr,[5=>$rA['grant_id']]);
+settle(1,11,$qid,$qr,[5=>$rA['grant_id']]);
+check(totals(5)===[3,6]&&(int)$resRow($rA['grant_id'])->raw_used===8&&(int)$resRow($rA['grant_id'])->weighted_used===9,'fractional carry and retry debit exact reservation once');
+check($reserve(11,1)[5]['quota_raw_limit']===40,'settlement does not free already consumed quota');
+$rid=bin2hex(random_bytes(16));
+$over=locked(2,fn()=>NativeBilling::settleLocked(2,12,$rid,[['user_id'=>5,'upload'=>26,'download'=>0]],[5=>$rB['grant_id']],true));
+check($over['isolated_users']===[5]&&totals(5)===[3,6]&&$resRow($rB['grant_id'])->conflicted_at!==null,'overspend quarantined with evidence, no new debit');
+check(!isset($reserve(12,2)[5]),'conflicted reservation cannot obtain top-up');
+$reset6=function():bool{return DB::transaction(function(){DB::table('v2_user')->where('id',6)->lockForUpdate()->first();return NativeResetBarrier::readyLocked(6);},3);};
+$a6=$reserve(11,1)[6];$b6=$reserve(12,2)[6];
+check(!$reset6(),'reserved user reset awaits both nodes');
+$targets6=fn($scope,$node)=>array_values(array_filter($targets($scope,$node),fn($t)=>$t['user_id']===6))[0];
+$ack(1,11,$targets6(1,11));
+check(!$reset6()&&$resRow($a6['grant_id'])->closed_at===null&&$resRow($b6['grant_id'])->closed_at===null,'offline node reservation not released');
+$ack(2,12,$targets6(2,12));
+try{DB::transaction(function()use($reset6){if(!$reset6())throw new RuntimeException('not ready');throw new RuntimeException('reserved reset rollback');});}
+catch(RuntimeException $e){if($e->getMessage()!=='reserved reset rollback')throw $e;}
+check($resRow($a6['grant_id'])->closed_at===null&&$resRow($b6['grant_id'])->closed_at===null,'reservation release rolls back with reset');
+DB::transaction(function()use($reset6,$now){if(!$reset6())throw new RuntimeException('not ready');DB::table('v2_user')->where('id',6)->update(['reset_count'=>1,'last_reset_at'=>$now,'u'=>0,'d'=>0]);},3);
+check($resRow($a6['grant_id'])->closed_at!==null&&$resRow($b6['grant_id'])->closed_at!==null,'all confirmed reservations close with reset');
+check($reserve(11,1)[6]['grant_id']!==$a6['grant_id'],'new period gets independent reservation');
+$config->set('snell-extension.native_quota_reservation',false);
+check(!isset(grants(11,1)[6]),'disable cannot silently give reserved user an unlimited legacy grant');
+$config->set('snell-extension.native_quota_reservation',true);
+// A fresh non-preview server in the same group denies new allocation.
+$legacy=new Server();$legacy->id=13;$legacy->name='legacy fixture';$legacy->type='vless';$legacy->host='localhost';$legacy->port='42013';$legacy->server_port=42013;
+$legacy->group_ids=['9'];$legacy->rate='1.00';$legacy->show=false;$legacy->enabled=false;$legacy->protocol_settings=[];$legacy->saveQuietly();
+check(!isset($reserve(11,1)[7]),'shared native protocol group fails closed even for hidden node');
+$legacy->delete();
+check(isset($reserve(11,1)[7]),'exclusive group can reserve after conflicting node removed');
 echo "PASS $driver transactional billing suite\n";
 if($driver==='mysql'){echo "PASS actual database version $version\n";}

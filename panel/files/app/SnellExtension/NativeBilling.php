@@ -54,7 +54,7 @@ final class NativeBilling
         if(!in_array($driver,['mysql','sqlite'],true))throw new \DomainException('Unsupported billing database');
         NativeLedger::requireTransactional(['v2_user','v2_server','v2_stat_user','v2_stat_server',
             'xse_native_scopes','xse_native_nodes','xse_native_receipts','xse_native_receipt_archive',
-            'xse_native_billing_grants','xse_native_quota_pending','xse_native_reconciliation','xse_native_period_fences','xse_native_reset_barriers','xse_native_reset_targets']);
+            'xse_native_billing_grants','xse_native_quota_pending','xse_native_reconciliation','xse_native_period_fences','xse_native_reset_barriers','xse_native_reset_targets','xse_native_quota_reservations']);
         if($driver==='mysql'&&$units%100!==0){
             // Older deployed DECIMAL columns may silently round server_rate.
             // Never change production native schema automatically.
@@ -71,7 +71,7 @@ final class NativeBilling
     }
 
     /** Caller holds authenticated scope lock and has obtained native eligible users. */
-    public static function issueLocked(object $binding,Server $node,array $users): array {
+    public static function issueLocked(object $binding,Server $node,array $users,bool $reservationCapable=false): array {
         // Lock the authoritative node before registering its rate epoch.
         $node=Server::where('id',$node->id)->lockForUpdate()->first();
         if(!$node||(int)$node->id!==(int)$binding->node_id)throw new \DomainException('Billing node changed');
@@ -99,11 +99,26 @@ final class NativeBilling
             $identity=['v2',(int)$binding->scope_id,(int)$binding->node_id,$uid,$period,$units];
             if($fence){$identity[0]='v3';$identity[]=$userGeneration;$identity[]=$nodeGeneration;}
             $id=hash('sha256',implode(':',$identity));
-            if(!DB::table('xse_native_billing_grants')->where('grant_id',$id)->exists()){
+            $reserved=NativeQuotaReservation::requiredLocked($uid);
+            if($reserved&&!$reservationCapable)continue;
+            $newGrant=!DB::table('xse_native_billing_grants')->where('grant_id',$id)->exists();
+            if($newGrant){
                 if(DB::table('xse_native_billing_grants')->where('node_id',$binding->node_id)->count()>=100000)throw new \OverflowException('Grant capacity exhausted');
                 DB::table('xse_native_billing_grants')->insert(['grant_id'=>$id,'scope_id'=>$binding->scope_id,'node_id'=>$binding->node_id,
                     'user_id'=>$uid,'epoch_hash'=>$epoch,'period_hash'=>$period,'rate_units'=>$units,'created_at'=>time(),
                     'user_generation'=>$userGeneration,'node_generation'=>$nodeGeneration]);
+            }
+            if($reserved){
+                $g=DB::table('xse_native_billing_grants')->where('grant_id',$id)->lockForUpdate()->first();
+                $limit=NativeQuotaReservation::allocateLocked($u,$g,$newGrant);
+                if($limit===null){
+                    // No authorization was delivered. Avoid creating a legacy
+                    // unreserved grant for a denied exclusive-group check.
+                    if($newGrant&&!DB::table('xse_native_quota_reservations')->where('grant_id',$id)->exists())
+                        DB::table('xse_native_billing_grants')->where('grant_id',$id)->delete();
+                    continue;
+                }
+                $entry['quota_raw_limit']=$limit;
             }
             $entry['grant_id']=$id;
             $out[]=$entry;
@@ -177,9 +192,10 @@ final class NativeBilling
         foreach(json_decode($payload,true,512,JSON_THROW_ON_ERROR) as $r){
             $uid=$r['user_id'];
             if(!self::allowUser($uid))throw new \DomainException('User not in isolated billing allowlist');
+            // Same user -> grant lock order as issuance and reset barriers.
+            $u=DB::table('v2_user')->where('id',$uid)->lockForUpdate()->first();
             $g=DB::table('xse_native_billing_grants')->where('grant_id',$r['grant_id'])->where('scope_id',$scope)
                 ->where('node_id',$nodeId)->where('user_id',$uid)->lockForUpdate()->first();
-            $u=DB::table('v2_user')->where('id',$uid)->lockForUpdate()->first();
             if(!$g)throw new \DomainException('Unknown billing grant');
             $userGeneration=NativePeriodFence::generationLocked('user',$uid,false);
             $gUser=isset($g->user_generation)?(int)$g->user_generation:null;
@@ -188,14 +204,21 @@ final class NativeBilling
                 throw new \DomainException('Cannot disable an active period fence');
             $wrongGeneration=$fence&&($gUser===null||$gNode===null||$userGeneration!==$gUser||$nodeGeneration!==$gNode);
             $conflict=$staged||$wrongGeneration||!$u||(int)$g->rate_units!==$units||!(($g->period_hash??null)!==null?hash_equals($g->period_hash,self::period($u)):hash_equals($g->epoch_hash,self::epoch($u)));
+            // Use the original rate and carry only for a valid current grant.
+            // Reservation overrun is evidence, never an implicit new allocation.
+            if(!$conflict){
+                [$up,$ur]=self::weighted($r['upload'],$units,(int)$g->up_remainder);
+                [$down,$dr]=self::weighted($r['download'],$units,(int)$g->down_remainder);
+                if(!NativeQuotaReservation::consumeLocked($g,$r['upload']+$r['download'],$up+$down,false))$conflict=true;
+            }else{
+                NativeQuotaReservation::consumeLocked($g,0,0,true);
+            }
             if($u)NativeResetBarrier::observeLocked($uid,$g->grant_id,$conflict);
             if($conflict){
                 if(!$isolate)throw new NativeBillingPeriodConflict('Changed billing grant; reconcile pending report');
                 $isolated[]=$uid;
                 continue;
             }
-            [$up,$ur]=self::weighted($r['upload'],$units,(int)$g->up_remainder);
-            [$down,$dr]=self::weighted($r['download'],$units,(int)$g->down_remainder);
             if((int)$u->u<0||(int)$u->d<0||(int)$u->u>PHP_INT_MAX-$up||(int)$u->d>PHP_INT_MAX-$down)throw new \DomainException('User counter overflow');
             // A revoked user may have legitimate outstanding traffic from its
             // prior grant. Charge actual bytes even if the quota is now exceeded.
