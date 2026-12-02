@@ -757,7 +757,7 @@
     },
     "cli_candidate": {
       "panel": "c103e1d404a4c3bc0c0386650b3f9940258c40c1",
-      "panel_validation_revision": null,
+      "panel_validation_revision": "b40424e3b97db3f2850d2774f3119cdad232f86c",
       "node": "20b346a30ffaaa0640cc1acead6d796904a96264",
       "core": "7c011db9784758099c8ad24f2d728a2b11fc7088",
       "upstream": "e68fec50ef48d86f7666c5ff5e758f2a6e9fa313",
@@ -765,39 +765,56 @@
       "runs": {
         "node": {
           "id": 46856659538,
-          "status": "pending",
+          "status": "success",
           "head_sha": "20b346a30ffaaa0640cc1acead6d796904a96264"
         },
         "panel_build": {
-          "id": 0,
-          "status": "pending",
-          "head_sha": null
+          "id": 46857151212,
+          "status": "success",
+          "head_sha": "b40424e3b97db3f2850d2774f3119cdad232f86c"
         },
         "panel_matrix": {
-          "id": 0,
-          "status": "pending",
-          "head_sha": null
+          "id": 46857151238,
+          "status": "success",
+          "head_sha": "b40424e3b97db3f2850d2774f3119cdad232f86c"
         },
         "panel_http": {
-          "id": 0,
+          "id": 46857151245,
           "status": "pending",
-          "head_sha": null
+          "head_sha": "b40424e3b97db3f2850d2774f3119cdad232f86c"
         }
       },
-      "artifacts": {},
-      "amd64_runtime_verified": false,
-      "arm64_cross_build_verified": false,
+      "artifacts": {
+        "linux-amd64": {
+          "repository": "vcdog/Xboard-Node",
+          "run_id": 46856659538,
+          "id": 15589984924,
+          "name": "xboard-node-snell-linux-amd64-m6-candidate",
+          "sha256": "1c9e515e9da170689bc85922582bf9cbb587dedd69fcb50b097f57a62a1268e0",
+          "archive_verified": true
+        },
+        "linux-arm64": {
+          "repository": "vcdog/Xboard-Node",
+          "run_id": 46856659538,
+          "id": 15592051200,
+          "name": "xboard-node-snell-linux-arm64-m6-candidate",
+          "sha256": "667fb4ef03ad17b0bd83ae4a585c9880ed6a1357c67bfc7d4ab7f103c36d9ea0",
+          "archive_verified": true
+        }
+      },
+      "amd64_runtime_verified": true,
+      "arm64_cross_build_verified": true,
       "arm64_native_runtime_verified": false,
       "actual_laravel_cli_verified": false,
-      "legacy_migration_verified": false,
-      "native_service_coexistence_verified": false,
+      "legacy_migration_verified": true,
+      "native_service_coexistence_verified": true,
       "legacy_source_archive_verified": true,
       "remaining": [
-        "migration-enabled Node CI and both downloaded artifact verifications",
-        "same-revision panel build, matrix, real Laravel CLI regression",
+        "fixed-revision real Laravel CLI HTTP joint regression and log evidence",
         "native ARM64 host runtime",
-        "live UAT and all M6.9 release gates"
-      ]
+        "live isolated UAT, M6.9 gates, formal release/tag and production rollout approval"
+      ],
+      "acceptance_status": "pending_joint_ci"
     },
     "cli_previous_verified": {
       "panel": "c103e1d404a4c3bc0c0386650b3f9940258c40c1",
