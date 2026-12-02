@@ -73,7 +73,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: vcdog/Xboard-Node
-          ref: 20b346a30ffaaa0640cc1acead6d796904a96264
+          ref: 0c4916301432ce34a3a368034a74e367fbf09ef6
           path: upstream-node
           persist-credentials: false
       - uses: actions/checkout@v4

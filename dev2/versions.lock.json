@@ -872,6 +872,31 @@
       ],
       "panel_validation_revision": "c103e1d404a4c3bc0c0386650b3f9940258c40c1",
       "legacy_migration_verified": false
+    },
+    "m69": {
+      "stage": "r1_machine_supervisor_acceptance",
+      "node_candidate": "0c4916301432ce34a3a368034a74e367fbf09ef6",
+      "panel_runtime_candidate": "1fec85b98872fbe5d2af9c732e6472b242c54893",
+      "core": "7c011db9784758099c8ad24f2d728a2b11fc7088",
+      "node_ci_run": null,
+      "panel_build_run": null,
+      "panel_matrix_run": null,
+      "panel_http_run": null,
+      "max_machine_nodes": 16,
+      "machine_refresh_seconds": 15,
+      "machine_sample_milliseconds": 5000,
+      "settle_rate_limit_per_minute": 360,
+      "actual_16_node_laravel_supervisor_verified": false,
+      "actual_16_node_settlement_load_verified": false,
+      "actual_machine_disable_reenable_verified": false,
+      "production_ready": false,
+      "remaining": [
+        "Node full CI including actual Laravel 16-child supervisor test",
+        "fixed-revision Panel build and database matrix",
+        "real Laravel HTTP Machine 16-child test and 192 reports/min budget",
+        "native ARM64 host and live isolated UAT",
+        "M6.9-R2 through R6"
+      ]
     }
   }
 }
