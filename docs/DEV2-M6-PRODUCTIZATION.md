@@ -67,3 +67,5 @@ All subsequent M6.9 CI and UAT runs use one supported target: MariaDB 10.7.3 plu
 R1 diagnostic rerun: Node a7559740615c84363dee0bef6f4fa4a3030c678a adds bounded, redacted child stderr and per-node runtime/checkpoint evidence to the real Machine test. The fixed Laravel HTTP workflow (MariaDB 10.7.3 + Redis 8.10.3 Unix socket only) is pinned to this exact Node commit. Previous failure is not accepted as R1 evidence; rerun must prove all 16 listeners and receipts.
 
 R1 compile fix: Node acf68c1220d23790e58bbb28aed0dbc5374f0f27 corrects the malformed Go string escape in the bounded child diagnostic. The HTTP workflow is pinned to this exact commit and remains MariaDB 10.7.3 + Redis 8.10.3 Unix socket only.
+
+Redis policy: all remaining M6.9 Redis-backed CI/UAT is pinned exclusively to Xboard embedded Redis 8.10.3 over Unix socket, paired with MariaDB 10.7.3 in real Laravel HTTP UAT. No active workflow should provision Redis 6.2.17. Historical logs are not acceptance evidence.

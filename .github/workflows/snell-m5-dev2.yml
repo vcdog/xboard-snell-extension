@@ -14,23 +14,9 @@ jobs:
       - run: php panel/tests/native_psk_preview_test.php
       - run: python3 tests/test_patch.py
   pinned-panel:
-    name: Pinned panel (${{ matrix.redis_mode }})
+    name: Pinned panel (Redis 8.10.3 Unix Socket)
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        redis_mode: [tcp-6.2.17, socket-8.10.3]
-    services:
-      redis:
-        image: ${{ matrix.redis_mode == 'tcp-6.2.17' && 'redis:6.2.17-alpine' || '' }}
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd="redis-cli ping"
-          --health-interval=5s
-          --health-timeout=3s
-          --health-retries=20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -47,14 +33,7 @@ jobs:
       - run: python3 panel/apply.py upstream-panel --backup "$RUNNER_TEMP/xse-backup" --check
       - run: python3 panel/apply.py upstream-panel --backup "$RUNNER_TEMP/xse-backup" --apply
       - run: composer install --working-dir=upstream-panel --no-interaction --prefer-dist --no-scripts --no-dev
-      - name: Select Redis TCP fixture
-        if: matrix.redis_mode == 'tcp-6.2.17'
-        run: |
-          echo 'REDIS_HOST=127.0.0.1' >> "$GITHUB_ENV"
-          echo 'REDIS_PORT=6379' >> "$GITHUB_ENV"
-          echo 'XSE_CI_REDIS_EXPECTED=6.2.17' >> "$GITHUB_ENV"
       - name: Start isolated Redis 8.10.3 Unix socket from Xboard image
-        if: matrix.redis_mode == 'socket-8.10.3'
         run: bash scripts/ci-redis-socket.sh
       - run: php panel/tests/native_receipt_sqlite_test.php upstream-panel
       - run: php panel/tests/native_policy_sqlite_test.php upstream-panel
@@ -62,7 +41,7 @@ jobs:
         env:
           XSE_CI_REDIS: '1'
       - name: Remove disposable Redis socket container
-        if: always() && matrix.redis_mode == 'socket-8.10.3'
+        if: always()
         run: docker rm -f xse-redis-socket-ci || true
   mysql-billing:
     name: SQL billing (${{ matrix.database }})
