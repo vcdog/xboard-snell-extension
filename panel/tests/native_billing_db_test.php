@@ -14,6 +14,7 @@ use App\SnellExtension\NativeHistoricalReview;
 use App\SnellExtension\NativePeriodFence;
 use App\SnellExtension\NativeResetBarrier;
 use App\SnellExtension\NativeQuotaReservation;
+use App\SnellExtension\NativeWatchState;
 use App\SnellExtension\NativeBillingPeriodConflict;
 use Illuminate\Config\Repository;
 use Illuminate\Container\Container;
@@ -502,5 +503,25 @@ check($resRow($rA['grant_id'])->instance_id===$newOwner&&(int)$resRow($rA['grant
     (int)$resRow($rA['grant_id'])->raw_limit===40,'handoff preserves original quota and used bytes');
 check(DB::table('xse_native_quota_handoffs')->count()===1,'one immutable handoff evidence row');
 check($resRow($a6['grant_id'])->instance_id===$oldOwner,'omitted historical allocation not transferred');
+
+$config->set('app.debug',false);$config->set('snell-extension.native_preview',true);
+$config->set('snell-extension.native_watch',true);
+$watch=fn()=>NativeWatchState::inspect(hash('sha256','1'),11);
+$initial=$watch();
+check($initial['scope_id']===1&&$initial['node_id']===11&&$initial===$watch(),'watch scoped stable fingerprint');
+reject(fn()=>NativeWatchState::inspect(hash('sha256','1'),12),'foreign watch node');
+DB::table('v2_user')->where('id',5)->increment('u');
+check($watch()===$initial,'ordinary usage does not flood watch');
+DB::table('v2_user')->where('id',5)->update(['banned'=>1]);
+$ban=$watch();check($ban!==$initial,'ban invalidates watched entitlement');
+DB::table('v2_user')->where('id',5)->update(['banned'=>0]);
+check($watch()===$initial,'unban restores entitlement fingerprint');
+DB::table('v2_user')->where('id',5)->update(['speed_limit'=>333]);
+check($watch()!==$initial,'limit change invalidates watch');
+DB::table('xse_native_scopes')->where('id',1)->update(['enabled'=>false]);
+reject($watch,'disabled scope watch closed');
+DB::table('xse_native_scopes')->where('id',1)->update(['enabled'=>true]);
+$config->set('snell-extension.native_watch',false);
+reject($watch,'disabled watch feature');
 echo "PASS $driver transactional billing suite\n";
 if($driver==='mysql'){echo "PASS actual database version $version\n";}
