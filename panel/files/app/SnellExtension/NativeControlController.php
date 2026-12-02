@@ -166,7 +166,7 @@ final class NativeControlController
         abort_unless(filter_var(config('snell-extension.native_billing_preview',false),FILTER_VALIDATE_BOOLEAN),404);
         abort_if(strlen($r->getContent())>4096,413);
         $v=$r->validate(['node_ids'=>'required|array|min:1|max:16','node_ids.*'=>'required|integer|min:1|distinct',
-            'month'=>'sometimes|required|date_format:Y-m|regex:/^20[0-9]{2}-(0[1-9]|1[0-2])$/D']);
+            'month'=>['sometimes','required','date_format:Y-m','regex:/^20[0-9]{2}-(0[1-9]|1[0-2])$/D']]);
         return DB::transaction(function()use($r,$v){
             $s=self::scope($r);
             $ids=array_map('intval',$v['node_ids']);sort($ids,SORT_NUMERIC);

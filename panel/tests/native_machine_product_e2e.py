@@ -101,6 +101,10 @@ check(summary["scope_id"]==sid and summary["nodes"]==[
     {"node_id":a,"upload":1,"download":1},{"node_id":b,"upload":0,"download":0}] and
     summary["period_end"]>summary["period_start"] and bool(summary["timezone"]),
     "scope-bound monthly native statistics distinguish nodes")
+check(node("/billing/summary",{"node_ids":[b,a],"month":summary["month"]})==summary,
+    "explicit month equals default month")
+for invalid_month in ("2026-13","1999-01","2026-1","2026-00","2026-12-01",""):
+    node("/billing/summary",{"node_ids":[a],"month":invalid_month},422)
 node("/billing/summary",{"node_ids":[a,2147483647]},404)
 node("/billing/summary",{"node_ids":[a,a]},422)
 call(NODE+"/billing/summary",secrets.token_hex(32),{"node_ids":[a]},403)
