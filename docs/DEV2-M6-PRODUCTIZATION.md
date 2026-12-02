@@ -63,3 +63,5 @@ The child-snapshot capture test now validates the scope ID through a value initi
 
 ## M6.9 test matrix decision (2026-12-03)
 All subsequent M6.9 CI and UAT runs use one supported target: MariaDB 10.7.3 plus the Redis 8.10.3 embedded in the pinned Xboard image, Unix socket only (TCP port disabled). Redis 6.2.17 is removed from the active M6.9 HTTP workflow and is not a required or optional acceptance target. Historical earlier Redis 6.2.17 results remain historical evidence only; they do not drive current release acceptance.
+
+R1 diagnostic rerun: Node a7559740615c84363dee0bef6f4fa4a3030c678a adds bounded, redacted child stderr and per-node runtime/checkpoint evidence to the real Machine test. The fixed Laravel HTTP workflow (MariaDB 10.7.3 + Redis 8.10.3 Unix socket only) is pinned to this exact Node commit. Previous failure is not accepted as R1 evidence; rerun must prove all 16 listeners and receipts.
