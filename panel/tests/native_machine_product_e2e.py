@@ -96,6 +96,14 @@ check(admin("/server/machine/nodes?machine_id="+str(machine))["data"]==[],
 report={"node_id":a,"report_id":secrets.token_hex(16),"rows":[{"user_id":14,"upload":1,"download":1}],
     "grants":{"14":g[0]["grant_id"]},"isolate":True}
 check(node("/settle",report)["charged"],"managed machine receipt recorded")
+summary=node("/billing/summary",{"node_ids":[b,a]})
+check(summary["scope_id"]==sid and summary["nodes"]==[
+    {"node_id":a,"upload":1,"download":1},{"node_id":b,"upload":0,"download":0}] and
+    summary["period_end"]>summary["period_start"] and bool(summary["timezone"]),
+    "scope-bound monthly native statistics distinguish nodes")
+node("/billing/summary",{"node_ids":[a,2147483647]},404)
+node("/billing/summary",{"node_ids":[a,a]},422)
+call(NODE+"/billing/summary",secrets.token_hex(32),{"node_ids":[a]},403)
 admin("/server/machine/save",{"id":machine,"name":"isolated native Machine CI","is_active":False})
 check(node("/inventory")["nodes"]==[],"disabled native Machine removes admission inventory")
 snapshot(a,409)
@@ -110,6 +118,8 @@ admin("/server/machine/drop",{"id":machine})
 check(node("/inventory")["nodes"]==[],"deleted native Machine revokes admission without scope deletion")
 snapshot(a,409)
 check(node("/settle",report)["status"]=="duplicate","deleted native Machine retains receipt evidence")
+check(node("/billing/summary",{"node_ids":[a],"month":summary["month"]})["nodes"]==
+      [{"node_id":a,"upload":1,"download":1}],"deleted Machine retains read-only monthly statistics without duplicate debit")
 state(a,4,"stop")
 state(a,5,"retire")
 state(b,3,"stop")

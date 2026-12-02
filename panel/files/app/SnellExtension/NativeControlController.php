@@ -158,6 +158,36 @@ final class NativeControlController
                 (NativeProductMachine::id($s)!==null?['native_machine_id'=>NativeProductMachine::id($s)]:[]));
         });
     }
+    /** Read-only, scope-bound native statistics; no grants, user data or receipt mutation. */
+    public function billingSummary(Request $r)
+    {
+        self::gate();
+        NativeProductController::gate();
+        abort_unless(filter_var(config('snell-extension.native_billing_preview',false),FILTER_VALIDATE_BOOLEAN),404);
+        abort_if(strlen($r->getContent())>4096,413);
+        $v=$r->validate(['node_ids'=>'required|array|min:1|max:16','node_ids.*'=>'required|integer|min:1|distinct',
+            'month'=>'sometimes|required|date_format:Y-m|regex:/^20[0-9]{2}-(0[1-9]|1[0-2])$/D']);
+        return DB::transaction(function()use($r,$v){
+            $s=self::scope($r);
+            $ids=array_map('intval',$v['node_ids']);sort($ids,SORT_NUMERIC);
+            $bindings=DB::table('xse_native_nodes as b')->join('v2_server as n','n.id','=','b.node_id')
+                ->where('b.scope_id',$s->id)->whereIn('b.node_id',$ids)->where('b.product_managed',true)
+                ->where('b.billing_enabled',true)->where('n.type','snell')->orderBy('b.node_id')->get(['b.node_id']);
+            abort_unless($bindings->count()===count($ids),404,'Node outside billing scope');
+            // Keep native accounting month/timezone semantics. Retired/disabled
+            // admission does not erase statistics for a still-valid scope.
+            $month=$v['month']??date('Y-m');$at=strtotime($month.'-01');
+            $start=strtotime(date('Y-m-01',$at));$end=strtotime('+1 month',$start);
+            $nodes=[];
+            foreach($bindings as $b){
+                $totals=NativeBilling::monthly('server',(int)$b->node_id,$start);
+                abort_if($totals['upload']<0||$totals['download']<0,409,'Native statistics require review');
+                $nodes[]=['node_id'=>(int)$b->node_id,'upload'=>$totals['upload'],'download'=>$totals['download']];
+            }
+            return self::reply(['scope_id'=>(int)$s->id,'month'=>$month,'period_start'=>$start,'period_end'=>$end,
+                'timezone'=>date_default_timezone_get(),'nodes'=>$nodes]);
+        },3);
+    }
     public function snapshot(Request $r)
     {
         self::gate();
