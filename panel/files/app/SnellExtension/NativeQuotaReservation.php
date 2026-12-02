@@ -36,6 +36,82 @@ final class NativeQuotaReservation
         }
         return $out;
     }
+
+    private const HANDOFF='xse_native_quota_handoffs';
+    private static function instancePattern(string $s): bool {
+        return preg_match('/^[a-f0-9]{32}$/D',$s)===1;
+    }
+    /** The scope row serializes all admissions and handoffs for this node. */
+    public static function assertInstanceActiveLocked(int $scope,int $node,string $instance): void {
+        if(!self::instancePattern($instance)||DB::table(self::HANDOFF)->where('scope_id',$scope)
+            ->where('node_id',$node)->where('from_instance',$instance)->lockForUpdate()->first())
+            throw new \DomainException('Quota instance retired or invalid');
+    }
+    /**
+     * Trusted runtime asserts an orderly, final, settled checkpoint.
+     * Compare every supplied grant against the durable SQL raw_used counter.
+     * An old instance is consumed once; only the identical handoff retry
+     * succeeds. Omitted/unknown grants are NOT freed or reassigned.
+     */
+    public static function handoffLocked(int $scope,int $node,string $from,string $to,array $proofs): array {
+        if(DB::connection()->transactionLevel()<1||!self::enabled()||!NativeResetBarrier::enabled()||
+            !NativePeriodFence::enabled()||!filter_var(config('snell-extension.native_billing_preview',false),FILTER_VALIDATE_BOOLEAN)||
+            !filter_var(config('snell-extension.native_billing_isolation',false),FILTER_VALIDATE_BOOLEAN))
+            throw new \DomainException('Quota handoff not enabled');
+        if(!self::instancePattern($from)||!self::instancePattern($to)||$from===$to||count($proofs)>2000)
+            throw new \InvalidArgumentException('Invalid handoff identity or capacity');
+        NativeLedger::requireTransactional(['v2_user','xse_native_scopes','xse_native_nodes',self::TABLE,self::HANDOFF]);
+        $binding=DB::table('xse_native_nodes')->where('scope_id',$scope)->where('node_id',$node)->where('enabled',true)->lockForUpdate()->first();
+        if(!$binding||!$binding->billing_enabled)throw new \DomainException('Quota handoff node unavailable');
+        $n=Server::where('id',$node)->lockForUpdate()->first();
+        if(!$n||$n->type!=='snell'||$n->show||$n->enabled||$n->machine_id||$n->parent_id||$n->rate_time_enable||
+            ($n->protocol_settings['backend']??'')!=='native_preview')throw new \DomainException('Quota handoff node invalid');
+        $canonical=[];$ids=[];
+        foreach($proofs as $p){
+            if(!is_array($p)||count($p)!==3||!is_string($p['grant_id']??null)||!preg_match('/^[a-f0-9]{64}$/D',$p['grant_id'])||
+                !is_int($p['user_id']??null)||$p['user_id']<1||!is_int($p['raw_used']??null)||$p['raw_used']<0||
+                isset($canonical[$p['grant_id']]))throw new \InvalidArgumentException('Invalid quota handoff proof');
+            $canonical[$p['grant_id']]=['grant_id'=>$p['grant_id'],'user_id'=>$p['user_id'],'raw_used'=>$p['raw_used']];
+            $ids[$p['user_id']]=true;
+        }
+        ksort($canonical,SORT_STRING);
+        $payload=json_encode(array_values($canonical),JSON_THROW_ON_ERROR);
+        $digest=hash('sha256',$payload);
+        $history=DB::table(self::HANDOFF)->where('scope_id',$scope)->where('node_id',$node);
+        $previous=(clone $history)->where('from_instance',$from)->lockForUpdate()->first();
+        self::assertInstanceActiveLocked($scope,$node,$to);
+        $reply=['from_instance'=>$from,'to_instance'=>$to,'accepted'=>true];
+        if($previous){
+            if($previous->to_instance!==$to||!hash_equals($previous->digest,$digest))
+                throw new \DomainException('Quota handoff already consumed');
+            return $reply;
+        }
+        if((clone $history)->where('to_instance',$to)->lockForUpdate()->first()||
+            DB::table(self::TABLE)->where('scope_id',$scope)->where('node_id',$node)->where('instance_id',$to)->lockForUpdate()->first())
+            throw new \DomainException('New quota instance already used');
+        if((clone $history)->count()>=100000)throw new \DomainException('Quota handoff capacity exhausted');
+        // Match issuance and reset lock ordering: all user rows first,
+        // then the individual reservation rows in deterministic order.
+        $uids=array_keys($ids);sort($uids,SORT_NUMERIC);
+        foreach($uids as $uid){
+            self::requireGate((int)$uid);
+            if(!DB::table('v2_user')->where('id',$uid)->lockForUpdate()->first())
+                throw new \DomainException('Quota handoff user unavailable');
+        }
+        foreach($canonical as $g=>$p){
+            $r=self::rowLocked($g);
+            if(!$r||(int)$r->scope_id!==$scope||(int)$r->node_id!==$node||(int)$r->user_id!==$p['user_id']||
+                $r->instance_id!==$from||(int)$r->raw_used!==$p['raw_used']||$r->conflicted_at!==null)
+                throw new \DomainException('Quota handoff proof mismatch');
+            self::outstanding($r);
+            if($r->closed_at===null)DB::table(self::TABLE)->where('grant_id',$g)
+                ->update(['instance_id'=>$to,'updated_at'=>time()]);
+        }
+        DB::table(self::HANDOFF)->insert(['scope_id'=>$scope,'node_id'=>$node,'from_instance'=>$from,
+            'to_instance'=>$to,'digest'=>$digest,'proofs'=>$payload,'created_at'=>time()]);
+        return $reply;
+    }
+
     private static function requireGate(int $uid): void {
         if(!self::enabled()||!self::selected($uid)||!NativePeriodFence::enabled()||
             !NativeResetBarrier::enabled()||!filter_var(config('snell-extension.native_billing_isolation',false),FILTER_VALIDATE_BOOLEAN))

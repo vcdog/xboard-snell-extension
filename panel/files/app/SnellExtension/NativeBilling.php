@@ -54,7 +54,7 @@ final class NativeBilling
         if(!in_array($driver,['mysql','sqlite'],true))throw new \DomainException('Unsupported billing database');
         NativeLedger::requireTransactional(['v2_user','v2_server','v2_stat_user','v2_stat_server',
             'xse_native_scopes','xse_native_nodes','xse_native_receipts','xse_native_receipt_archive',
-            'xse_native_billing_grants','xse_native_quota_pending','xse_native_reconciliation','xse_native_period_fences','xse_native_reset_barriers','xse_native_reset_targets','xse_native_quota_reservations']);
+            'xse_native_billing_grants','xse_native_quota_pending','xse_native_reconciliation','xse_native_period_fences','xse_native_reset_barriers','xse_native_reset_targets','xse_native_quota_reservations','xse_native_quota_handoffs']);
         if($driver==='mysql'&&$units%100!==0){
             // Older deployed DECIMAL columns may silently round server_rate.
             // Never change production native schema automatically.
@@ -82,6 +82,7 @@ final class NativeBilling
         if(!$fence&&$nodeGeneration!==null)throw new \DomainException('Cannot disable an active period fence');
         if($reservationCapable&&(!NativeQuotaReservation::enabled()||$quotaInstance===null||!preg_match('/^[a-f0-9]{32}$/D',$quotaInstance)))
             throw new \DomainException('Quota runtime requires enabled instance-bound contract');
+        if($reservationCapable)NativeQuotaReservation::assertInstanceActiveLocked((int)$binding->scope_id,(int)$node->id,$quotaInstance);
         $out=[];
         // Stable grants across refreshes; users outside explicit UAT list are not served.
         foreach($users as $entry){

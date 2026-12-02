@@ -204,6 +204,20 @@ final class NativeControlController
         try{return self::reply(NativeResetBarrier::status((int)$v['user_id']));}
         catch(\DomainException $e){abort(409,'Reset barrier unavailable');}
     }
+    public function quotaHandoff(Request $r)
+    {
+        self::gate();
+        abort_if(strlen($r->getContent())>524288,413);
+        $v=$r->validate(['node_id'=>'required|integer|min:1','from_instance'=>'required|regex:/^[a-f0-9]{32}$/D',
+            'to_instance'=>'required|regex:/^[a-f0-9]{32}$/D','proofs'=>'present|array|max:2000']);
+        return DB::transaction(function()use($r,$v){
+            $s=self::scope($r);
+            try{return self::reply(NativeQuotaReservation::handoffLocked((int)$s->id,(int)$v['node_id'],
+                $v['from_instance'],$v['to_instance'],$v['proofs']));}
+            catch(\InvalidArgumentException $e){abort(422,'Invalid quota handoff proof');}
+            catch(\DomainException $e){abort(409,'Quota handoff conflict or unavailable');}
+        },3);
+    }
     public function drainTargets(Request $r)
     {
         $v=$r->validate(['node_id'=>'required|integer|min:1']);
