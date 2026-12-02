@@ -28,3 +28,5 @@ The fixed Node HTTP test creates a native Machine, binds a Machine scope, create
 - Retain logs, per-node counters and panel statistics; do not clear recovery markers or pending reports.
 
 No public ingress, production Machine, release/tag or automated update is authorized by this R1 candidate.
+
+Acceptance note: a prior workflow run did not match the Machine test name and therefore did not execute the 16-child test. Do not mark R1 complete from that run. The corrected Node selector is pinned at 1465e5ce0e70c7d24a8fb5b5179493ba8dc367dc; require explicit PASS log evidence from TestM6RealLaravelMachineSupervisor16Nodes in both Redis profiles.
