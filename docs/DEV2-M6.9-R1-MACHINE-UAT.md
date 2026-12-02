@@ -30,3 +30,5 @@ The fixed Node HTTP test creates a native Machine, binds a Machine scope, create
 No public ingress, production Machine, release/tag or automated update is authorized by this R1 candidate.
 
 Acceptance note: a prior workflow run did not match the Machine test name and therefore did not execute the 16-child test. Do not mark R1 complete from that run. The corrected Node selector is pinned at 1465e5ce0e70c7d24a8fb5b5179493ba8dc367dc; require explicit PASS log evidence from TestM6RealLaravelMachineSupervisor16Nodes in both Redis profiles.
+
+The initial 16-node HTTP attempt exposed a test harness route-prefix error (native Machine lifecycle is admin-authenticated). This has been corrected in Node a9210061fa6b14b0ada40a3f112ce2ebd487e826 and the Panel workflow is re-pinned. Do not count the prior failed run as R1 evidence.
