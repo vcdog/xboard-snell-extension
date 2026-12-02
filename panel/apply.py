@@ -42,9 +42,16 @@ def patches(root):
         ("        return Server::query()\n            ->when($serverType", "        return Server::query()\n            ->where('type', '!=', 'snell')\n            ->when($serverType")])
     patch('app/Http/Controllers/V2/Admin/Server/ManageController.php',[
         ('ServerService::getAllServers()->map(function ($item) {', "ServerService::getAllServers()->filter(fn($node) => $node->type !== 'snell')->values()->map(function ($item) {")])
+    patch('resources/views/admin.blade.php',[
+        ('  <div id="root"></div>', '''  <div id="root"></div>
+  @if(config('app.debug') === false && filter_var(config('snell-extension.native_preview', false), FILTER_VALIDATE_BOOLEAN) && filter_var(config('snell-extension.native_product_admin', false), FILTER_VALIDATE_BOOLEAN))
+    @include('snell-extension.product')
+  @endif''')])
     patch('app/Http/Routes/V2/AdminRoute.php',[
         ('            // Config\n', '''            // Snell native preview: inherited admin auth; no public export or billing.
             $router->get('/snell/product/index', [\\App\\SnellExtension\\NativeProductController::class, 'index']);
+            $router->get('/snell/product/context', [\\App\\SnellExtension\\NativeProductController::class, 'context']);
+            $router->post('/snell/product/scope/create', [\\App\\SnellExtension\\NativeControlController::class, 'productCreateScope']);
             $router->post('/snell/product/create', [\\App\\SnellExtension\\NativeControlController::class, 'productCreate']);
             $router->post('/snell/product/edit', [\\App\\SnellExtension\\NativeProductController::class, 'editDraft']);
             $router->post('/snell/product/state', [\\App\\SnellExtension\\NativeProductController::class, 'state']);

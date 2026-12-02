@@ -25,6 +25,36 @@ final class NativeProductController
         return response()->json($data)->header('Cache-Control','no-store, private');
     }
 
+    /** Bounded native resources, without any Machine or scope credential. */
+    public function context(Request $r) {
+        self::gate();
+        $v=$r->validate(['kind'=>'required|in:group,machine,scope','after'=>'sometimes|integer|min:0','limit'=>'sometimes|integer|between:1,100']);
+        $limit=(int)($v['limit']??100);$after=(int)($v['after']??0);
+        if($v['kind']==='group'){
+            $rows=DB::table('v2_server_group')->where('id','>',$after)->orderBy('id')->limit($limit+1)->get(['id','name']);
+        }elseif($v['kind']==='machine'){
+            $rows=DB::table('v2_server_machine')->where('id','>',$after)->orderBy('id')->limit($limit+1)->get(['id','name','is_active']);
+        }else{
+            // Existing historical node scopes are never offered for adoption.
+            $rows=DB::table('xse_native_scopes as s')->where('s.id','>',$after)->where(function($q){
+                $q->whereNotNull('s.native_machine_id')->orWhere(function($q){
+                    $q->where('s.kind','node')->where('s.enabled',false)->whereNotExists(function($q){
+                        $q->selectRaw('1')->from('xse_native_nodes as b')->whereColumn('b.scope_id','s.id');
+                    });
+                });
+            })->orderBy('s.id')->limit($limit+1)->get(['s.id','s.name','s.kind','s.enabled','s.native_machine_id']);
+        }
+        $more=$rows->count()>$limit;
+        $items=$rows->take($limit)->map(function($row){
+            $item=(array)$row;$item['id']=(int)$row->id;
+            if(isset($row->is_active))$item['is_active']=(bool)$row->is_active;
+            if(isset($row->enabled))$item['enabled']=(bool)$row->enabled;
+            if(isset($row->native_machine_id))$item['native_machine_id']=(int)$row->native_machine_id;
+            return $item;
+        })->values()->all();
+        return self::reply(['items'=>$items,'next_after'=>$more?end($items)['id']:null]);
+    }
+
     public function index(Request $r) {
         self::gate();
         $v=$r->validate(['after'=>'sometimes|integer|min:0','limit'=>'sometimes|integer|between:1,100']);

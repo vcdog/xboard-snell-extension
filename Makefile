@@ -7,6 +7,8 @@ test:
 	php panel/tests/format_test.php
 	python3 tests/test_patch.py
 	node --check panel/files/public/snell-extension/app.js
+	node --check panel/files/public/snell-extension/product.js
+	node --test panel/tests/product_ui_test.cjs
 	bash -n deploy/install.sh
 	sh -n deploy/snellctl
 

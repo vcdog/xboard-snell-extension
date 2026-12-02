@@ -3,6 +3,11 @@
 import pathlib, subprocess, sys, tempfile, unittest
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 FIXTURES={
+'resources/views/admin.blade.php':'''<!doctype html>
+<html><body>
+  <div id="root"></div>
+</body></html>
+''',
 'app/Services/OrderService.php':'''<?php
 class OrderService {
     public function open(): void
@@ -181,6 +186,9 @@ class TestPatch(unittest.TestCase):
     def test_apply_restore(self):
         r=self.run_patch('--check');self.assertEqual(r.returncode,0,r.stderr);self.assertFalse(self.backup.exists())
         r=self.run_patch('--apply');self.assertEqual(r.returncode,0,r.stderr);self.assertTrue((self.root/'app/SnellExtension/Panel.php').exists());self.assertIn('TYPE_SNELL',(self.root/'app/Models/Server.php').read_text())
+        self.assertIn("@include('snell-extension.product')",(self.root/'resources/views/admin.blade.php').read_text())
+        self.assertTrue((self.root/'resources/views/snell-extension/product.blade.php').is_file())
+        self.assertTrue((self.root/'public/snell-extension/product.js').is_file())
         reset=(self.root/'app/Services/TrafficResetService.php').read_text()
         self.assertIn('NativeResetBarrier::readyLocked',reset)
         self.assertIn('NativeCompatibleReset::refreshLocked',reset)

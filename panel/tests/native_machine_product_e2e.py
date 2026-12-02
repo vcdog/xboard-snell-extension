@@ -46,11 +46,19 @@ def check(ok,label):
         raise AssertionError(label)
     print("PASS "+label,flush=True)
 
+call(ADMIN+"/snell/product/context?kind=machine",fixture["ordinary_token"],expected=403)
 machine = admin("/server/machine/save",{"name":"isolated native Machine CI"})["data"]["id"]
+context=admin("/snell/product/context?kind=machine&limit=100")
+check(any(row["id"]==machine and row["is_active"] for row in context["items"]) and
+      all("token" not in row for row in context["items"]),"product UI native machine catalog excludes credentials")
+check(any(row["id"]==16 for row in admin("/snell/product/context?kind=group")["items"]),"product UI native group catalog")
+admin("/snell/product/scope/create",{"name":"invalid machine scope","kind":"machine"},422)
 scope_data = {"name":"managed machine fixture","kind":"machine","native_machine_id":machine}
-scope = admin("/snell/native/scope/create",scope_data)
+scope = admin("/snell/product/scope/create",scope_data)
 sid, token = scope["scope_id"], scope["token"]
 admin("/snell/native/enable",{"scope_id":sid,"enabled":True},409)
+check(any(row["id"]==sid and row["native_machine_id"]==machine for row in admin("/snell/product/context?kind=scope")["items"]),
+      "managed scope catalog available without token hash")
 check(scope["native_machine_id"]==machine,"native Machine reused, distinct scope credential")
 admin("/snell/native/scope/create",scope_data,409)
 admin("/snell/native/scope/create",dict(scope_data,kind="node"),422)

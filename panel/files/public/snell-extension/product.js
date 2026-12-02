@@ -1,0 +1,173 @@
+'use strict';
+
+// Pure shared validation for browser and Node contract tests.
+function xseProductBase(path){
+    if(!/^\/api\/v2\/[A-Za-z0-9_-]+\/snell\/product$/.test(path))throw Error('管理 API 路径无效');
+    return path;
+}
+function xsePositive(value){
+    const n=Number(value);
+    if(!Number.isSafeInteger(n)||n<=0)throw Error('无效的资源 ID');
+    return n;
+}
+function xseNext(value,after){
+    if(value===null)return null;
+    const next=xsePositive(value);
+    if(next<=after)throw Error('分页游标无效');
+    return next;
+}
+if(typeof module!=='undefined'&&module.exports)module.exports={xseProductBase,xsePositive,xseNext};
+if(typeof document!=='undefined')(()=>{
+    const $=id=>document.getElementById('xse-product-'+id);
+    const dialog=$('dialog');if(!dialog)return;
+    let token='',epoch=0,busy=false,edit=null,resources={group:[],machine:[],scope:[]};
+    const notice=message=>{$('notice').textContent=message;};
+    const connect=$('connect'),scope=$('scope'),form=$('node');
+    const clearSecret=()=>{$('secret').value='';$('secret-box').hidden=true;};
+    function disconnect(){
+        epoch++;token='';busy=false;edit=null;clearSecret();connect.reset();scope.reset();form.reset();
+        $('content').hidden=true;$('rows').replaceChildren();$('notice').textContent='';
+        resources={group:[],machine:[],scope:[]};
+    }
+    async function request(path,data){
+        if(!token)throw Error('请先连接管理 API');
+        const current=epoch;
+        const response=await fetch(xseProductBase(dialog.dataset.apiBase)+path,{
+            method:data===undefined?'GET':'POST',
+            headers:{Authorization:'Bearer '+token,Accept:'application/json','Content-Type':'application/json'},
+            body:data===undefined?undefined:JSON.stringify(data),cache:'no-store',
+            redirect:'error',credentials:'same-origin',referrerPolicy:'no-referrer'
+        });
+        if(current!==epoch||!dialog.open)throw Error('管理窗口已关闭');
+        if(!response.ok)throw Error(response.status===409?'状态或版本冲突，请刷新后重试':'请求失败 HTTP '+response.status);
+        const result=await response.json();
+        if(current!==epoch||!dialog.open)throw Error('管理窗口已关闭');
+        return result;
+    }
+    async function pages(path,key){
+        let after=0,items=[];
+        for(let page=0;page<10;page++){
+            const result=await request(path+(path.includes('?')?'&':'?')+'after='+after+'&limit=100');
+            if(!Array.isArray(result[key]))throw Error('列表格式无效');
+            items=items.concat(result[key]);
+            const next=xseNext(result.next_after,after);
+            if(next===null)return items;
+            after=next;
+        }
+        throw Error('列表超过安全加载范围（1000条），请使用分页 API');
+    }
+    function option(select,value,label,disabled=false){
+        const o=document.createElement('option');o.value=String(value);o.textContent=label;o.disabled=disabled;select.append(o);
+    }
+    function choices(){
+        const ms=scope.elements.native_machine_id,ss=form.elements.scope_id,gs=form.elements.group_ids;
+        const m=ms.value,s=ss.value,g=new Set(Array.from(gs.selectedOptions,o=>o.value));
+        ms.replaceChildren();option(ms,'','请选择原生 Machine');
+        for(const row of resources.machine)option(ms,row.id,row.id+' · '+row.name+(row.is_active?'':'（禁用）'),!row.is_active);
+        ms.value=m;
+        ss.replaceChildren();option(ss,'','请选择授权范围');
+        for(const row of resources.scope)option(ss,row.id,row.id+' · '+row.name+(row.native_machine_id?' · Machine '+row.native_machine_id:' · 单节点'));
+        ss.value=s;
+        gs.replaceChildren();
+        for(const row of resources.group){option(gs,row.id,row.id+' · '+row.name);gs.lastElementChild.selected=g.has(String(row.id));}
+    }
+    function resetForm(){
+        edit=null;form.reset();form.elements.scope_id.disabled=false;form.elements.host.disabled=false;form.elements.port.disabled=false;
+        $('save').textContent='创建草稿';modeChanged();choices();
+    }
+    function modeChanged(){
+        const v=form.elements.version.value;
+        if(v==='5')form.elements.mode.value='default';
+        form.elements.mode.disabled=v==='5';
+    }
+    function scopeChanged(){
+        scope.elements.native_machine_id.disabled=scope.elements.kind.value!=='machine';
+        scope.elements.native_machine_id.required=!scope.elements.native_machine_id.disabled;
+    }
+    function editDraft(row){
+        resetForm();edit=row;
+        for(const key of ['scope_id','name','host','port','version','mode','rate']){
+            if(key==='scope_id'&&!Array.from(form.elements.scope_id.options).some(o=>Number(o.value)===row.scope_id))
+                option(form.elements.scope_id,row.scope_id,row.scope_id+' · 已绑定');
+            form.elements[key].value=String(row[key]);
+        }
+        for(const o of form.elements.group_ids.options)o.selected=row.group_ids.includes(Number(o.value));
+        form.elements.scope_id.disabled=true;form.elements.host.disabled=true;form.elements.port.disabled=true;
+        modeChanged();$('save').textContent='保存草稿';form.scrollIntoView({block:'nearest'});
+    }
+    function action(td,label,fn){
+        const b=document.createElement('button');b.type='button';b.textContent=label;
+        b.addEventListener('click',()=>task(fn,b));td.append(b);
+    }
+    function render(nodes){
+        const body=$('rows');body.replaceChildren();
+        for(const row of nodes){
+            const tr=document.createElement('tr');
+            for(const value of [row.node_id+' · '+row.name,(row.native_machine_id??'单节点')+' / '+row.scope_id,
+                row.host+':'+row.port,'V'+row.version+' / '+row.mode+' / '+row.rate,row.state,
+                row.last_snapshot_at?new Date(row.last_snapshot_at*1000).toLocaleString():'—']){
+                const td=document.createElement('td');td.textContent=String(value);tr.append(td);
+            }
+            const td=document.createElement('td');
+            const mutate=async operation=>{
+                if(!window.confirm(operation+' 节点 '+row.node_id+'？此操作不代表已完成全部流量结算。'))return;
+                await request('/state',{scope_id:row.scope_id,node_id:row.node_id,revision:row.revision,action:operation});
+                resetForm();await refresh();
+            };
+            if(row.state==='draft')action(td,'编辑',()=>{editDraft(row);});
+            if(row.state==='draft'||row.state==='stopped')action(td,'启用',()=>mutate('enable'));
+            if(row.state==='enabled')action(td,'停止',()=>mutate('stop'));
+            if(row.state==='draft'||row.state==='stopped')action(td,'退役',()=>mutate('retire'));
+            tr.append(td);body.append(tr);
+        }
+    }
+    async function refresh(){
+        const [group,machine,scopes,nodes]=await Promise.all([
+            pages('/context?kind=group','items'),pages('/context?kind=machine','items'),
+            pages('/context?kind=scope','items'),pages('/index','nodes')
+        ]);
+        resources={group,machine,scope:scopes};choices();render(nodes);
+    }
+    async function task(fn,button){
+        if(busy)return;
+        busy=true;const current=epoch;if(button)button.disabled=true;
+        try{await fn();if(epoch===current)notice('操作完成');}
+        catch(e){if(epoch===current)notice(e.message||'操作失败');}
+        finally{if(epoch===current)busy=false;if(button)button.disabled=false;}
+    }
+    $('open').addEventListener('click',()=>{disconnect();dialog.showModal();});
+    $('close').addEventListener('click',()=>dialog.close());
+    dialog.addEventListener('close',disconnect);
+    scope.elements.kind.addEventListener('change',scopeChanged);
+    form.elements.version.addEventListener('change',modeChanged);
+    connect.addEventListener('submit',e=>{
+        e.preventDefault();task(async()=>{
+            token=connect.elements.token.value.trim().replace(/^Bearer\s+/i,'');
+            connect.elements.token.value='';await refresh();$('content').hidden=false;scopeChanged();
+        },e.submitter);
+    });
+    scope.addEventListener('submit',e=>{
+        e.preventDefault();task(async()=>{
+            clearSecret();const data={name:scope.elements.name.value.trim(),kind:scope.elements.kind.value};
+            if(data.kind==='machine')data.native_machine_id=xsePositive(scope.elements.native_machine_id.value);
+            const result=await request('/scope/create',data);
+            if(!/^[a-f0-9]{64}$/.test(result.token))throw Error('凭证返回异常');
+            $('secret').value=result.token;$('secret-box').hidden=false;
+            await refresh();form.elements.scope_id.value=String(result.scope_id);
+        },e.submitter);
+    });
+    form.addEventListener('submit',e=>{
+        e.preventDefault();task(async()=>{
+            const data={scope_id:xsePositive(form.elements.scope_id.value),name:form.elements.name.value.trim(),
+                version:Number(form.elements.version.value),mode:form.elements.mode.value,rate:form.elements.rate.value,
+                group_ids:Array.from(form.elements.group_ids.selectedOptions,o=>xsePositive(o.value))};
+            if(edit){data.node_id=edit.node_id;data.revision=edit.revision;await request('/edit',data);}
+            else{data.host=form.elements.host.value.trim();data.port=xsePositive(form.elements.port.value);await request('/create',data);}
+            resetForm();await refresh();
+        },e.submitter);
+    });
+    $('reset').addEventListener('click',resetForm);
+    $('refresh').addEventListener('click',()=>task(refresh,$('refresh')));
+    $('clear').addEventListener('click',clearSecret);
+    $('copy').addEventListener('click',()=>task(async()=>{if($('secret').value)await navigator.clipboard.writeText($('secret').value);},$('copy')));
+})();

@@ -39,6 +39,13 @@ final class NativeControlController
             'billing_enabled'=>filter_var(config('snell-extension.native_billing_preview',false),FILTER_VALIDATE_BOOLEAN),
         ]);
     }
+    public function productCreateScope(Request $r)
+    {
+        NativeProductController::gate();
+        $r->validate(['kind'=>'required|in:node,machine','native_machine_id'=>'required_if:kind,machine|sometimes|integer|min:1']);
+        abort_if(($r->input('kind')==='machine')!==$r->has('native_machine_id'),422,'Native Machine identity required only for machine scope');
+        return $this->createScope($r);
+    }
     public function createScope(Request $r)
     {
         self::gate();
