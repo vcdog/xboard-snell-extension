@@ -875,7 +875,7 @@
     },
     "m69": {
       "stage": "r1_machine_supervisor_acceptance",
-      "node_candidate": "67a1e101951511674d72adb98684cf97365267bf",
+      "node_candidate": "b5e88fec4aae09c51a3ab4e75bce12600cea28f9",
       "panel_runtime_candidate": "1fec85b98872fbe5d2af9c732e6472b242c54893",
       "core": "7c011db9784758099c8ad24f2d728a2b11fc7088",
       "node_ci_run": null,
