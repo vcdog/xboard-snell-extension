@@ -46,8 +46,14 @@ if($argv[1]==='seed-product'){
     $ordinary=User::findOrFail(15)->createToken('xse-product-ci-ordinary')->plainTextToken;
     umask(0077);file_put_contents($file,json_encode(['admin_token'=>$admin,'ordinary_token'=>$ordinary,'subscription_token'=>User::findOrFail(14)->token,'ordinary_subscription_token'=>User::findOrFail(15)->token],JSON_THROW_ON_ERROR),LOCK_EX);chmod($file,0600);
 }elseif($argv[1]==='verify-product'){
-    $b=DB::table('xse_native_nodes')->where('product_managed',true)->first();
-    $managedCount=(int)DB::table('xse_native_nodes')->where('product_managed',true)->count();
+    // The Go job runs the single-node and 16-node Machine tests against
+    // the same disposable database. Verify only this fixture's unique scope,
+    // not the global product-managed binding count.
+    $b=DB::table('xse_native_nodes as b')->join('v2_server as n','n.id','=','b.node_id')
+        ->where('b.product_managed',true)->where('n.name','m6 product fixture edited')
+        ->select('b.*')->first();
+    $managedCount=$b?(int)DB::table('xse_native_nodes')->where('scope_id',$b->scope_id)
+        ->where('product_managed',true)->count():0;
     $lifecycleOk=$b&&$managedCount===1&&(int)$b->product_revision===5&&
         (int)$b->product_activated_at>0&&(int)$b->product_retired_at>0&&!(bool)$b->enabled&&(bool)$b->billing_enabled;
     expect((bool)$lifecycleOk,'managed node lifecycle and retirement retained'.($lifecycleOk?'':'; evidence='.
