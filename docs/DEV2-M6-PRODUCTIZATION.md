@@ -60,3 +60,6 @@ M6.9-R1 Machine capacity is a live-slot ceiling, not a lifetime node-creation ce
 M6.9-R1 also fixes Machine slot lifecycle: the 16-slot cap counts non-retired bindings, so retirement releases a slot while preserving the tombstone, grants and historical statistics. The native Machine HTTP fixture now retires two bindings, creates a replacement in the released capacity, and verifies old node statistics remain available after Machine deletion.
 
 The child-snapshot capture test now validates the scope ID through a value initialized before the concurrent response observer; this fixes a Go compile-time closure reference error. Node pin: ea3bf9f49f0bd3eb7bc8e5aadca93da43120531b. The previous 4cdaa CI run is rejected as compile-failed and is not acceptance evidence.
+
+## M6.9 test matrix decision (2026-12-03)
+All subsequent M6.9 CI and UAT runs use one supported target: MariaDB 10.7.3 plus the Redis 8.10.3 embedded in the pinned Xboard image, Unix socket only (TCP port disabled). Redis 6.2.17 is removed from the active M6.9 HTTP workflow and is not a required or optional acceptance target. Historical earlier Redis 6.2.17 results remain historical evidence only; they do not drive current release acceptance.

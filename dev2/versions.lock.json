@@ -897,7 +897,11 @@
         "native ARM64 host and live isolated UAT",
         "M6.9-R2 through R6"
       ],
-      "machine_slot_replacement_verified": false
+      "machine_slot_replacement_verified": false,
+      "redis_test_target": "MariaDB 10.7.3 + Redis 8.10.3 Unix Socket",
+      "redis_6_2_17_testing": false,
+      "redis_matrix_single_target": true,
+      "note": "Per user instruction on 2026-12-03, all subsequent M6.9 CI/UAT uses only MariaDB 10.7.3 + the embedded Xboard Redis 8.10.3 Unix socket. Redis 6.2.17 is excluded from the active M6.9 workflow."
     }
   }
 }

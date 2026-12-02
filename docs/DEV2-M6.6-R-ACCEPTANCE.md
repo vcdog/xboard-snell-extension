@@ -41,3 +41,6 @@ The gate refuses production, mismatched CI head, pending migration/HTTP and unve
 Native ARM64 host, real-host UAT, actual public ingress security and real Surge/Mihomo client verification, multi-process Laravel Machine scale/limit acceptance, browser React integration and production/tag approval remain M6.9 or later. No production deployment, published subscription, auto-update, release or tag was made in this acceptance.
 
 The M6.6-R R1–R8 planned preview code and fixed CI acceptance are complete. The compiled gate permits only a verified isolated UAT artifact; it does not certify a live host or production readiness. No formal tag or Release has been created.
+
+## M6.9 environment selection
+Per the project owner's 2026-12-03 instruction, all remaining M6.9 testing is standardized on MariaDB 10.7.3 + embedded Redis 8.10.3 Unix socket from the pinned Xboard image. Redis 6.2.17 has been removed from the active HTTP workflow. The Redis 6.2.17 CI run remains historical and is not repeated or used as a future acceptance gate.

@@ -7,13 +7,9 @@ permissions:
   contents: read
 jobs:
   laravel-mariadb-http:
-    name: Laravel MariaDB HTTP (${{ matrix.redis_mode }})
+    name: Laravel MariaDB HTTP (MariaDB 10.7.3 + Redis 8.10.3 Unix Socket)
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        redis_mode: [tcp-6.2.17, socket-8.10.3]
     services:
       mysql:
         image: mariadb:10.7.3
@@ -28,15 +24,6 @@ jobs:
           --health-cmd="mysqladmin ping -h localhost"
           --health-interval=5s
           --health-timeout=5s
-          --health-retries=20
-      redis:
-        image: ${{ matrix.redis_mode == 'tcp-6.2.17' && 'redis:6.2.17-alpine' || '' }}
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd="redis-cli ping"
-          --health-interval=5s
-          --health-timeout=3s
           --health-retries=20
     env:
       XSE_HTTP_CI: '1'
@@ -91,14 +78,7 @@ jobs:
           php-version: '8.3'
           extensions: pdo_mysql, redis, mbstring, curl, xml, zip, intl, pcntl, posix, sockets, gd, bcmath
           tools: composer:v2
-      - name: Select Redis TCP fixture
-        if: matrix.redis_mode == 'tcp-6.2.17'
-        run: |
-          echo 'REDIS_HOST=127.0.0.1' >> "$GITHUB_ENV"
-          echo 'REDIS_PORT=6379' >> "$GITHUB_ENV"
-          echo 'XSE_CI_REDIS_EXPECTED=6.2.17' >> "$GITHUB_ENV"
       - name: Start isolated Redis 8.10.3 Unix socket from Xboard image
-        if: matrix.redis_mode == 'socket-8.10.3'
         run: bash scripts/ci-redis-socket.sh
       - run: php panel/tests/native_http_fixture.php preflight
       - run: python3 panel/apply.py upstream-panel --backup "$RUNNER_TEMP/xse-backup" --apply
@@ -258,5 +238,5 @@ jobs:
           python3 panel/tests/native_machine_product_e2e.py "$RUNNER_TEMP/xse-product.json"
           python3 panel/tests/native_ingress_product_e2e.py "$RUNNER_TEMP/xse-product.json"
       - name: Remove disposable Redis socket container
-        if: always() && matrix.redis_mode == 'socket-8.10.3'
+        if: always()
         run: docker rm -f xse-redis-socket-ci || true
