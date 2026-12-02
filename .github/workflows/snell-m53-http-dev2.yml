@@ -175,6 +175,21 @@ jobs:
           done
           (cd upstream-node && XSE_HTTP_FIXTURE="$RUNNER_TEMP/xse-watch.json" bash scripts/snell-dev2-node-psk.sh ../upstream-core)
           php panel/tests/native_http_fixture.php verify-watch upstream-panel "$RUNNER_TEMP/xse-watch.json"
+      - name: Native-compatible mixed protocol HTTP and native job acceptance
+        shell: bash
+        env:
+          XSE_BILLING_MODE: 'native_compatible'
+          XSE_NATIVE_PERIOD_FENCE: 'false'
+          XSE_NATIVE_BILLING_USERS: '10'
+          APP_URL: http://127.0.0.1:18085
+        run: |
+          set -euo pipefail
+          php panel/tests/native_http_fixture.php seed-compat upstream-panel "$RUNNER_TEMP/xse-compat.json"
+          (cd upstream-panel && exec php artisan serve --host=127.0.0.1 --port=18085 --no-reload) > "$RUNNER_TEMP/xse-compat.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; rm -f "$RUNNER_TEMP/xse-compat.json"' EXIT
+          python3 panel/tests/native_http_e2e.py "$RUNNER_TEMP/xse-compat.json" compat
+          php panel/tests/native_http_fixture.php verify-compat upstream-panel "$RUNNER_TEMP/xse-compat.json"
       - name: Remove disposable Redis socket container
         if: always() && matrix.redis_mode == 'socket-8.10.3'
         run: docker rm -f xse-redis-socket-ci || true

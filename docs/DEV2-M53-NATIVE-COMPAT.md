@@ -14,3 +14,5 @@ XSE_BILLING_MODE=native_compatible is the default profile, NOT an enable switch.
 ## Work order
 R1/R9 mode and ledger boundaries; R2 native rate/hook/stat semantics; R3 real mixed protocol test; R4 quota events; R5/R6 scoped device adapter and real user ID mapping; R7 purchase/renew/change/reset/ban; R8 crash/reconciliation; R10 configuration/migration profiles; R11 regression. M6 product runtime/subscriptions, M7 real clients and performance/security, M8 installer/release, M9 live UAT/rollback.
 All-protocol hard quota and universal atomic IP admission are deferred enhancements. Fixed-rate only at R1. Time-based rates, traffic hooks, device synchronization, mixed protocol live tests and production rollout not complete.
+
+R3 first acceptance: actual original VLESS HTTP report endpoint dispatches original Xboard jobs (sync queue in disposable fixture); Snell scoped HTTP settlement debits the same user. Verify native daily stats, raw per-node totals, idempotent receipt, native pending quota set and both authorization views on exhaustion. This is HTTP/job integration, not yet actual VLESS data-plane client and runtime. CI pending.

@@ -17,7 +17,8 @@ if path.parent != Path(os.environ["RUNNER_TEMP"]).resolve() or path.stat().st_mo
     raise SystemExit("unsafe fixture file")
 f = json.loads(path.read_text())
 BARRIER_MODE = len(sys.argv) == 3 and sys.argv[2] == "barrier"
-BASE = "http://127.0.0.1:%s/api/v2" % (18081 if BARRIER_MODE else 18080)
+COMPAT_MODE = len(sys.argv) == 3 and sys.argv[2] == "compat"
+BASE = "http://127.0.0.1:%s/api/v2" % (18085 if COMPAT_MODE else 18081 if BARRIER_MODE else 18080)
 NODE = "/server/snell/native"
 ADMIN = "/xse-ci-admin"
 def call(route, token=None, data=None, expected=200):
@@ -71,6 +72,38 @@ def settle(data, status=200):
 def monthly(kind, uid):
     return call(ADMIN + "/snell/native/monthly?" + urllib.parse.urlencode(
         {"kind": kind, "id": uid, "month": f["month"]}), f["admin_token"])
+
+if COMPAT_MODE:
+    def scoped(route, data, expected=200):
+        return call(NODE+route,f["scope_token"],dict(data,node_id=17),expected)
+    def snap(**extra):
+        return scoped("/snapshot",dict(nonce=secrets.token_hex(16),billing=True,**extra))
+    def native(route, data=None):
+        q=urllib.parse.urlencode({"node_id":18,"token":f["native_token"]})
+        return call("/server/"+route+"?"+q,data=data)
+    deadline=time.monotonic()+30
+    while True:
+        try:
+            call(NODE+"/inventory",None,{},401)
+            break
+        except urllib.error.URLError:
+            if time.monotonic()>=deadline:raise
+            time.sleep(.2)
+    g=snap()["users"]
+    check(len(g)==1 and g[0]["id"]==10 and "quota_raw_limit" not in g[0],"mixed user eligible in compatible mode without quota reservation")
+    scoped("/snapshot",{"nonce":secrets.token_hex(16),"billing":True,"reset_drain":True},409)
+    native("report",{"traffic":{"10":[10,10]}})
+    check(snap()["users"]==g,"native debit retains valid Snell authorization")
+    req={"report_id":secrets.token_hex(16),"rows":[row(10,10,10)],"grants":{"10":g[0]["grant_id"]},"isolate":True}
+    check(scoped("/settle",req)["charged"] and scoped("/settle",req)["status"]=="duplicate","mixed Snell debit and lost ACK are idempotent")
+    check(snap()["users"]==g,"same account remains below shared quota")
+    final=dict(req,report_id=secrets.token_hex(16),rows=[row(10,5,5)])
+    check(scoped("/settle",final)["charged"],"Snell exhausts remaining native quota")
+    check(snap()["users"]==[],"Snell snapshot sees shared quota exhausted")
+    users=native("user")
+    check(users=={"users":[]} or isinstance(users,dict) and users.get("users")==[],"native VLESS authorization sees same exhausted quota")
+    print("PASS actual original native VLESS HTTP report and Snell settlement share quota",flush=True)
+    sys.exit(0)
 
 if BARRIER_MODE:
     tokens = f["scope_tokens"]
