@@ -34,4 +34,12 @@ Use synthetic allowlisted users, independent scope tokens, test nodes, state dir
 
 ## 5. Outstanding release gates
 
-Actual two-Go-node reset; unproven crash recovery; integrated byte gate with durable allowance recovery; native protocol coexistence; scoped realtime revocation; distributed device/IP admission; persistent-media power-cut test; runtime/installer and actual UAT deployment/rollback rehearsal. All remain blockers for production.
+Verified in isolated CI: actual two-Go-node weighted quota and reset barrier; clean restart with one-time owner handoff; real ENOSPC on bounded tmpfs. Still required: dirty crash recovery policy and proof; native protocol coexistence; scoped WebSocket scale and ingress acceptance and actual Workerman joint acceptance; distributed device/IP admission; persistent-media power-cut test; production-scale throughput; runtime/installer and actual UAT deployment/rollback rehearsal. No live UAT or production readiness.
+
+## 6. Additional M5.3 recovery and notification gates
+
+Migrations 000013 (immutable owner handoff history) and 000014 (recovery-owner lookup index) must be included in migration review. Preserve the complete private node accounting directory and its ownership; never copy a clean state into a second active directory or restore a stale state as an ordinary rollback. A clean restart consumes its marker before requesting one-time SQL ownership transfer. Dirty state, failed handoff or unknown reports must remain blocked pending reviewed recovery.
+
+Administrator recovery inspection: GET /api/v2/{admin-prefix}/snell/native/quota/recovery with scope_id, node_id and instance_id, optional user_id, after and limit. Outstanding bytes represent reservation capacity, not measured lost usage. Do not infer that the old process is dead from timestamps or release funds automatically.
+
+XSE_NATIVE_WATCH defaults false. The optional separate `snell:native-watch --port=8077` worker listens only on loopback; any future UAT TLS ingress must route exactly `/api/v2/server/snell/native/watch`, preserve upgrade and Authorization headers, use the same verified HTTPS origin as control, and avoid recording bearer credentials. Do not publish the worker port directly or replace the ordinary Xboard ws-server. The node uses an explicitly enabled WatchPreview client. Hints are not grants; HTTPS snapshots and lease expiry remain authoritative. The current worker uses a one-second bounded SQL fingerprint scan, not a replayable event stream; benchmark database cost and reconnect/failure behavior before enabling in live UAT.

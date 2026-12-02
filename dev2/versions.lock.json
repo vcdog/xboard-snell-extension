@@ -371,8 +371,9 @@
       "archive_scheduled": true,
       "mixed_user_isolation_verified": true,
       "monotonic_sql_period_fence_verified": true,
-      "pre_reset_cross_node_drain_barrier": false,
-      "real_laravel_http_panel_verified": true
+      "pre_reset_cross_node_drain_barrier": true,
+      "real_laravel_http_panel_verified": true,
+      "snell_isolated_hard_quota_verified": true
     },
     "round4": {
       "scheduler": {
@@ -541,7 +542,8 @@
       "read_only_preflight_candidate": true,
       "runbook": "docs/DEV2-M53-UAT-RUNBOOK.md",
       "actual_deployment": false,
-      "actual_rollback_rehearsal": false
+      "actual_rollback_rehearsal": false,
+      "read_only_preflight_ci_verified": true
     },
     "watch": {
       "panel_candidate": "ce8cbf5f07e1e0a8ce6aaad6eedf97ac48bbce2f",
@@ -549,7 +551,34 @@
       "default_enabled": false,
       "read_only_fingerprint_seconds": 1,
       "actual_workerman_verified": false,
-      "production_ready": false
-    }
+      "production_ready": false,
+      "panel_matrix_verified": true,
+      "panel_matrix_run_id": 46810743616,
+      "node_contract_verified": true,
+      "node_run_id": 46810973970,
+      "actual_workerman_run_id": 46811020619,
+      "notification_only": true,
+      "event_replay": false,
+      "scale_verified": false
+    },
+    "quota_recovery": {
+      "panel_commit": "e830bd67f0b964f823073813c8e89897e2fe9519",
+      "matrix_run_id": 46811149501,
+      "sql_verified": true,
+      "read_only": true,
+      "actual_http_auth_acceptance": false,
+      "automatic_release": false,
+      "uncheckpointed_bytes_known": false
+    },
+    "remaining_release_gates": [
+      "actual Workerman/real node WSS joint acceptance",
+      "dirty crash before final checkpoint, including crash during handoff; audited recovery policy",
+      "ordinary native-protocol shared weighted quota coordination",
+      "global device/IP atomic admission",
+      "WebSocket scale, failure and live ingress acceptance",
+      "persistent-media power-cut test",
+      "production-scale throughput and latency",
+      "independent runtime installer; live UAT deployment and rollback rehearsal"
+    ]
   }
 }
