@@ -303,6 +303,7 @@ final class NativeControlController
             'adjustment.download'=>'required_with:adjustment|integer|min:0|max:1099511627776',
             'reason'=>'required|string|max:500']);
         $a=$v['adjustment']??null;
+        abort_if(($v['action']==='adjusted')!==($a!==null)||($a!==null&&count($a)!==4),422,'Invalid historical adjustment');
         if($a!==null)$a=['policy_hash'=>$a['policy_hash'],'rate_units'=>(int)$a['rate_units'],'upload'=>(int)$a['upload'],'download'=>(int)$a['download']];
         try {
             return self::reply(NativeHistoricalReview::resolve((int)$v['scope_id'],$v['report_id'],(int)$v['user_id'],

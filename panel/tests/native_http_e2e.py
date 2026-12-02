@@ -211,6 +211,10 @@ decision = {"scope_id": 1, "report_id": late["report_id"], "user_id": 1,
     "digest": evidence["digest"], "action": "historical", "record_day": f["day"], "reason": "fixture historical review"}
 route = ADMIN + "/snell/native/reconciliation/resolve"
 call(route, f["ordinary_token"], decision, 403)
+call(route, f["admin_token"], dict(decision, adjustment=[]), 422)
+call(route, f["admin_token"], dict(decision, action="adjusted"), 422)
+call(route, f["admin_token"], dict(decision, action="adjusted", adjustment={"policy_hash":"0"*64,"rate_units":200,"upload":2,"download":3}), 409)
+check(True, "adjustment parameter and fixed grant rejection")
 review = call(route, f["admin_token"], decision)
 again = call(route, f["admin_token"], decision)
 check(review["id"] == again["id"] and review["operator_id"] == 3, "real admin historical decision and retry")

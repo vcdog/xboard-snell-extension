@@ -32,3 +32,23 @@ R4 native event adapter: the original NodeSyncService and check:traffic-exceeded
 R9/R10 dependency boundary: read-only NativeStrictEvidence guards historical fences, barriers, grants and reservations. Compatible admission/settlement/device/observation no longer calls strict execution classes. Compatible watch omits strict targets and generations. Mandatory evidence roots retained; strict execution target/handoff tables can be absent during compatible operations (matrix test temporarily renames them in disposable DB). Native-compatible reset refreshes the same locked native user model, preserving OrderService pending plan fields while reading real current counters. Native order reset failures in in-transaction purchase/reset paths cannot falsely complete a compatible preview order. Ordinary users retain original native behavior. Post-commit optional order-event reset and strict order integration remain separate acceptance gates. CI pending.
 
 R7 lifecycle candidate: isolated native user order/save, native administrator order/paid and real OrderHandleJob for new purchase, renewal, plan change, reset package, lifetime purchase, lifetime-to-period; original manual reset, admin ban/unban, expiry, resetSecret. Verify quota/limits/groups, grant stability/rotation, raw node counters, old-period reconciliation and native history. Additional service fixture tests stale model reset exact counters and rollback on a failing native reset hook. No real payment provider or Horizon scheduler test; optional post-commit order reset events and strict-mode order coordination not yet accepted. Both Redis variants run the full lifecycle. CI pending.
+
+
+## 2026-12-02 — M5.3-R acceptance checkpoint
+
+The previous incremental "pending" notes are historical, not the latest status. Verified code baseline: panel `02f99e944e8a6bef3aa9560aa7e9091ff4a2e333`, Node `3e22971f4cd40ed1d87852faa6bca77c1353ed61`, unchanged core `7c011db9784758099c8ad24f2d728a2b11fc7088`.
+
+| Area | Verified evidence |
+| --- | --- |
+| Mixed actual VLESS/Snell wire, native quota and device state, drain ACK repair | panel HTTP 46833840753, Node 46833513379 |
+| Report-time rate, reviewed pure traffic transforms, immutable effects and retry | panel matrix 46833840966 |
+| Native observer and original check:traffic-exceeded -> scoped WebSocket hint | panel HTTP 46835651270 (both Redis transports), Node 46835600172 |
+| Original purchase, renewal, upgrade, reset package, lifetime and periodic conversion; expiry, ban, UUID reset | panel HTTP 46835472895 and 46835651270 |
+| Configured native order reset once, transaction rollback including expiry/balance | panel HTTP 46836100958 and 46836265725 |
+| Compatible execution independent of strict target/handoff tables, historical evidence retained | panel matrix 46836265654 |
+| Reviewed enhanced historical adjustment, original evidence retained, no current quota debit, immutable retry | panel matrix 46836265654 |
+| Full baseline acceptance | matrix 46836265654 (6 jobs), HTTP 46836265725 (2 jobs), build 46836265592 (1 job), all successful |
+
+The compatible profile is the intended default architecture, **not an automatic enable switch**. All preview gates remain disabled by default. Optional time-rate and pure-filter paths require explicit enablement and reviewed filter revision. Migration 000015 adds immutable settlement effects; 000016 adds immutable reviewed historical effects. Admin action adjusted requires original policy hash, approved integer rate units and transformed bytes, date, operator, digest and reason. It posts historical statistics only, never current user quota, and never reruns a changed plugin. The final parameter-validation hardening and its negative HTTP cases require their own new CI; do not conflate this commit with the already-green baseline.
+
+Remaining boundary: native-compatible shared quota and IP state are eventual, not cross-protocol hard reservation/atomic device admission. Strict isolated preview remains preserved; strict native order/barrier coordination is not yet accepted for live use. No online profile conversion. The isolated wire fixture calls original VLESS report/user endpoints with measured traffic, not a full production VLESS scheduler. Real payment-provider callbacks and asynchronous Horizon scheduling, actual client/ingress load, persistent-media crash before checkpoint, live UAT deployment and rollback remain unverified. No production readiness claim. Do not start M6 release work until the final M5.3-R acceptance gate is green and these boundaries are explicitly carried into the rollout plan.
