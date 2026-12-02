@@ -283,12 +283,13 @@ if($driver==='mysql'){
     $db->addConnection(['driver'=>'mysql','host'=>'127.0.0.1','port'=>3306,
         'database'=>'xse_billing_ci','username'=>'root','password'=>$ddlPassword,
         'charset'=>'utf8mb4','collation'=>'utf8mb4_unicode_ci','strict'=>true,'prefix'=>''],'fence_ddl');
+    $applicationConnection=DB::getDefaultConnection();
     try{
         DB::setDefaultConnection('fence_ddl');
         NativePeriodFence::install();NativePeriodFence::install();
     }finally{
         DB::disconnect('fence_ddl');
-        DB::setDefaultConnection('mysql');
+        DB::setDefaultConnection($applicationConnection);
     }
     check(str_starts_with((string)DB::selectOne('SELECT CURRENT_USER() AS account')->account,'xse_ci@'),'application settlement remains unprivileged after trigger installation');
 }else{NativePeriodFence::install();NativePeriodFence::install();}
