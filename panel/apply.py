@@ -79,16 +79,16 @@ def patches(root):
         ("'prefix' => 'server/manage'", "'prefix' => 'server/manage',\n                'middleware' => [\\App\\SnellExtension\\NativeGuard::class]")])
     patch('app/Http/Routes/V2/ServerRoute.php',[
         ("        $router->group([\n            'prefix' => 'server/machine',", '''        // Native PSK preview uses separately scoped bearer credentials.
-        $router->post('server/snell/native/inventory', [\\App\\SnellExtension\\NativeControlController::class, 'inventory'])->middleware('throttle:120,1');
-        $router->post('server/snell/native/billing/summary', [\\App\\SnellExtension\\NativeControlController::class, 'billingSummary'])->middleware('throttle:120,1');
-        $router->post('server/snell/native/snapshot', [\\App\\SnellExtension\\NativeControlController::class, 'snapshot'])->middleware('throttle:120,1');
-        $router->post('server/snell/native/ingress/ready', [\\App\\SnellExtension\\NativeControlController::class, 'ingressReady'])->middleware('throttle:120,1');
-        $router->post('server/snell/native/devices', [\\App\\SnellExtension\\NativeControlController::class, 'devices'])->middleware('throttle:120,1');
-        $router->post('server/snell/native/report', [\\App\\SnellExtension\\NativeControlController::class, 'report'])->middleware('throttle:120,1');
-        $router->post('server/snell/native/settle', [\\App\\SnellExtension\\NativeControlController::class, 'settle'])->middleware('throttle:360,1');
-        $router->post('server/snell/native/quota/handoff', [\\App\\SnellExtension\\NativeControlController::class, 'quotaHandoff'])->middleware('throttle:120,1');
-        $router->post('server/snell/native/drain/targets', [\\App\\SnellExtension\\NativeControlController::class, 'drainTargets'])->middleware('throttle:120,1');
-        $router->post('server/snell/native/drain/ack', [\\App\\SnellExtension\\NativeControlController::class, 'drainAck'])->middleware('throttle:120,1');
+        $router->post('server/snell/native/inventory', [\\App\\SnellExtension\\NativeControlController::class, 'inventory']);
+        $router->post('server/snell/native/billing/summary', [\\App\\SnellExtension\\NativeControlController::class, 'billingSummary']);
+        $router->post('server/snell/native/snapshot', [\\App\\SnellExtension\\NativeControlController::class, 'snapshot']);
+        $router->post('server/snell/native/ingress/ready', [\\App\\SnellExtension\\NativeControlController::class, 'ingressReady']);
+        $router->post('server/snell/native/devices', [\\App\\SnellExtension\\NativeControlController::class, 'devices']);
+        $router->post('server/snell/native/report', [\\App\\SnellExtension\\NativeControlController::class, 'report']);
+        $router->post('server/snell/native/settle', [\\App\\SnellExtension\\NativeControlController::class, 'settle']);
+        $router->post('server/snell/native/quota/handoff', [\\App\\SnellExtension\\NativeControlController::class, 'quotaHandoff']);
+        $router->post('server/snell/native/drain/targets', [\\App\\SnellExtension\\NativeControlController::class, 'drainTargets']);
+        $router->post('server/snell/native/drain/ack', [\\App\\SnellExtension\\NativeControlController::class, 'drainAck']);
         // Separate scoped bearer credentials; never use the global server token.
         $router->post('server/snell/register', [\\App\\SnellExtension\\AgentController::class, 'register'])->middleware('throttle:10,1');
         $router->post('server/snell/sync', [\\App\\SnellExtension\\AgentController::class, 'sync'])->middleware('throttle:120,1');

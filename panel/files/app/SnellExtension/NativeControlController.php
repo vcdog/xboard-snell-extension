@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 
 final class NativeControlController
 {
@@ -21,13 +22,21 @@ final class NativeControlController
     {
         return response()->json($data)->header('Cache-Control','no-store, private');
     }
-    private static function scope(Request $r): object
+    /** Scope and operation buckets prevent IP-shared throttles starving Machine inventory. */
+    private static function scope(Request $r, string $bucket='control', int $limit=120): object
     {
         self::gate();
         $token = $r->bearerToken();
         abort_unless(is_string($token) && preg_match('/^[a-f0-9]{64}$/D',$token),401);
         $scope = DB::table('xse_native_scopes')->where('token_hash',hash('sha256',$token))->lockForUpdate()->first();
         abort_unless($scope && $scope->enabled,403);
+        abort_unless(preg_match('/^[a-z][a-z0-9-]{0,31}$/D',$bucket) && $limit>=1 && $limit<=1200,500);
+        $key='snell-native:scope:'.(int)$scope->id.':'.$bucket;
+        if(RateLimiter::tooManyAttempts($key,$limit)){
+            $retry=max(1,RateLimiter::availableIn($key));
+            abort(response()->json(['message'=>'Too Many Attempts.','retry_after'=>$retry],429)->header('Retry-After',(string)$retry)->header('Cache-Control','no-store, private'));
+        }
+        RateLimiter::hit($key,60);
         return $scope;
     }
     public function index()
@@ -149,7 +158,7 @@ final class NativeControlController
     public function inventory(Request $r)
     {
         return DB::transaction(function()use($r){
-            $s=self::scope($r);
+            $s=self::scope($r,'inventory',120);
             $nodes=DB::table('xse_native_nodes')->where('scope_id',$s->id)->where('enabled',true)->orderBy('node_id')->pluck('node_id')->map(fn($id)=>(int)$id)->all();
             if(NativeProductMachine::id($s)!==null){
                 // This is admission inventory only; the settlement credential
@@ -170,7 +179,7 @@ final class NativeControlController
         $v=$r->validate(['node_ids'=>'required|array|min:1|max:16','node_ids.*'=>'required|integer|min:1|distinct',
             'month'=>['sometimes','required','date_format:Y-m','regex:/^20[0-9]{2}-(0[1-9]|1[0-2])$/D']]);
         return DB::transaction(function()use($r,$v){
-            $s=self::scope($r);
+            $s=self::scope($r,'billing-summary',120);
             $ids=array_map('intval',$v['node_ids']);sort($ids,SORT_NUMERIC);
             $bindings=DB::table('xse_native_nodes as b')->join('v2_server as n','n.id','=','b.node_id')
                 ->where('b.scope_id',$s->id)->whereIn('b.node_id',$ids)->where('b.product_managed',true)
@@ -195,7 +204,7 @@ final class NativeControlController
         self::gate();
         $v=$r->validate(['node_id'=>'required|integer|min:1','nonce'=>'required|regex:/^[a-f0-9]{32}$/D','billing'=>'sometimes|boolean','reset_drain'=>'sometimes|boolean','quota_reservation'=>'sometimes|boolean','quota_instance'=>'sometimes|regex:/^[a-f0-9]{32}$/D','ingress_ip'=>'sometimes|required|string|max:15']);
         return DB::transaction(function()use($r,$v){
-            $s=self::scope($r);
+            $s=self::scope($r,'snapshot',240);
             $b=DB::table('xse_native_nodes')->where('scope_id',$s->id)->where('node_id',$v['node_id'])->where('enabled',true)->first();
             abort_unless($b,404);
             $n=Server::where('type','snell')->lockForUpdate()->find($b->node_id);
@@ -260,7 +269,7 @@ final class NativeControlController
             'listen_ip'=>'required|string|max:15','user_ids'=>'present|array|max:2000',
             'user_ids.*'=>'required|integer|min:1|distinct']);
         return DB::transaction(function()use($r,$v){
-            $s=self::scope($r);
+            $s=self::scope($r,'ingress-ready',240);
             NativeProductIngress::readyLocked($s,$v);
             return self::reply(['ok'=>true]);
         },3);
@@ -273,7 +282,7 @@ final class NativeControlController
         // Redis is an observational state store; do not retry a mixed SQL /
         // Redis transaction automatically. Next complete report repairs state.
         return DB::transaction(function()use($r,$v){
-            $s=self::scope($r);
+            $s=self::scope($r,'devices',120);
             try{return self::reply(NativeDeviceAdapter::syncLocked((int)$s->id,(int)$v['node_id'],$v['rows']));}
             catch(\InvalidArgumentException $e){abort(422,'Invalid device state');}
             catch(\DomainException $e){abort(409,'Device scope or policy conflict');}
@@ -285,7 +294,7 @@ final class NativeControlController
         abort_if(strlen($r->getContent())>524288,413);
         $v=$r->validate(['node_id'=>'required|integer|min:1','report_id'=>'required|regex:/^[a-f0-9]{32}$/D','rows'=>'required|array|min:1|max:2000']);
         return DB::transaction(function()use($r,$v){
-            $s=self::scope($r);
+            $s=self::scope($r,'report',240);
             try {
                 $receipt=NativeReceipt::recordLocked((int)$s->id,(int)$v['node_id'],$v['report_id'],$v['rows']);
             } catch (\InvalidArgumentException $e) { abort(422,'Invalid report'); }
@@ -303,7 +312,7 @@ final class NativeControlController
             'rows'=>'required|array|min:1|max:2000','grants'=>'required|array|min:1|max:2000','isolate'=>'sometimes|boolean']);
         try {
             return DB::transaction(function()use($r,$v){
-                $s=self::scope($r);
+                $s=self::scope($r,'settle',480);
                 try {$receipt=NativeBilling::settleLocked((int)$s->id,(int)$v['node_id'],$v['report_id'],$v['rows'],$v['grants'],!empty($v['isolate']));}
                 catch (NativeBillingPeriodConflict $e){throw $e;}
                 catch (\InvalidArgumentException $e){abort(422,'Invalid billing report');}
@@ -315,7 +324,7 @@ final class NativeControlController
             // The debit transaction has completely rolled back. Preserve
             // evidence in a separate authenticated transaction, NOT an ACK.
             return DB::transaction(function()use($r,$v){
-                $s=self::scope($r);
+                $s=self::scope($r,'settle-reconciliation',120);
                 try{NativeReconciliation::stageLocked((int)$s->id,(int)$v['node_id'],$v['report_id'],$v['rows'],$v['grants']);}
                 catch(\InvalidArgumentException $e){abort(422,'Invalid reconciliation report');}
                 catch(\DomainException $e){abort(409,'Reconciliation conflict');}
@@ -350,7 +359,7 @@ final class NativeControlController
         $v=$r->validate(['node_id'=>'required|integer|min:1','from_instance'=>'required|regex:/^[a-f0-9]{32}$/D',
             'to_instance'=>'required|regex:/^[a-f0-9]{32}$/D','proofs'=>'present|array|max:2000']);
         return DB::transaction(function()use($r,$v){
-            $s=self::scope($r);
+            $s=self::scope($r,'quota-handoff',240);
             try{return self::reply(NativeQuotaReservation::handoffLocked((int)$s->id,(int)$v['node_id'],
                 $v['from_instance'],$v['to_instance'],$v['proofs']));}
             catch(\InvalidArgumentException $e){abort(422,'Invalid quota handoff proof');}
@@ -361,7 +370,7 @@ final class NativeControlController
     {
         $v=$r->validate(['node_id'=>'required|integer|min:1']);
         return DB::transaction(function()use($r,$v){
-            $s=self::scope($r);
+            $s=self::scope($r,'drain-targets',240);
             try{return self::reply(['targets'=>NativeResetBarrier::targetsLocked((int)$s->id,(int)$v['node_id'])]);}
             catch(\DomainException $e){abort(409,'Reset drain unavailable');}
         },3);
@@ -371,7 +380,7 @@ final class NativeControlController
         $v=$r->validate(['node_id'=>'required|integer|min:1','request_id'=>'required|regex:/^[a-f0-9]{32}$/D',
             'grant_id'=>'required|regex:/^[a-f0-9]{64}$/D','revision'=>'required|integer|min:0']);
         return DB::transaction(function()use($r,$v){
-            $s=self::scope($r);
+            $s=self::scope($r,'drain-ack',480);
             try{return self::reply(NativeResetBarrier::acknowledgeLocked((int)$s->id,(int)$v['node_id'],
                 $v['request_id'],$v['grant_id'],(int)$v['revision']));}
             catch(\InvalidArgumentException $e){abort(422,'Invalid reset ACK');}
