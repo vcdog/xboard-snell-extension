@@ -13,7 +13,7 @@ if(($argv[1]??'')==='preflight'){
     if($pdo->query('SHOW TABLES')->fetchAll())throw new RuntimeException('Expected empty disposable HTTP database');
     echo "PASS empty isolated HTTP database $version\n";exit;
 }
-if(!in_array($argv[1]??'',['seed','verify','verify-node','seed-barrier','verify-barrier','seed-quota','verify-quota','seed-watch','verify-watch','seed-compat','verify-compat'],true)||count($argv)!==4)throw new RuntimeException('Invalid fixture mode');
+if(!in_array($argv[1]??'',['seed','verify','verify-node','seed-barrier','verify-barrier','seed-quota','verify-quota','seed-watch','verify-watch','seed-compat','verify-compat','seed-compat-wire','verify-compat-wire'],true)||count($argv)!==4)throw new RuntimeException('Invalid fixture mode');
 $root=realpath($argv[2]);$file=$argv[3];
 if(!$root||basename($root)!=='upstream-panel'||!is_dir(dirname($file))||realpath(dirname($file))!==realpath(getenv('RUNNER_TEMP')))
     throw new RuntimeException('Invalid fixture path');
@@ -32,7 +32,39 @@ if(config('app.env')!=='testing'||config('app.debug')!==false||
     config('database.connections.mysql.username')!=='xse_ci')throw new RuntimeException('Unexpected Laravel fixture config');
 function expect(bool $v,string $label):void{if(!$v)throw new RuntimeException($label);echo "PASS $label\n";}
 function totals(int $id):array{$u=DB::table('v2_user')->where('id',$id)->first();return [(int)$u->u,(int)$u->d];}
-if($argv[1]==='seed-compat'){
+if($argv[1]==='seed-compat-wire'){
+    expect(config('snell-extension.billing_mode')==='native_compatible'&&!config('snell-extension.native_period_fence')&&config('snell-extension.native_devices'),'explicit mixed wire preview');
+    $now=time();
+    DB::table('v2_server_group')->insert(['id'=>13,'name'=>'isolated mixed wire fixture','created_at'=>$now,'updated_at'=>$now]);
+    DB::table('v2_plan')->insert(['id'=>5,'name'=>'mixed wire fixture','group_id'=>13,'transfer_enable'=>1000,'reset_traffic_method'=>0,'created_at'=>$now,'updated_at'=>$now]);
+    DB::table('v2_user')->insert(['id'=>11,'email'=>'fixture11@example.invalid','password'=>str_repeat('x',60),
+        'uuid'=>'123e4567-e89b-42d3-a456-000000000011','token'=>str_repeat('d',32),'group_id'=>13,'plan_id'=>5,
+        'expired_at'=>$now+3600,'transfer_enable'=>100,'device_limit'=>2,'created_at'=>$now,'updated_at'=>$now]);
+    $token=bin2hex(random_bytes(32));$nativeToken=bin2hex(random_bytes(32));admin_setting(['server_token'=>$nativeToken]);
+    DB::table('xse_native_scopes')->insert(['id'=>8,'name'=>'mixed wire fixture','kind'=>'node','token_hash'=>hash('sha256',$token),'enabled'=>true]);
+    foreach([19=>'snell',20=>'vless'] as $id=>$type){
+        $n=new Server();$n->id=$id;$n->name='mixed wire fixture';$n->type=$type;$n->host='127.0.0.1';$n->port=(string)(24000+$id);$n->server_port=24000+$id;
+        $n->group_ids=['13'];$n->rate='2.00';$n->show=$type==='vless';$n->enabled=$type==='vless';
+        if($type==='snell')$n->protocol_settings=['backend'=>'native_preview','version'=>6,'mode'=>'default'];
+        $n->saveQuietly();
+    }
+    DB::table('xse_native_nodes')->insert(['node_id'=>19,'scope_id'=>8,'endpoint_hash'=>hash('sha256','127.0.0.1:24019'),
+        'derivation_key_enc'=>Crypt::encryptString(bin2hex(random_bytes(32))),'enabled'=>true,'billing_enabled'=>true]);
+    $admin=User::findOrFail(3)->createToken('xse-mixed-wire-ci')->plainTextToken;
+    umask(0077);file_put_contents($file,json_encode(['scope_token'=>$token,'native_token'=>$nativeToken,'admin_token'=>$admin],JSON_THROW_ON_ERROR),LOCK_EX);chmod($file,0600);
+}elseif($argv[1]==='verify-compat-wire'){
+    expect(totals(11)===[50,50],'actual VLESS and Snell TCP weighted counters share native quota');
+    foreach([19=>[8,8],20=>[17,17]] as $id=>$raw){
+        $n=DB::table('v2_server')->where('id',$id)->first();
+        expect([(int)$n->u,(int)$n->d]===$raw,'actual wire native raw node counter '.$id);
+    }
+    expect(\App\SnellExtension\NativeBilling::monthly('user',11,time())===['upload'=>50,'download'=>50],'actual wire daily user stats');
+    expect(DB::table('xse_native_receipts')->where('scope_id',8)->count()>=1&&DB::table('xse_native_reconciliation')->where('scope_id',8)->count()===0,'real Snell receipts without conflict');
+    expect(DB::table('xse_native_period_fences')->where('kind','user')->where('entity_id',11)->count()===0&&
+        DB::table('xse_native_quota_reservations')->where('user_id',11)->count()===0,'real mixed wire uses no strict quota state');
+    $devices=app(\App\Services\DeviceStateService::class);
+    expect($devices->getUsersDevices([11])===[11=>['127.0.0.2']],'real Snell shutdown clears only its native IP fields');
+}elseif($argv[1]==='seed-compat'){
     expect(config('snell-extension.billing_mode')==='native_compatible'&&!config('snell-extension.native_period_fence'),'explicit native-compatible fixture');
     $now=time();
     DB::table('v2_server_group')->insert(['id'=>12,'name'=>'isolated mixed protocol fixture','created_at'=>$now,'updated_at'=>$now]);

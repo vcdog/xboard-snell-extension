@@ -617,6 +617,10 @@
     "r5_panel_device_http_verified": true,
     "r5_run": 46831205584,
     "r6_node_candidate": "de313dbde7e56263973709a471213d71614d472b",
-    "r6_real_runtime_verified": false
+    "r6_real_runtime_verified": false,
+    "r6_node_contract_verified": true,
+    "r6_node_ci": 46831414462,
+    "mixed_wire_node": "b309540c65cb304c48eed87d38cccc5e5ae931c4",
+    "mixed_wire_candidate": true
   }
 }
