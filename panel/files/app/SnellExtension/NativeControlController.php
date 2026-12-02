@@ -102,7 +102,8 @@ final class NativeControlController
                     'Product requires fresh single-node or bound native Machine scope');
                 if($machineId!==null)NativeProductMachine::assertPort($s,(int)$v['port']);
             }else abort_if($machineId!==null,409,'Use managed Machine lifecycle');
-            $count=DB::table('xse_native_nodes')->where('scope_id',$s->id)->count();
+            $count=DB::table('xse_native_nodes')->where('scope_id',$s->id)
+                ->where(function($q){$q->whereNull('product_retired_at')->orWhere('product_retired_at',0);})->count();
             $capacity=$s->kind==='node'?1:NativeProductMachine::MAX_NODES;
             abort_if($count>=$capacity,409,'Scope node capacity reached');
             $host=strtolower($v['host']);
