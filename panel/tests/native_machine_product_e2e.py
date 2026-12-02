@@ -133,4 +133,20 @@ check(node("/billing/summary",{"node_ids":[a],"month":summary["month"]})["nodes"
       [{"node_id":a,"upload":1,"download":1}],"deleted Machine retains read-only monthly statistics without duplicate debit")
 state(c,2,"stop")
 state(c,3,"retire")
+# Verify per-operation and per-scope Redis limiter isolation on a disposable Machine.
+machine2=admin("/server/machine/save",{"name":"isolated rate limit Machine"})["data"]["id"]
+scope2=admin("/snell/product/scope/create",{"name":"rate-limit isolation","kind":"machine","native_machine_id":machine2})
+sid2,token2=scope2["scope_id"],scope2["token"]
+n2=admin("/snell/product/create",{"scope_id":sid2,"name":"rate-limit node","host":"rate-limit.example.invalid","port":48120,"version":6,"mode":"default","group_ids":[16],"rate":1})["node_id"]
+admin("/snell/product/state",{"scope_id":sid2,"node_id":n2,"revision":1,"action":"enable"})
+def scoped2(route,data=None,expected=200):
+    return call(NODE+route,token2,{} if data is None else data,expected)
+for _ in range(120):
+    scoped2("/inventory")
+scoped2("/inventory",expected=429)
+snap2=scoped2("/snapshot",{"node_id":n2,"nonce":secrets.token_hex(16),"billing":True})
+check(snap2["node_id"]==n2,"inventory rate limit is isolated from snapshot rate limit")
+check(node("/inventory")["nodes"]==[],"rate limits are isolated between authenticated Machine scopes")
+admin("/server/machine/drop",{"id":machine2})
+print("PASS native API rate-limit scope and operation isolation",flush=True)
 print("PASS M6.5 native Machine binding, admission, retired-slot replacement and historical billing",flush=True)
