@@ -54,6 +54,7 @@ final class NativeQuotaReservation
      * succeeds. Omitted/unknown grants are NOT freed or reassigned.
      */
     public static function handoffLocked(int $scope,int $node,string $from,string $to,array $proofs): array {
+        NativeBillingMode::requireStrict();
         if(DB::connection()->transactionLevel()<1||!self::enabled()||!NativeResetBarrier::enabled()||
             !NativePeriodFence::enabled()||!filter_var(config('snell-extension.native_billing_preview',false),FILTER_VALIDATE_BOOLEAN)||
             !filter_var(config('snell-extension.native_billing_isolation',false),FILTER_VALIDATE_BOOLEAN))
@@ -113,6 +114,7 @@ final class NativeQuotaReservation
     }
 
     private static function requireGate(int $uid): void {
+        NativeBillingMode::requireStrict();
         if(!self::enabled()||!self::selected($uid)||!NativePeriodFence::enabled()||
             !NativeResetBarrier::enabled()||!filter_var(config('snell-extension.native_billing_isolation',false),FILTER_VALIDATE_BOOLEAN))
             throw new \DomainException('Reserved user requires isolated fenced billing and reset coordination');

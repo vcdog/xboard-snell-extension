@@ -1,7 +1,7 @@
 name: Snell M5.3 real Laravel HTTP UAT
 on:
   push:
-    branches: ["feature/snell-m5-dev2"]
+    branches: ["feature/snell-m5-dev2", "feature/snell-m53-native-compat"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -40,6 +40,7 @@ jobs:
           --health-retries=20
     env:
       XSE_HTTP_CI: '1'
+      XSE_BILLING_MODE: 'strict'
       APP_ENV: testing
       APP_DEBUG: 'false'
       APP_URL: http://127.0.0.1:18080

@@ -1,7 +1,7 @@
 {
   "stage": "v1.0.0-dev.2-m5.3-transactional-accounting",
   "production_ready": false,
-  "branch": "feature/snell-m5-dev2",
+  "branch": "feature/snell-m53-native-compat",
   "panel_upstream": {
     "repository": "cedar2025/Xboard",
     "commit": "e68fec50ef48d86f7666c5ff5e758f2a6e9fa313"
@@ -592,5 +592,19 @@
       "production-scale throughput and latency",
       "independent runtime installer; live UAT deployment and rollback rehearsal"
     ]
+  },
+  "architecture_revision": {
+    "baseline": {
+      "panel": "ed914d0ab1714ccacf31bc3d4b44ebaceb59ccd3",
+      "node": "7fa12c697f88b116b1a581333066ff93a40f0bf5",
+      "core": "7c011db9784758099c8ad24f2d728a2b11fc7088"
+    },
+    "default_profile": "native_compatible",
+    "preview_only": true,
+    "profile_scope": "panel",
+    "strict_baseline_preserved": true,
+    "r1": "candidate",
+    "mixed_protocol_verified": false,
+    "production_ready": false
   }
 }

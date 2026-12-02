@@ -1,0 +1,16 @@
+# M5.3-R: native-compatible architecture
+Development only. Preserve the prior M5.3 branches as verified strict preview baselines.
+
+## Five layers
+1. Xboard native business: users, plans, groups, orders, subscriptions and administration.
+2. Snell panel adapter: protocol registration, scoped identity, PSK, native entitlement, device and notification adapter.
+3. Billing: default native-compatible profile shares native tables and notification set with durable receipt settlement; optional strict profile retains reservation, fence, drain and owner handoff.
+4. Independent Snell Edition: reuse native lifecycle, tracker and limits; own installation, state, credentials and release.
+5. Snell protocol core: independent PSK, TCP/UDP, authorization and transport lifecycle. No ordinary protocol changes.
+
+## R1/R9
+XSE_BILLING_MODE=native_compatible is the default profile, NOT an enable switch. All preview gates remain off. Strict regression uses XSE_BILLING_MODE=strict. Compatible billing cannot allocate, consume or ACK strict reservations; strict flags are rejected. Existing evidence is mandatory, not disposable. No online profile conversion. Previously fenced nodes/users or reserved users need reviewed cold migration. Exact receipt retries remain idempotent. Existing migrations retained; no table or trigger removal. Strict profile still permits historical staged non-quota test fixtures, not a public strict product contract.
+
+## Work order
+R1/R9 mode and ledger boundaries; R2 native rate/hook/stat semantics; R3 real mixed protocol test; R4 quota events; R5/R6 scoped device adapter and real user ID mapping; R7 purchase/renew/change/reset/ban; R8 crash/reconciliation; R10 configuration/migration profiles; R11 regression. M6 product runtime/subscriptions, M7 real clients and performance/security, M8 installer/release, M9 live UAT/rollback.
+All-protocol hard quota and universal atomic IP admission are deferred enhancements. Fixed-rate only at R1. Time-based rates, traffic hooks, device synchronization, mixed protocol live tests and production rollout not complete.

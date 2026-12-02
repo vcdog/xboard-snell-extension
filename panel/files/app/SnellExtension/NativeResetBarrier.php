@@ -20,6 +20,7 @@ final class NativeResetBarrier
         return in_array((string)$uid,array_map('trim',explode(',',(string)config('snell-extension.native_billing_users',''))),true);
     }
     private static function requireGate(): void {
+        NativeBillingMode::requireStrict();
         if(!self::enabled()||!filter_var(config('snell-extension.native_billing_preview',false),FILTER_VALIDATE_BOOLEAN)||
             !filter_var(config('snell-extension.native_billing_isolation',false),FILTER_VALIDATE_BOOLEAN)||!NativePeriodFence::enabled())
             throw new \DomainException('Reset drain requires fenced isolated billing preview');

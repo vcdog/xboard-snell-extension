@@ -116,6 +116,9 @@ final class NativeControlController
             $n=Server::where('type','snell')->lockForUpdate()->find($b->node_id);
             abort_unless($n && !$n->show && !$n->enabled && !$n->machine_id && !$n->parent_id && ($n->protocol_settings['backend']??'')==='native_preview',409);
             $p=$n->protocol_settings;
+            try{$strict=NativeBillingMode::assertConfiguration();}
+            catch(\DomainException $e){abort(409,'Invalid billing profile');}
+            abort_if(!$strict&&(!empty($v['reset_drain'])||!empty($v['quota_reservation'])),409,'Strict billing profile required');
             abort_if(!empty($v['reset_drain'])&&empty($v['billing']),422,'Reset drain requires billing');
             abort_if(NativeResetBarrier::enabled()&&!empty($v['billing'])&&empty($v['reset_drain']),409,'Reset drain capable node required');
             $quota=!empty($v['quota_reservation']);

@@ -6,6 +6,7 @@ require $argv[1].'/vendor/autoload.php';
 use App\Models\Server;
 use App\Services\ServerService;
 use App\SnellExtension\NativeBilling;
+use App\SnellExtension\NativeBillingMode;
 use App\SnellExtension\NativeReceipt;
 use App\SnellExtension\NativeLedger;
 use App\SnellExtension\NativeQuotaBridge;
@@ -28,7 +29,7 @@ use Illuminate\Support\Facades\Schema;
 $driver=$argv[2]??'sqlite';
 if(!in_array($driver,['sqlite','mysql'],true))throw new RuntimeException('Unsupported test driver');
 $c=new Container();Container::setInstance($c);$c->instance('app',$c);Facade::setFacadeApplication($c);
-$config=new Repository(['database'=>['default'=>$driver],'snell-extension'=>['native_billing_preview'=>true,'native_billing_users'=>'1,2']]);
+$config=new Repository(['database'=>['default'=>$driver],'snell-extension'=>['billing_mode'=>'strict','native_billing_preview'=>true,'native_billing_users'=>'1,2']]);
 $c->instance('config',$config);
 $db=new Manager($c);
 $db->addConnection($driver==='sqlite'?['driver'=>'sqlite','database'=>':memory:','prefix'=>'']:[
@@ -79,6 +80,27 @@ function grants(int $node,int $scope):array{return locked($scope,function()use($
     return array_column(NativeBilling::issueLocked($b,$n,$u),'grant_id','id');
 });}
 function settle(int $scope,int $node,string $id,array $rows,array $grants):array{return locked($scope,fn()=>NativeBilling::settleLocked($scope,$node,$id,$rows,$grants));}
+// Fresh compatible profile, rollback before strict fixture.
+$config->set('snell-extension.billing_mode','native_compatible');
+check(!NativeBillingMode::assertConfiguration(),'native-compatible profile contract');
+$config->set('snell-extension.native_quota_reservation',true);
+reject(fn()=>grants(11,1),'strict flags in compatible mode');
+$config->set('snell-extension.native_quota_reservation',false);
+reject(fn()=>NativePeriodFence::install(),'compatible trigger installation');
+$config->set('snell-extension.billing_mode','invalid');
+reject(fn()=>grants(11,1),'unknown billing profile');
+$config->set('snell-extension.billing_mode','native_compatible');
+try{DB::transaction(function(){
+    $cg=grants(11,1);
+    check(count($cg)===2,'compatible native entitlement');
+    $r=settle(1,11,str_repeat('9',32),[['user_id'=>1,'upload'=>3,'download'=>5]],[1=>$cg[1]]);
+    check($r['charged']&&totals(1)===[6,10],'compatible transactional debit');
+    check(DB::table('xse_native_period_fences')->count()===0&&DB::table('xse_native_reset_barriers')->count()===0&&
+        DB::table('xse_native_quota_reservations')->count()===0,'compatible billing does not mutate strict state');
+    throw new RuntimeException('compat fixture rollback');
+});}catch(RuntimeException $e){if($e->getMessage()!=='compat fixture rollback')throw $e;}
+check(totals(1)===[0,0]&&DB::table('xse_native_receipts')->count()===0,'compatible fixture rollback');
+$config->set('snell-extension.billing_mode','strict');
 $g=grants(11,1);$g2=grants(12,2);
 check(count($g)===2&&$g[1]!==$g2[1]&&grants(11,1)===$g,'native eligible grants, allowlist and scope isolation');
 if($driver==='mysql'){
@@ -539,5 +561,12 @@ $page=NativeQuotaRecovery::inspect(1,11,$oldOwner,null,$oldRecovery['next_after'
 check(count($page['items'])===1&&$page['items'][0]['grant_id']!==$oldRecovery['items'][0]['grant_id'],'recovery pagination deterministic');
 reject(fn()=>NativeQuotaRecovery::inspect(2,11,$newOwner),'foreign recovery node');
 check(totals(5)===$beforeRecovery&&$resRow($rA['grant_id'])==$rowBefore,'recovery inspection never changes billing evidence');
+$config->set('snell-extension.billing_mode','native_compatible');
+reject(fn()=>grants(11,1),'profile switch with active strict flags');
+$config->set('snell-extension.native_quota_reservation',false);
+$config->set('snell-extension.native_reset_barrier',false);
+$config->set('snell-extension.native_period_fence',false);
+reject(fn()=>grants(11,1),'profile switch with prior fenced node evidence');
+check(DB::table('xse_native_quota_handoffs')->count()===1,'mode rejection preserves handoff history');
 echo "PASS $driver transactional billing suite\n";
 if($driver==='mysql'){echo "PASS actual database version $version\n";}

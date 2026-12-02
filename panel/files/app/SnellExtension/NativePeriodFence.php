@@ -50,6 +50,7 @@ final class NativePeriodFence
         NativeLedger::requireTransactional(['v2_user','v2_server','xse_native_period_fences']);
     }
     public static function install(): void {
+        NativeBillingMode::requireStrict();
         if(!self::enabled()||!filter_var(config('snell-extension.native_billing_preview',false),FILTER_VALIDATE_BOOLEAN))
             throw new \DomainException('Period fence install is preview-only');
         if(DB::connection()->transactionLevel()!==0)throw new \DomainException('Fence trigger installation requires independent DDL session');
