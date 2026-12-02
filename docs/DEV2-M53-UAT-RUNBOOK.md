@@ -34,7 +34,7 @@ Use synthetic allowlisted users, independent scope tokens, test nodes, state dir
 
 ## 5. Outstanding release gates
 
-Verified in isolated CI: actual two-Go-node weighted quota and reset barrier; clean restart with one-time owner handoff; real ENOSPC on bounded tmpfs. Still required: dirty crash recovery policy and proof; native protocol coexistence; scoped WebSocket scale and ingress acceptance and actual Workerman joint acceptance; distributed device/IP admission; persistent-media power-cut test; production-scale throughput; runtime/installer and actual UAT deployment/rollback rehearsal. No live UAT or production readiness.
+Verified in isolated CI: actual two-Go-node weighted quota and reset barrier; clean restart with one-time owner handoff; real ENOSPC on bounded tmpfs. Still required: dirty crash recovery policy and proof; native protocol coexistence; scoped WebSocket scale and ingress acceptance; distributed device/IP admission; persistent-media power-cut test; production-scale throughput; runtime/installer and actual UAT deployment/rollback rehearsal. No live UAT or production readiness.
 
 ## 6. Additional M5.3 recovery and notification gates
 

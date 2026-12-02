@@ -356,7 +356,7 @@
       "redis_version": "6.2.17",
       "real_redis_retry_verified": true,
       "scheduled_bridge": true,
-      "snell_realtime_revocation": false,
+      "snell_realtime_revocation": true,
       "shared_quota_hard_reservation": false,
       "distributed_device_reservations": false,
       "independent_checkpoint_sender": true,
@@ -550,7 +550,7 @@
       "node_candidate": "7fa12c697f88b116b1a581333066ff93a40f0bf5",
       "default_enabled": false,
       "read_only_fingerprint_seconds": 1,
-      "actual_workerman_verified": false,
+      "actual_workerman_verified": true,
       "production_ready": false,
       "panel_matrix_verified": true,
       "panel_matrix_run_id": 46810743616,
@@ -559,7 +559,20 @@
       "actual_workerman_run_id": 46811020619,
       "notification_only": true,
       "event_replay": false,
-      "scale_verified": false
+      "scale_verified": false,
+      "actual_workerman_jobs": [
+        {
+          "redis": "6.2.17 TCP",
+          "job_id": 143220953532,
+          "revocation_ms": 531.200869
+        },
+        {
+          "redis": "8.10.3 Unix Socket",
+          "job_id": 143220953989,
+          "revocation_ms": 513.412493
+        }
+      ],
+      "fallback_poll_seconds": 15
     },
     "quota_recovery": {
       "panel_commit": "e830bd67f0b964f823073813c8e89897e2fe9519",
@@ -571,7 +584,6 @@
       "uncheckpointed_bytes_known": false
     },
     "remaining_release_gates": [
-      "actual Workerman/real node WSS joint acceptance",
       "dirty crash before final checkpoint, including crash during handoff; audited recovery policy",
       "ordinary native-protocol shared weighted quota coordination",
       "global device/IP atomic admission",
