@@ -3,6 +3,14 @@
 import pathlib, subprocess, sys, tempfile, unittest
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 FIXTURES={
+'app/Console/Kernel.php':'''<?php
+class Kernel {
+    function schedule($schedule): void {
+        // reset
+        $schedule->command('reset:traffic')->everyMinute();
+    }
+}
+''',
 'app/Models/Server.php':'''<?php
 class Server {
     public const TYPE_MIERU = 'mieru';
@@ -80,7 +88,14 @@ class TestPatch(unittest.TestCase):
     def test_apply_restore(self):
         r=self.run_patch('--check');self.assertEqual(r.returncode,0,r.stderr);self.assertFalse(self.backup.exists())
         r=self.run_patch('--apply');self.assertEqual(r.returncode,0,r.stderr);self.assertTrue((self.root/'app/SnellExtension/Panel.php').exists());self.assertIn('TYPE_SNELL',(self.root/'app/Models/Server.php').read_text())
+        kernel=(self.root/'app/Console/Kernel.php').read_text()
+        self.assertIn("config('snell-extension.native_archive', false)",kernel)
+        self.assertIn("config('snell-extension.native_quota_schedule', false)",kernel)
+        self.assertIn("snell:native-archive --days=30 --limit=200",kernel)
+        self.assertIn("reset:traffic",kernel)
+        self.assertTrue((self.root/'app/Console/Commands/SnellNativeArchive.php').exists())
         r=self.run_patch('--restore');self.assertEqual(r.returncode,0,r.stderr);self.assertFalse((self.root/'app/SnellExtension/Panel.php').exists())
+        self.assertFalse((self.root/'app/Console/Commands/SnellNativeArchive.php').exists())
         for path,s in FIXTURES.items():self.assertEqual((self.root/path).read_text(),s)
     def test_fail_closed(self):
         f=self.root/'app/Models/Server.php';f.write_text(f.read_text().replace('TYPE_MIERU','TYPE_CHANGED'));before=f.read_bytes();r=self.run_patch('--apply');self.assertNotEqual(r.returncode,0);self.assertEqual(f.read_bytes(),before);self.assertFalse(self.backup.exists())
