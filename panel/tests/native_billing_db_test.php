@@ -58,7 +58,7 @@ $trafficMigration=require $argv[1].'/database/migrations/2026_03_28_161536_add_t
 // Avoid unrelated Artisan backfill jobs in the isolated test harness.
 Schema::table('v2_user',function(Blueprint $t){$t->integer('device_limit')->nullable();$t->integer('reset_count')->default(0);$t->integer('last_reset_at')->nullable();});
 Schema::table('v2_server',function(Blueprint $t){$t->boolean('enabled')->default(false);$t->integer('machine_id')->nullable();$t->boolean('rate_time_enable')->default(false);});
-foreach(['2026_12_01_000002_create_xse_native_tables.php','2026_12_01_000003_create_xse_billing_tables.php','2026_12_01_000004_add_xse_period_hash.php','2026_12_01_000005_archive_xse_receipts.php','2026_12_01_000006_create_xse_reconciliation.php','2026_12_02_000007_add_xse_isolated_outcomes.php','2026_12_02_000008_create_xse_reconciliation_decisions.php','2026_12_02_000009_create_xse_period_fences.php','2026_12_02_000010_create_xse_reset_barriers.php','2026_12_02_000011_create_xse_quota_reservations.php'] as $p){$m=require $argv[1].'/database/migrations/'.$p;$m->up();}
+foreach(['2026_12_01_000002_create_xse_native_tables.php','2026_12_01_000003_create_xse_billing_tables.php','2026_12_01_000004_add_xse_period_hash.php','2026_12_01_000005_archive_xse_receipts.php','2026_12_01_000006_create_xse_reconciliation.php','2026_12_02_000007_add_xse_isolated_outcomes.php','2026_12_02_000008_create_xse_reconciliation_decisions.php','2026_12_02_000009_create_xse_period_fences.php','2026_12_02_000010_create_xse_reset_barriers.php','2026_12_02_000011_create_xse_quota_reservations.php','2026_12_02_000012_bind_xse_quota_instance.php'] as $p){$m=require $argv[1].'/database/migrations/'.$p;$m->up();}
 function check($v,$label){if(!$v)throw new RuntimeException($label);echo "PASS $label\n";}
 function reject(callable $fn,string $label){try{$fn();throw new RuntimeException('Accepted '.$label);}catch(DomainException $e){echo "PASS rejected $label\n";}}
 function totals(int $id):array{$u=DB::table('v2_user')->where('id',$id)->first();return [(int)$u->u,(int)$u->d];}
@@ -401,12 +401,20 @@ foreach([5,6,7] as $uid)DB::table('v2_user')->insert(['id'=>$uid,'email'=>"fixtu
 $reserve=function(int $node,int $scope):array{return locked($scope,function()use($node){
     $n=Server::findOrFail($node);$b=DB::table('xse_native_nodes')->where('node_id',$node)->first();
     $u=ServerService::getAvailableUsers($n)->map(fn($u)=>(array)$u)->sortBy('id')->values()->all();
-    return array_column(NativeBilling::issueLocked($b,$n,$u,true),null,'id');
+    return array_column(NativeBilling::issueLocked($b,$n,$u,true,str_repeat($node===11?'a':'b',32)),null,'id');
 });};
 check(!isset(grants(11,1)[5]),'legacy node contract cannot receive reserved user');
 $rA=$reserve(11,1)[5];$rB=$reserve(12,2)[5];
 check($rA['quota_raw_limit']===40&&$rB['quota_raw_limit']===25,'weighted reservations split 100 bytes at 1.25x and 2x');
 check($reserve(11,1)[5]===$rA&&$reserve(12,2)[5]===$rB,'repeat snapshot cannot reserve extra allowance');
+$foreign=locked(1,function(){
+    $n=Server::findOrFail(11);$b=DB::table('xse_native_nodes')->where('node_id',11)->first();
+    $u=ServerService::getAvailableUsers($n)->filter(fn($u)=>(int)$u->id===5)->map(fn($u)=>(array)$u)->values()->all();
+    return NativeBilling::issueLocked($b,$n,$u,true,str_repeat('f',32));
+});
+check($foreign===[],'another process cannot reuse the same grant reservation');
+check($reserve(11,1)[5]===$rA,'original instance still owns exact ceiling');
+check(DB::table('xse_native_quota_reservations')->where('grant_id',$rA['grant_id'])->value('instance_id')===str_repeat('a',32),'immutable instance recorded');
 $resRow=fn($grant)=>DB::table('xse_native_quota_reservations')->where('grant_id',$grant)->first();
 check((int)$resRow($rA['grant_id'])->weighted_limit===50&&(int)$resRow($rB['grant_id'])->weighted_limit===50,'aggregate outstanding equals available quota');
 $qid=bin2hex(random_bytes(16));$qr=[['user_id'=>5,'upload'=>3,'download'=>5]];
@@ -457,7 +465,7 @@ if($driver==='mysql'){
                     locked($scope,function()use($node){
                         $n=Server::findOrFail($node);$b=DB::table('xse_native_nodes')->where('node_id',$node)->first();
                         $u=ServerService::getAvailableUsers($n)->filter(fn($u)=>(int)$u->id===8)->map(fn($u)=>(array)$u)->values()->all();
-                        NativeBilling::issueLocked($b,$n,$u,true);
+                        NativeBilling::issueLocked($b,$n,$u,true,str_repeat($node===11?'a':'b',32));
                     });
                 }
                 DB::disconnect();exit(0);

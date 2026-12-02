@@ -95,3 +95,5 @@ HTTP acceptance correction: use an independent port for the second Laravel proce
 - Drain-proof restart recovery and actual kernel ENOSPC on 4 MiB isolated tmpfs passed (46802887947). Physical power loss and uncheckpointed bytes remain unverified.
 - Read-only UAT preflight and migration/rollback runbook added; no live deployment.
 - All remaining release gates are listed in the runbook. No stable branch merge or production readiness.
+
+M5.3 instance-bound quota HTTP candidate: a quota snapshot explicitly requires billing, reset drain, a 32-hex runtime instance, and all existing preview gates. It returns only reserved users and echoes the instance. SQL reservations are bound immutably to the first instance; a different runtime (including another fresh accounting directory) gets no authorization for an existing grant. Old candidate unbound rows are refused, never claimed. Legacy clients cannot receive reserved users. No production or live UAT deployment; cross-protocol coordination and crash-before-checkpoint recovery remain open. CI pending.

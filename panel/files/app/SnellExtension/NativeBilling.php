@@ -71,7 +71,7 @@ final class NativeBilling
     }
 
     /** Caller holds authenticated scope lock and has obtained native eligible users. */
-    public static function issueLocked(object $binding,Server $node,array $users,bool $reservationCapable=false): array {
+    public static function issueLocked(object $binding,Server $node,array $users,bool $reservationCapable=false,?string $quotaInstance=null): array {
         // Lock the authoritative node before registering its rate epoch.
         $node=Server::where('id',$node->id)->lockForUpdate()->first();
         if(!$node||(int)$node->id!==(int)$binding->node_id)throw new \DomainException('Billing node changed');
@@ -80,6 +80,8 @@ final class NativeBilling
         if($fence)NativePeriodFence::assertInstalled();
         $nodeGeneration=NativePeriodFence::generationLocked('node',(int)$node->id,$fence);
         if(!$fence&&$nodeGeneration!==null)throw new \DomainException('Cannot disable an active period fence');
+        if($reservationCapable&&(!NativeQuotaReservation::enabled()||$quotaInstance===null||!preg_match('/^[a-f0-9]{32}$/D',$quotaInstance)))
+            throw new \DomainException('Quota runtime requires enabled instance-bound contract');
         $out=[];
         // Stable grants across refreshes; users outside explicit UAT list are not served.
         foreach($users as $entry){
@@ -100,7 +102,7 @@ final class NativeBilling
             if($fence){$identity[0]='v3';$identity[]=$userGeneration;$identity[]=$nodeGeneration;}
             $id=hash('sha256',implode(':',$identity));
             $reserved=NativeQuotaReservation::requiredLocked($uid);
-            if($reserved&&!$reservationCapable)continue;
+            if($reserved!==$reservationCapable)continue; // dedicated quota-only contract
             $newGrant=!DB::table('xse_native_billing_grants')->where('grant_id',$id)->exists();
             if($newGrant){
                 if(DB::table('xse_native_billing_grants')->where('node_id',$binding->node_id)->count()>=100000)throw new \OverflowException('Grant capacity exhausted');
@@ -110,7 +112,7 @@ final class NativeBilling
             }
             if($reserved){
                 $g=DB::table('xse_native_billing_grants')->where('grant_id',$id)->lockForUpdate()->first();
-                $limit=NativeQuotaReservation::allocateLocked($u,$g,$newGrant);
+                $limit=NativeQuotaReservation::allocateLocked($u,$g,$newGrant,$quotaInstance);
                 if($limit===null){
                     // No authorization was delivered. Avoid creating a legacy
                     // unreserved grant for a denied exclusive-group check.

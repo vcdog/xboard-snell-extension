@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
  * the authoritative user row, and report debits share the receipt transaction.
  * The allowance is a cumulative raw byte ceiling for exactly one grant,
  * not a renewable lease and never automatically reclaimed on timeout.
- * Preview only: a separate node-side byte gate is required before use.
+ * Preview only: the node-side byte gate and instance-bound accounting are required.
  */
 final class NativeQuotaReservation
 {
@@ -58,9 +58,10 @@ final class NativeQuotaReservation
         return true;
     }
     /** Caller holds user row; newGrant means the grant was inserted in this transaction. */
-    public static function allocateLocked(object $u,object $g,bool $newGrant): ?int {
+    public static function allocateLocked(object $u,object $g,bool $newGrant,string $instance): ?int {
         if(DB::connection()->transactionLevel()<1)throw new \LogicException('Reservation requires user transaction');
         $uid=(int)$u->id;self::requireGate($uid);
+        if(!preg_match('/^[a-f0-9]{32}$/D',$instance))throw new \DomainException('Invalid quota instance');
         if((int)$g->user_id!==$uid||(int)$g->user_generation<1)throw new \DomainException('Unfenced reservation');
         if(!self::exclusiveGroup((int)$u->group_id))return null;
         $units=(int)$g->rate_units;
@@ -79,10 +80,13 @@ final class NativeQuotaReservation
             if($unreserved)throw new \DomainException('Prior unreserved grants require reviewed migration');
             $now=time();
             DB::table(self::TABLE)->insert(['grant_id'=>$g->grant_id,'user_id'=>$uid,'user_generation'=>$g->user_generation,
-                'scope_id'=>$g->scope_id,'node_id'=>$g->node_id,'rate_units'=>$units,'created_at'=>$now,'updated_at'=>$now]);
+                'scope_id'=>$g->scope_id,'node_id'=>$g->node_id,'rate_units'=>$units,'instance_id'=>$instance,'created_at'=>$now,'updated_at'=>$now]);
             $r=self::rowLocked($g->grant_id);
         }
         if(!self::same($r,$g))throw new \DomainException('Reservation identity mismatch');
+        // An independently started process must not get the same ceiling.
+        // Never reclaim/reattach an old allowance by timeout or new directory.
+        if($r->instance_id===null||!hash_equals($r->instance_id,$instance))return null;
         if($r->closed_at!==null||$r->conflicted_at!==null)return null;
         $reserved=0;
         // Include unresolved older generations. No lease expiry can return
