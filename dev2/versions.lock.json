@@ -334,28 +334,28 @@
     },
     "lifecycle": {
       "panel": {
-        "commit": "3d6dc988883a939dbfee10b0755373b9c2857b30",
-        "run_id": 46624790296,
-        "build_run_id": 46624790315,
+        "commit": "742595044cfd00cd52edbe197dd7635f827a1886",
+        "run_id": 46790593125,
+        "build_run_id": 46790593007,
         "ci": "success"
       },
       "node": {
-        "commit": "20bb590554086234111f14325ab0fabd6ea9d184",
-        "run_id": 46624605295,
+        "commit": "7c1deb16719c68c466efb11da9b4d1ed97122a5c",
+        "run_id": 46789858194,
         "ci": "success"
       },
       "same_period_renewal": true,
       "legacy_grants_strict": true,
       "stale_period_evidence": true,
-      "historical_settlement": false,
-      "per_user_period_transition": false,
+      "historical_settlement": true,
+      "per_user_period_transition": true,
       "archive_payload": true,
       "archive_identity_retained": true,
       "archive_automatic_retention": false,
       "native_quota_redis_bridge": true,
       "redis_version": "6.2.17",
       "real_redis_retry_verified": true,
-      "scheduled_bridge": false,
+      "scheduled_bridge": true,
       "snell_realtime_revocation": false,
       "shared_quota_hard_reservation": false,
       "distributed_device_reservations": false,
@@ -365,6 +365,71 @@
       "publication_failure_test": true,
       "power_loss_or_real_enospc_verified": false,
       "actual_laravel_http_e2e": false,
+      "production_ready": false,
+      "historical_manual_review": true,
+      "historical_automatic_attribution": false,
+      "archive_scheduled": true,
+      "mixed_user_isolation_verified": true,
+      "monotonic_sql_period_fence_verified": true,
+      "pre_reset_cross_node_drain_barrier": false,
+      "real_laravel_http_panel_verified": true
+    },
+    "round4": {
+      "scheduler": {
+        "commit": "bf6825a54b12d5a724f6e853406d4bd48f54513c",
+        "run_id": 46788999025,
+        "build_run_id": 46788998781,
+        "ci": "success"
+      },
+      "mixed_isolation": {
+        "panel": "2a5ea6fcf1200569fe67d5c37c6c5949db6157ef",
+        "panel_run_id": 46789161295,
+        "node": "7afe197fd040057dc04239120c74b19ba171a896",
+        "node_run_id": 46789425511,
+        "ci": "success"
+      },
+      "historical_review": {
+        "commit": "2dc96910552ebc5566c2c09cb0a45886bac9c379",
+        "run_id": 46789610590,
+        "build_run_id": 46789610578,
+        "ci": "success",
+        "current_quota_debit": false
+      },
+      "period_fence": {
+        "commit": "742595044cfd00cd52edbe197dd7635f827a1886",
+        "run_id": 46790593125,
+        "build_run_id": 46790593007,
+        "ci": "success",
+        "trigger_install_explicit": true,
+        "normal_application_account_verified": true
+      },
+      "real_panel_http": {
+        "commit": "ff474725c9b4c3880723929c310977ea1ec0cfb5",
+        "run_id": 46790916129,
+        "job_id": 143152835130,
+        "ci": "success",
+        "mariadb": "10.7.3-MariaDB-1:10.7.3+maria~focal",
+        "redis": "6.2.17",
+        "native_reset_verified": true,
+        "sanctum_admin_verified": true
+      },
+      "full_node_http_candidate": {
+        "panel": "ce61ee434e4ae88430f3a1d1d6062900b84b6c3a",
+        "node": "04d22edc687265e0801cb7b3b7bb659bc40e3759",
+        "core": "7c011db9784758099c8ad24f2d728a2b11fc7088",
+        "run_id": 46791307229,
+        "node_run_id": 46791282118,
+        "ci": "pending",
+        "production_ready": false
+      },
+      "remaining_gates": [
+        "pre-reset distributed drain barrier",
+        "cross-node realtime revocation",
+        "weighted quota reservation and coexistence with native protocols",
+        "distributed device/IP reservation",
+        "power-loss and real ENOSPC durability",
+        "real node HTTP UAT completion"
+      ],
       "production_ready": false
     }
   }

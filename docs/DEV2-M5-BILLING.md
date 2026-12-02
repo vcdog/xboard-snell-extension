@@ -56,3 +56,14 @@ MySQL 8 first run 46790159974 reached the trigger-install gate and failed with 1
 ## Real Laravel HTTP route UAT candidate
 
 Separate branch-only workflow runs pinned Xboard migrations on a fresh MariaDB 10.7.3 and Redis 6.2.17, seeds synthetic scoped/admin credentials into a private temporary file and starts a loopback-only Laravel server. Exercises real routes, bearer isolation, Sanctum, retry conflicts, native traffic reset, stale grants, new grants, historical review, and final database invariants. This is HTTP-level panel coverage, not yet the real Go Node-to-panel TLS traffic test. No production connection or mutation. CI pending.
+
+## Round 4 verified acceptance and outstanding gates
+
+- Scheduled archive and quota bridge: `bf6825a`, panel CI 46788999025 / 46788998781 passed. Archival retains identity; no automatic destruction of history.
+- Mixed isolation and manual historical approval: `2a5ea6f`, `2dc9691`, panel CI 46789161295 / 46789610590 / 46789610578 passed. Historical posting changes native statistics, never current quota.
+- Actual TCP user isolation and online per-grant counter transitions: Node `7afe197`, `7c1deb1`, CI 46789425511 / 46789858194 passed against TLS mock. No distributed reset drain claim.
+- Monotonic SQL fence: `7425950`, panel CI 46790593125 and 46790593007 passed across SQLite, MySQL 5.7.44, MySQL 8.0.46, MariaDB 10.7.3. Previous CI failures were trigger DDL privileges (1419) and hardcoded Capsule connection name. The disposable DDL connection is elevated only for install and restores the original connection; application settlement remains unprivileged.
+- Actual pinned Laravel HTTP and migrations: `ff47472`, run 46790916129 passed on exact MariaDB `10.7.3-MariaDB-1:10.7.3+maria~focal` and Redis 6.2.17. Real native reset, Sanctum admin scope, idempotent settlement, old grant isolation, historical approval and persisted counters verified.
+- Full Go TCP/UDP over TLS pass-through to actual Laravel candidate: panel `ce61ee4`, Node `04d22ed`, core `7c011db`, runs 46791307229 and 46791282118 pending at recording. Local TLS reverse proxy does not synthesize responses. Previous runner selector quoting failure fixed. Do not claim full end-to-end until CI passes.
+
+Still open: distributed pre-reset drain, realtime cross-node revocation, hard quota and device/IP reservation (including coexistence with other native protocols), actual power-loss/ENOSPC durability, full Go HTTP UAT acceptance. `production_ready=false`; no M6 or deployment, no changes to stable branches or production database.
