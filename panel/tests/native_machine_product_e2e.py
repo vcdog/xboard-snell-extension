@@ -110,10 +110,10 @@ node("/billing/summary",{"node_ids":[a,a]},422)
 call(NODE+"/billing/summary",secrets.token_hex(32),{"node_ids":[a]},403)
 admin("/server/machine/save",{"id":machine,"name":"isolated native Machine CI","is_active":False})
 check(node("/inventory")["nodes"]==[],"disabled native Machine removes admission inventory")
-# Retired nodes are removed from the enabled binding set; 404 is the
-# intentional non-disclosing response, not an admission conflict.
-snapshot(a,404)
-snapshot(b,404)
+# A disabled native Machine blocks snapshots with a conflict; its scope
+# credential remains valid for replaying already-issued settlement receipts.
+snapshot(a,409)
+snapshot(b,409)
 check(node("/settle",report)["status"]=="duplicate","disabled native Machine retains receipt replay")
 state(a,2,"stop")
 state(a,3,"enable",409)
