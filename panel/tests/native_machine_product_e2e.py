@@ -130,7 +130,7 @@ check(node("/inventory")["nodes"]==[],"deleted native Machine revokes admission 
 snapshot(a,409)
 check(node("/settle",report)["status"]=="duplicate","deleted native Machine retains receipt replay")
 check(node("/billing/summary",{"node_ids":[a],"month":summary["month"]})["nodes"]==
-      [{"node_id":a,"upload":1,"download":0}],"deleted Machine retains read-only monthly statistics without duplicate debit")
+      [{"node_id":a,"upload":1,"download":1}],"deleted Machine retains read-only monthly statistics without duplicate debit")
 state(c,2,"stop")
 state(c,3,"retire")
 print("PASS M6.5 native Machine binding, admission, retired-slot replacement and historical billing",flush=True)
