@@ -49,7 +49,7 @@ final class NativeReceipt
         $digest = hash('sha256',$payload);
         $old = DB::table('xse_native_receipts')->where('scope_id',$scopeId)->where('report_id',$reportId)->first();
         if ($old) {
-            if ($old->charged ?? false) { throw new \DomainException('Report already charged'); }
+            if (($old->charged ?? false)||($old->isolated_user_ids??null)!==null) { throw new \DomainException('Report already charged'); }
             if ((int)$old->node_id !== $nodeId || !hash_equals($old->digest,$digest)) {
                 throw new \DomainException('Report identity conflict');
             }

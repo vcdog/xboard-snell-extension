@@ -124,7 +124,8 @@ final class NativeBilling
     }
 
     /** Caller holds scope row lock in same transaction. */
-    public static function settleLocked(int $scope,int $nodeId,string $reportId,array $rows,array $grants): array {
+    public static function settleLocked(int $scope,int $nodeId,string $reportId,array $rows,array $grants,bool $isolate=false): array {
+        if($isolate&&!filter_var(config('snell-extension.native_billing_isolation',false),FILTER_VALIDATE_BOOLEAN))throw new \DomainException('Billing isolation disabled');
         if($scope<1||$nodeId<1||!preg_match('/^[a-f0-9]{32}$/D',$reportId))throw new \InvalidArgumentException('Invalid report ID');
         $b=DB::table('xse_native_nodes')->where('scope_id',$scope)->where('node_id',$nodeId)->first();
         if(!$b)throw new \DomainException('Wrong scope');
@@ -132,17 +133,29 @@ final class NativeBilling
         $digest=hash('sha256',$payload);
         $old=DB::table('xse_native_receipts')->where('scope_id',$scope)->where('report_id',$reportId)->first();
         if($old){
-            if(!$old->charged||(int)$old->node_id!==$nodeId||!hash_equals($old->digest,$digest))throw new \DomainException('Report identity conflict');
+            if((int)$old->node_id!==$nodeId||!hash_equals($old->digest,$digest))throw new \DomainException('Report identity conflict');
+            if(($old->isolated_user_ids??null)!==null){
+                if(!$isolate||$old->charged)throw new \DomainException('Isolated report requires isolation contract');
+                $ids=NativeReconciliation::isolatedUsersLocked($scope,$nodeId,$reportId,$digest,$payload);
+                if($old->isolated_user_ids!==json_encode($ids,JSON_THROW_ON_ERROR))throw new \DomainException('Isolated receipt mismatch');
+                return ['node_id'=>$nodeId,'report_id'=>$reportId,'digest'=>$digest,'status'=>'isolated','charged'=>false,'isolated_users'=>$ids];
+            }
+            if(!$old->charged)throw new \DomainException('Report identity conflict');
             return ['node_id'=>$nodeId,'report_id'=>$reportId,'digest'=>$digest,'status'=>'duplicate','charged'=>true];
         }
-        NativeReconciliation::assertIdentityLocked($scope,$nodeId,$reportId,$digest);
+        $staged=NativeReconciliation::assertIdentityLocked($scope,$nodeId,$reportId,$digest);
+        // A previously staged legacy report may have an unknown historical
+        // conflict even if its current period hash has returned to the old value.
+        // Do not debit it automatically. Isolation hands off all its rows.
+        if($staged&&(!$isolate||$staged->state!=='pending'||($staged->isolated_user_ids??null)!==null))
+            throw new \DomainException('Prior reconciliation requires review');
         if(DB::table('xse_native_receipts')->where('scope_id',$scope)->where('archived_at',0)->count()>=NativeReceipt::MAX_RECEIPTS)throw new \OverflowException('Receipt capacity exhausted');
         $node=Server::where('id',$nodeId)->lockForUpdate()->first();
         if(!$node)throw new \DomainException('Unknown node');
         $units=self::requireGate($b,$node);
         $now=time();$day=strtotime(date('Y-m-d',$now));
         $rate=sprintf('%d.%02d',intdiv($units,100),$units%100);
-        $rawU=0;$rawD=0;
+        $rawU=0;$rawD=0;$isolated=[];
         // Canonical ascending user IDs give cross-scope row lock order.
         foreach(json_decode($payload,true,512,JSON_THROW_ON_ERROR) as $r){
             $uid=$r['user_id'];
@@ -151,8 +164,11 @@ final class NativeBilling
                 ->where('node_id',$nodeId)->where('user_id',$uid)->lockForUpdate()->first();
             $u=DB::table('v2_user')->where('id',$uid)->lockForUpdate()->first();
             if(!$g)throw new \DomainException('Unknown billing grant');
-            if(!$u||(int)$g->rate_units!==$units||!(($g->period_hash??null)!==null?hash_equals($g->period_hash,self::period($u)):hash_equals($g->epoch_hash,self::epoch($u))))
-                throw new NativeBillingPeriodConflict('Changed billing grant; reconcile pending report');
+            if($staged||!$u||(int)$g->rate_units!==$units||!(($g->period_hash??null)!==null?hash_equals($g->period_hash,self::period($u)):hash_equals($g->epoch_hash,self::epoch($u)))){
+                if(!$isolate)throw new NativeBillingPeriodConflict('Changed billing grant; reconcile pending report');
+                $isolated[]=$uid;
+                continue;
+            }
             [$up,$ur]=self::weighted($r['upload'],$units,(int)$g->up_remainder);
             [$down,$dr]=self::weighted($r['download'],$units,(int)$g->down_remainder);
             if((int)$u->u<0||(int)$u->d<0||(int)$u->u>PHP_INT_MAX-$up||(int)$u->d>PHP_INT_MAX-$down)throw new \DomainException('User counter overflow');
@@ -164,12 +180,22 @@ final class NativeBilling
             DB::table('xse_native_quota_pending')->upsert([['user_id'=>$uid,'updated_at'=>$now]],['user_id'],['updated_at']);
             $rawU+=$r['upload'];$rawD+=$r['download'];
         }
-        if((int)$node->u>PHP_INT_MAX-$rawU||(int)$node->d>PHP_INT_MAX-$rawD)throw new \DomainException('Node counter overflow');
-        DB::table('v2_server')->where('id',$nodeId)->incrementEach(['u'=>$rawU,'d'=>$rawD],['updated_at'=>date('Y-m-d H:i:s',$now)]);
-        self::addStats('v2_stat_server',['server_id'=>$nodeId,'server_type'=>'snell','record_at'=>$day],$rawU,$rawD,$now);
-        DB::table('xse_native_receipts')->insert(['scope_id'=>$scope,'node_id'=>$nodeId,'report_id'=>$reportId,'digest'=>$digest,
-            'payload'=>$payload,'received_at'=>$now,'charged'=>true]);
-        NativeReconciliation::markSettledLocked($scope,$reportId);
+        if($rawU!==0||$rawD!==0){
+            if((int)$node->u>PHP_INT_MAX-$rawU||(int)$node->d>PHP_INT_MAX-$rawD)throw new \DomainException('Node counter overflow');
+            DB::table('v2_server')->where('id',$nodeId)->incrementEach(['u'=>$rawU,'d'=>$rawD],['updated_at'=>date('Y-m-d H:i:s',$now)]);
+            self::addStats('v2_stat_server',['server_id'=>$nodeId,'server_type'=>'snell','record_at'=>$day],$rawU,$rawD,$now);
+        }
+        $receipt=['scope_id'=>$scope,'node_id'=>$nodeId,'report_id'=>$reportId,'digest'=>$digest,
+            'payload'=>$payload,'received_at'=>$now,'charged'=>!$isolated];
+        if($isolated){
+            // The good rows, the evidence for the remaining rows and the
+            // immutable mixed outcome are committed together or not at all.
+            NativeReconciliation::stageLocked($scope,$nodeId,$reportId,$rows,$grants);
+            NativeReconciliation::setIsolatedUsersLocked($scope,$nodeId,$reportId,$digest,$payload,$isolated);
+            $receipt['isolated_user_ids']=json_encode($isolated,JSON_THROW_ON_ERROR);
+        }
+        DB::table('xse_native_receipts')->insert($receipt);
+        if($isolated)return ['node_id'=>$nodeId,'report_id'=>$reportId,'digest'=>$digest,'status'=>'isolated','charged'=>false,'isolated_users'=>$isolated];
         return ['node_id'=>$nodeId,'report_id'=>$reportId,'digest'=>$digest,'status'=>'recorded','charged'=>true];
     }
 

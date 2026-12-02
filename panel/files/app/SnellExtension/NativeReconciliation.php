@@ -4,7 +4,7 @@ namespace App\SnellExtension;
 
 use Illuminate\Support\Facades\DB;
 
-/** Evidence only. A staged conflict is NEVER an accepted billing ACK. */
+/** Durable evidence. Only an atomic isolated receipt acknowledges custody, never full charge. */
 final class NativeReconciliation
 {
     public static function assertIdentityLocked(int $scope,int $node,string $id,string $digest): ?object {
@@ -34,6 +34,30 @@ final class NativeReconciliation
         DB::table('xse_native_reconciliation')->insert(['scope_id'=>$scope,'node_id'=>$node,
             'report_id'=>$id,'digest'=>$digest,'payload'=>$payload,'reason'=>'period_or_rate_changed','created_at'=>time()]);
     }
+    private static function validateIsolatedUsers(string $payload,array $ids): void {
+        $users=array_column(json_decode($payload,true,512,JSON_THROW_ON_ERROR),'user_id');
+        if(!$ids||!array_is_list($ids))throw new \DomainException('Invalid isolated users');
+        $last=0;
+        foreach($ids as $uid){
+            if(!is_int($uid)||$uid<=$last||!in_array($uid,$users,true))throw new \DomainException('Invalid isolated user identity');
+            $last=$uid;
+        }
+    }
+    public static function setIsolatedUsersLocked(int $scope,int $node,string $id,string $digest,string $payload,array $ids): void {
+        self::validateIsolatedUsers($payload,$ids);
+        $r=self::assertIdentityLocked($scope,$node,$id,$digest);
+        if(!$r||$r->state!=='pending'||$r->payload!==$payload||($r->isolated_user_ids??null)!==null)
+            throw new \DomainException('Prior isolation outcome conflict');
+        DB::table('xse_native_reconciliation')->where('id',$r->id)->update(['isolated_user_ids'=>json_encode($ids,JSON_THROW_ON_ERROR)]);
+    }
+    public static function isolatedUsersLocked(int $scope,int $node,string $id,string $digest,string $payload): array {
+        $r=self::assertIdentityLocked($scope,$node,$id,$digest);
+        if(!$r||$r->payload!==$payload||!is_string($r->isolated_user_ids??null))
+            throw new \DomainException('Missing isolated report evidence');
+        $ids=json_decode($r->isolated_user_ids,true,512,JSON_THROW_ON_ERROR);
+        self::validateIsolatedUsers($payload,$ids);
+        return $ids;
+    }
     public static function markSettledLocked(int $scope,string $id): void {
         DB::table('xse_native_reconciliation')->where('scope_id',$scope)->where('report_id',$id)
             ->where('state','pending')->update(['state'=>'settled','settled_at'=>time()]);
@@ -43,6 +67,6 @@ final class NativeReconciliation
         if(!$r||!hash_equals((string)$r->digest,hash('sha256',(string)$r->payload)))throw new \DomainException('Conflict missing or corrupt');
         return ['scope_id'=>(int)$r->scope_id,'node_id'=>(int)$r->node_id,'report_id'=>$r->report_id,
             'digest'=>$r->digest,'reason'=>$r->reason,'state'=>$r->state,'created_at'=>(int)$r->created_at,
-            'settled_at'=>(int)$r->settled_at,'rows'=>json_decode($r->payload,true,512,JSON_THROW_ON_ERROR)];
+            'settled_at'=>(int)$r->settled_at,'isolated_users'=>isset($r->isolated_user_ids)?self::isolatedUsersLocked($scope,(int)$r->node_id,$id,$r->digest,$r->payload):null,'rows'=>json_decode($r->payload,true,512,JSON_THROW_ON_ERROR)];
     }
 }

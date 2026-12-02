@@ -69,7 +69,7 @@ final class NativeLedger
             }
             if(!is_string($payload)||!hash_equals((string)$r->digest,hash('sha256',$payload)))throw new \DomainException('Receipt payload digest mismatch');
             return ['scope_id'=>$scope,'node_id'=>(int)$r->node_id,'report_id'=>$report,'digest'=>$r->digest,
-                'charged'=>(bool)$r->charged,'received_at'=>(int)$r->received_at,'archived_at'=>(int)$r->archived_at,
+                'charged'=>(bool)$r->charged,'isolated_users'=>isset($r->isolated_user_ids)?NativeReconciliation::isolatedUsersLocked($scope,(int)$r->node_id,$report,$r->digest,$payload):null,'received_at'=>(int)$r->received_at,'archived_at'=>(int)$r->archived_at,
                 'rows'=>json_decode($payload,true,512,JSON_THROW_ON_ERROR)];
         });
     }

@@ -157,11 +157,11 @@ final class NativeControlController
         abort_unless(filter_var(config('snell-extension.native_billing_preview',false),FILTER_VALIDATE_BOOLEAN),404);
         abort_if(strlen($r->getContent())>524288,413);
         $v=$r->validate(['node_id'=>'required|integer|min:1','report_id'=>'required|regex:/^[a-f0-9]{32}$/D',
-            'rows'=>'required|array|min:1|max:2000','grants'=>'required|array|min:1|max:2000']);
+            'rows'=>'required|array|min:1|max:2000','grants'=>'required|array|min:1|max:2000','isolate'=>'sometimes|boolean']);
         try {
             return DB::transaction(function()use($r,$v){
                 $s=self::scope($r);
-                try {$receipt=NativeBilling::settleLocked((int)$s->id,(int)$v['node_id'],$v['report_id'],$v['rows'],$v['grants']);}
+                try {$receipt=NativeBilling::settleLocked((int)$s->id,(int)$v['node_id'],$v['report_id'],$v['rows'],$v['grants'],!empty($v['isolate']));}
                 catch (NativeBillingPeriodConflict $e){throw $e;}
                 catch (\InvalidArgumentException $e){abort(422,'Invalid billing report');}
                 catch (\DomainException $e){abort(409,'Billing conflict; reconcile pending report');}

@@ -54,7 +54,7 @@ $trafficMigration=require $argv[1].'/database/migrations/2026_03_28_161536_add_t
 // Avoid unrelated Artisan backfill jobs in the isolated test harness.
 Schema::table('v2_user',function(Blueprint $t){$t->integer('device_limit')->nullable();$t->integer('reset_count')->default(0);$t->integer('last_reset_at')->nullable();});
 Schema::table('v2_server',function(Blueprint $t){$t->boolean('enabled')->default(false);$t->integer('machine_id')->nullable();$t->boolean('rate_time_enable')->default(false);});
-foreach(['2026_12_01_000002_create_xse_native_tables.php','2026_12_01_000003_create_xse_billing_tables.php','2026_12_01_000004_add_xse_period_hash.php','2026_12_01_000005_archive_xse_receipts.php','2026_12_01_000006_create_xse_reconciliation.php'] as $p){$m=require $argv[1].'/database/migrations/'.$p;$m->up();}
+foreach(['2026_12_01_000002_create_xse_native_tables.php','2026_12_01_000003_create_xse_billing_tables.php','2026_12_01_000004_add_xse_period_hash.php','2026_12_01_000005_archive_xse_receipts.php','2026_12_01_000006_create_xse_reconciliation.php','2026_12_02_000007_add_xse_isolated_outcomes.php'] as $p){$m=require $argv[1].'/database/migrations/'.$p;$m->up();}
 function check($v,$label){if(!$v)throw new RuntimeException($label);echo "PASS $label\n";}
 function reject(callable $fn,string $label){try{$fn();throw new RuntimeException('Accepted '.$label);}catch(DomainException $e){echo "PASS rejected $label\n";}}
 function totals(int $id):array{$u=DB::table('v2_user')->where('id',$id)->first();return [(int)$u->u,(int)$u->d];}
@@ -218,5 +218,32 @@ catch(InvalidArgumentException $e){echo "PASS scheduled archive rejects unsafe c
 $archiveId=DB::table('xse_native_receipts')->where('scope_id',1)->where('report_id',$report)->value('id');
 DB::table('xse_native_receipt_archive')->where('receipt_id',$archiveId)->update(['payload'=>'corrupt']);
 reject(fn()=>NativeLedger::detail(1,$report),'archive corruption');
+// A known stale grant can be isolated without charging the new period
+// or preventing a healthy row in the very same report from settling.
+$config->set('snell-extension.native_billing_isolation',true);
+DB::table('v2_user')->where('id',1)->update(['transfer_enable'=>10000,'u'=>0,'d'=>0]);
+$pair=grants(11,1);
+$beforeA=totals(1);$beforeB=totals(2);
+DB::table('v2_user')->where('id',2)->update(['plan_id'=>3,'u'=>0,'d'=>0]);
+$beforeB=totals(2);
+$mix=[['user_id'=>1,'upload'=>4,'download'=>4],['user_id'=>2,'upload'=>8,'download'=>8]];
+$mid=bin2hex(random_bytes(16));
+$isolated=locked(1,fn()=>NativeBilling::settleLocked(1,11,$mid,$mix,$pair,true));
+check($isolated['status']==='isolated'&&!$isolated['charged']&&$isolated['isolated_users']===[2]&&totals(1)===[$beforeA[0]+5,$beforeA[1]+5]&&totals(2)===$beforeB,'mixed report charges only healthy user');
+check(locked(1,fn()=>NativeBilling::settleLocked(1,11,$mid,array_reverse($mix),$pair,true))===$isolated,'isolated outcome exact retry');
+check(NativeReconciliation::detail(1,$mid)['isolated_users']===[2]&&NativeLedger::detail(1,$mid)['isolated_users']===[2],'durable isolated outcome and evidence');
+reject(fn()=>settle(1,11,$mid,$mix,$pair),'legacy client cannot acknowledge mixed result');
+reject(fn()=>locked(1,fn()=>NativeBilling::settleLocked(1,11,$mid,[array_replace($mix[0],['upload'=>5]),$mix[1]],$pair,true)),'mixed report payload mutation');
+reject(fn()=>locked(1,fn()=>NativeReceipt::recordLocked(1,11,$mid,$mix)),'mixed receipt cannot become observation');
+$priorA=totals(1);
+reject(fn()=>locked(1,fn()=>NativeBilling::settleLocked(1,11,bin2hex(random_bytes(16)),$mix,[1=>$pair[1],2=>str_repeat('f',64)],true)),'unknown grant still rolls back whole report');
+check(totals(1)===$priorA&&totals(2)===$beforeB,'no repeated or unauthorized charge');
+DB::table('xse_native_receipts')->where('scope_id',1)->where('report_id',$mid)->update(['received_at'=>$now-172800]);
+check(NativeLedger::archive(1,$now-86400,500)===1,'isolated receipt archive');
+check(locked(1,fn()=>NativeBilling::settleLocked(1,11,$mid,$mix,$pair,true))===$isolated&&NativeLedger::detail(1,$mid)['isolated_users']===[2]&&totals(1)===$priorA,'archived mixed retry and detail');
+$legacy=locked(1,fn()=>NativeBilling::settleLocked(1,11,$conflictID,$renewRows,[2=>$renew[2]],true));
+check($legacy['isolated_users']===[2]&&totals(2)===$beforeB,'legacy evidence transferred without automatic historical debit');
+$config->set('snell-extension.native_billing_isolation',false);
+reject(fn()=>locked(1,fn()=>NativeBilling::settleLocked(1,11,bin2hex(random_bytes(16)),$mix,$pair,true)),'isolation defaults to explicit gate');
 echo "PASS $driver transactional billing suite\n";
 if($driver==='mysql'){echo "PASS actual database version $version\n";}
