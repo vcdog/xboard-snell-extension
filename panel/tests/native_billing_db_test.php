@@ -404,6 +404,8 @@ $reserve=function(int $node,int $scope):array{return locked($scope,function()use
     return array_column(NativeBilling::issueLocked($b,$n,$u,true,str_repeat($node===11?'a':'b',32)),null,'id');
 });};
 check(!isset(grants(11,1)[5]),'legacy node contract cannot receive reserved user');
+$observe=fn()=>DB::transaction(fn()=>NativeQuotaReservation::unreservedObservationLocked([['id'=>2],['id'=>5]]),3);
+check($observe()===[['id'=>2]],'observational preview cannot bypass reserved-user quota');
 $rA=$reserve(11,1)[5];$rB=$reserve(12,2)[5];
 check($rA['quota_raw_limit']===40&&$rB['quota_raw_limit']===25,'weighted reservations split 100 bytes at 1.25x and 2x');
 check($reserve(11,1)[5]===$rA&&$reserve(12,2)[5]===$rB,'repeat snapshot cannot reserve extra allowance');
@@ -441,6 +443,7 @@ check($resRow($a6['grant_id'])->closed_at!==null&&$resRow($b6['grant_id'])->clos
 check($reserve(11,1)[6]['grant_id']!==$a6['grant_id'],'new period gets independent reservation');
 $config->set('snell-extension.native_quota_reservation',false);
 check(!isset(grants(11,1)[6]),'disable cannot silently give reserved user an unlimited legacy grant');
+check($observe()===[['id'=>2]],'disabling gate does not expose existing reserved user to observation');
 $config->set('snell-extension.native_quota_reservation',true);
 // A fresh non-preview server in the same group denies new allocation.
 $legacy=new Server();$legacy->id=13;$legacy->name='legacy fixture';$legacy->type='vless';$legacy->host='localhost';$legacy->port='42013';$legacy->server_port=42013;

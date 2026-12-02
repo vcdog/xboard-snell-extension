@@ -137,6 +137,7 @@ final class NativeControlController
                 catch (\DomainException $e){abort(409,'Billing grant unavailable');}
                 catch (\OverflowException $e){abort(507,'Grant capacity exhausted');}
             } elseif ($b->billing_enabled ?? false) {abort(409,'Billing-enabled node requires billing snapshot');}
+            else {$users=NativeQuotaReservation::unreservedObservationLocked($users);}
             $now=time();
             DB::table('xse_native_scopes')->where('id',$s->id)->update(['last_seen'=>$now]);
             $reply=['scope_id'=>(int)$s->id,'node_id'=>(int)$n->id,'nonce'=>$v['nonce'],

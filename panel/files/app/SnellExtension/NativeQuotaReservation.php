@@ -25,6 +25,17 @@ final class NativeQuotaReservation
         return (self::enabled()&&self::selected($uid))||
             DB::table(self::TABLE)->where('user_id',$uid)->lockForUpdate()->first()!==null;
     }
+    /** Observational snapshots must never bypass the reserved-user contract. */
+    public static function unreservedObservationLocked(array $users): array {
+        if(DB::connection()->transactionLevel()<1)throw new \LogicException('Observation requires scoped transaction');
+        $out=[];
+        foreach($users as $entry){
+            $uid=(int)$entry['id'];
+            if(!DB::table('v2_user')->where('id',$uid)->lockForUpdate()->first())continue;
+            if(!self::requiredLocked($uid))$out[]=$entry;
+        }
+        return $out;
+    }
     private static function requireGate(int $uid): void {
         if(!self::enabled()||!self::selected($uid)||!NativePeriodFence::enabled()||
             !NativeResetBarrier::enabled()||!filter_var(config('snell-extension.native_billing_isolation',false),FILTER_VALIDATE_BOOLEAN))
