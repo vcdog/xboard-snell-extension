@@ -30,13 +30,18 @@ test('UAT installer refuses the production panel origin',()=>{
     assert.throws(()=>xseInstallCommand(url,'https://cloud.ijeko.com','a'.repeat(64),12,7));
 });
 
-test('reuse Xboard Umi admin access token without asking for a second credential',()=>{
+test('reuse the pinned Xboard React admin session without asking for a second credential',()=>{
     const storage={getItem:key=>{
-        assert.equal(key,'VUE_NAIVE_ACCESS_TOKEN');
+        assert.equal(key,'XBOARD_ACCESS_TOKEN');
         return JSON.stringify({value:'Bearer admin-session-token',time:100,expire:5000});
     }};
     assert.equal(xseReadAdminToken(storage,1000),'Bearer admin-session-token');
     assert.throws(()=>xseReadAdminToken({getItem:()=>null},1000),/登录状态无效/);
     assert.throws(()=>xseReadAdminToken({getItem:()=>'{bad json'},1000),/格式无效/);
     assert.throws(()=>xseReadAdminToken({getItem:()=>JSON.stringify({value:'Bearer old',expire:999})},1000),/已过期/);
+});
+
+test('UAT installer rejects an alternate port on the test domain',()=>{
+    const url='https://raw.githubusercontent.com/vcdog/Xboard-Node/m6.9-uat-r2.5.3/deploy/snell/install-snell.sh';
+    assert.throws(()=>xseInstallCommand(url,'https://cloud-test.ijeko.com:8443','a'.repeat(64),12,7));
 });

@@ -35,6 +35,10 @@ jobs:
       - run: composer install --working-dir=upstream-panel --no-interaction --prefer-dist --no-scripts --no-dev
       - name: Start isolated Redis 8.10.3 Unix socket from Xboard image
         run: bash scripts/ci-redis-socket.sh
+      - name: Build the actual Xboard e68fec5 UAT image (PHP 8.2)
+        run: docker build --pull=false -f deploy/xboard-test/Dockerfile -t local/xboard-test-snell-uat:ci .
+      - name: Verify the derived image without running the entrypoint
+        run: docker run --rm --network none --entrypoint sh local/xboard-test-snell-uat:ci -ec 'php -v; test -f /www/config/snell-extension.php; test -f /www/public/snell-extension/product.js; test -f /opt/xse-panel-manifest.json'
       - run: php panel/tests/native_receipt_sqlite_test.php upstream-panel
       - run: php panel/tests/native_policy_sqlite_test.php upstream-panel
       - run: php panel/tests/native_billing_db_test.php upstream-panel sqlite
@@ -53,12 +57,16 @@ jobs:
         include:
           - database: mysql-5.7.44
             image: mysql:5.7.44
+            health: mysqladmin ping -h 127.0.0.1
           - database: mysql-8.0
             image: mysql:8.0
+            health: mysqladmin ping -h 127.0.0.1
           - database: mariadb-10.7.3
             image: mariadb:10.7.3
+            health: mysqladmin ping -h 127.0.0.1
           - database: mariadb-11.4.14
-            image: mariadb:11.4.14
+            image: mariadb:11.4.14-noble
+            health: healthcheck.sh --connect --innodb_initialized
     services:
       mysql:
         image: ${{ matrix.image }}
@@ -71,7 +79,7 @@ jobs:
         ports:
           - 3306:3306
         options: >-
-          --health-cmd="mysqladmin ping -h localhost"
+          --health-cmd="${{ matrix.health }}"
           --health-interval=5s
           --health-timeout=5s
           --health-retries=20

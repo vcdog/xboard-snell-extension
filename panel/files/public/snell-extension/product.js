@@ -15,7 +15,7 @@ function xseNext(value,after){
     return next;
 }
 function xseReadAdminToken(storage,now=Date.now()){
-    const raw=storage.getItem('VUE_NAIVE_ACCESS_TOKEN');
+    const raw=storage.getItem('XBOARD_ACCESS_TOKEN');
     if(!raw)throw Error('Xboard 登录状态无效，请重新登录管理后台');
     let entry;
     try{entry=JSON.parse(raw);}catch(_){throw Error('Xboard 登录凭证格式无效，请重新登录');}
@@ -31,7 +31,7 @@ function xseInstallCommand(installerUrl,panelUrl,token,scopeId,machineId){
        installer.search||installer.hash)throw Error('安装脚本地址无效');
     if(panel.protocol!=='https:'||!panel.hostname||panel.username||panel.password||
        (panel.pathname!==''&&panel.pathname!=='/')||panel.search||panel.hash)throw Error('面板地址必须是 HTTPS 域名');
-    if(panel.hostname!=='cloud-test.ijeko.com')throw Error('此 UAT 安装入口仅允许连接 cloud-test.ijeko.com');
+    if(panel.origin!=='https://cloud-test.ijeko.com')throw Error('此 UAT 安装入口仅允许连接 cloud-test.ijeko.com');
     if(!/^[a-f0-9]{64}$/.test(token))throw Error('Scope 凭证格式无效');
     const sid=xsePositive(scopeId),mid=xsePositive(machineId);
     const quote=value=>"'"+String(value).replace(/'/g,"'\\''")+"'";
@@ -41,7 +41,7 @@ function xseInstallCommand(installerUrl,panelUrl,token,scopeId,machineId){
 if(typeof module!=='undefined'&&module.exports)module.exports={xseProductBase,xsePositive,xseNext,xseInstallCommand,xseReadAdminToken};
 if(typeof document!=='undefined')(()=>{
     const $=id=>document.getElementById('xse-product-'+id);
-    const dialog=$('dialog');if(!dialog)return;
+    const dialog=$('dialog'),launcher=$('open');if(!dialog||!launcher)return;
     let token='',epoch=0,busy=false,edit=null,resources={group:[],machine:[],scope:[]};
     const notice=message=>{$('notice').textContent=message;};
     const scope=$('scope'),form=$('node');
@@ -54,7 +54,8 @@ if(typeof document!=='undefined')(()=>{
         $('advanced').open=false;resources={group:[],machine:[],scope:[]};choices();
     }
     async function request(path,data){
-        if(!token)throw Error('请先连接管理 API');
+        if(!dialog.open||window.location.origin!=='https://cloud-test.ijeko.com')throw Error('此入口仅限 Xboard-test 管理后台');
+        token=xseReadAdminToken(window.localStorage);
         const current=epoch;
         const response=await fetch(xseProductBase(dialog.dataset.apiBase)+path,{
             method:data===undefined?'GET':'POST',
@@ -63,6 +64,7 @@ if(typeof document!=='undefined')(()=>{
             redirect:'error',credentials:'same-origin',referrerPolicy:'no-referrer'
         });
         if(current!==epoch||!dialog.open)throw Error('管理窗口已关闭');
+        if(response.status===401||response.status===403){token='';$('content').hidden=true;clearSecret();throw Error('管理员登录已失效或没有权限，请重新登录');}
         if(!response.ok)throw Error(response.status===409?'状态或版本冲突，请刷新后重试':'请求失败 HTTP '+response.status);
         const result=await response.json();
         if(current!==epoch||!dialog.open)throw Error('管理窗口已关闭');
@@ -184,9 +186,10 @@ if(typeof document!=='undefined')(()=>{
         catch(e){if(epoch===current)notice(e.message||'操作失败');}
         finally{if(epoch===current)busy=false;if(button)button.disabled=false;}
     }
-    $('open').addEventListener('click',()=>{
+    launcher.addEventListener('click',()=>{
         disconnect();dialog.showModal();
         task(async()=>{
+            if(window.location.origin!=='https://cloud-test.ijeko.com')throw Error('此入口仅限 Xboard-test');
             token=xseReadAdminToken(window.localStorage);
             await refresh();$('content').hidden=false;scopeChanged();
         });
@@ -204,7 +207,7 @@ if(typeof document!=='undefined')(()=>{
                 native_machine_id:xsePositive(scope.elements.native_machine_id.value)};
             const result=await request('/scope/create',data);
             if(!/^[a-f0-9]{64}$/.test(result.token))throw Error('凭证返回异常');
-            $('install-command').value=xseInstallCommand(dialog.dataset.installerUrl,dialog.dataset.panelUrl,result.token,result.scope_id,data.native_machine_id);
+            $('install-command').value=xseInstallCommand(dialog.dataset.installerUrl,window.location.origin,result.token,result.scope_id,data.native_machine_id);
             $('install-info').textContent='Machine ID '+data.native_machine_id+' · Scope ID '+result.scope_id+' · 安装后自动启动独立 Snell 服务';
             $('install-box').hidden=false;
             await refresh();form.elements.scope_id.value=String(result.scope_id);
@@ -230,19 +233,24 @@ if(typeof document!=='undefined')(()=>{
     let placeQueued=false;
     function placeLauncher(){
         placeQueued=false;
-        const machinePage=String(location.hash||'').includes('/server/machine');
-        if(!machinePage){$('open').hidden=true;return;}
-        const target=Array.from(document.querySelectorAll('button'))
-            .find(b=>(b.textContent||'').replace(/\s+/g,'').includes('添加服务器'));
-        if(target&&target.parentElement){
-            if($('open').parentElement!==target.parentElement||$('open').previousElementSibling!==target)
-                target.insertAdjacentElement('afterend',$('open'));
-            $('open').classList.add('xse-launch-inline');
-        }else{
-            if($('open').parentElement!==document.body)document.body.append($('open'));
-            $('open').classList.remove('xse-launch-inline');
+        const machinePage=/^#\/server\/machine(?:[/?]|$)/.test(String(location.hash||''));
+        if(!machinePage||window.location.origin!=='https://cloud-test.ijeko.com'){
+            launcher.hidden=true;
+            if(launcher.parentElement!==document.body)document.body.append(launcher);
+            if(dialog.open)dialog.close();
+            return;
         }
-        $('open').hidden=false;
+        const target=Array.from(document.querySelectorAll('#root button'))
+            .find(b=>b!==launcher&&['添加服务器','Addserver','AddServer'].includes((b.textContent||'').replace(/\s+/g,'')));
+        if(!target||!target.parentElement){
+            launcher.hidden=true;
+            if(launcher.parentElement!==document.body)document.body.append(launcher);
+            return;
+        }
+        if(launcher.parentElement!==target.parentElement||launcher.previousElementSibling!==target)
+            target.insertAdjacentElement('afterend',launcher);
+        launcher.classList.add('xse-launch-inline');
+        launcher.hidden=false;
     }
     function queuePlaceLauncher(){
         if(placeQueued)return;placeQueued=true;

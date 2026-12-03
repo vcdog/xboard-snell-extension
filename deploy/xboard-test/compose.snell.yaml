@@ -1,0 +1,30 @@
+# Use ONLY with the existing xboard_test Compose project.
+# This file replaces the image and enables management/bootstrap only.
+services:
+  xboard:
+    image: local/xboard-test-snell-uat:m6.9-r2.5.3-panel1
+    pull_policy: never
+    environment:
+      APP_DEBUG: "false"
+      XSE_BILLING_MODE: native_compatible
+      XSE_NATIVE_PREVIEW: "true"
+      XSE_NATIVE_PRODUCT_ADMIN: "true"
+      XSE_ALLOW_BILLING: "false"
+      XSE_NATIVE_PRODUCT_INGRESS: "false"
+      XSE_NATIVE_PRODUCT_SUBSCRIPTION: "false"
+      XSE_NATIVE_BILLING_PREVIEW: "false"
+      XSE_NATIVE_BILLING_USERS: ""
+      XSE_NATIVE_BILLING_ISOLATION: "false"
+      XSE_NATIVE_HISTORICAL_REVIEW: "false"
+      XSE_NATIVE_PERIOD_FENCE: "false"
+      XSE_NATIVE_RESET_BARRIER: "false"
+      XSE_NATIVE_QUOTA_RESERVATION: "false"
+      XSE_NATIVE_QUOTA_USERS: ""
+      XSE_NATIVE_QUOTA_BRIDGE: "false"
+      XSE_NATIVE_QUOTA_SCHEDULE: "false"
+      XSE_NATIVE_ARCHIVE: "false"
+      XSE_NATIVE_WATCH: "false"
+      XSE_NATIVE_WATCH_EVENTS: "false"
+      XSE_NATIVE_DEVICES: "false"
+      XSE_NATIVE_TIME_RATE: "false"
+      XSE_NATIVE_TRAFFIC_FILTERS: "false"
