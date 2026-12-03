@@ -931,7 +931,40 @@
       "retired_node_snapshot_404_verified": true,
       "ci_acceptance_verified": true,
       "live_uat_verified": false,
-      "release_tag_created": false
+      "release_tag_created": false,
+      "r2": {
+        "stage": "r2_1_durable_pending_receipt_replay",
+        "node_candidate": "c2797bc48a05297062676979321e51ad0ecda0a1",
+        "panel_runtime_candidate": "0355d67433a5a4e5dce81532932a7858f16dc160",
+        "panel_validation_base": "603e99f1022773eb02635b30b70dc547ad5b2d87",
+        "core": "7c011db9784758099c8ad24f2d728a2b11fc7088",
+        "upstream": "e68fec50ef48d86f7666c5ff5e758f2a6e9fa313",
+        "node_ci_run": null,
+        "panel_build_run": null,
+        "panel_matrix_run": null,
+        "panel_http_run": null,
+        "implementation_complete": true,
+        "ci_acceptance_verified": false,
+        "durable_pending_replay": true,
+        "exact_report_identity_preserved": true,
+        "duplicate_receipt_idempotency_tested": false,
+        "real_laravel_replay_test": "TestM6RealLaravelMachineRecoveryReplay",
+        "machine_marker_retained": true,
+        "auto_restart": false,
+        "automatic_marker_clear": false,
+        "uncheckpointed_bytes_recovered": false,
+        "production_ready": false,
+        "remaining": [
+          "Node full CI and recovery fault-injection tests",
+          "real Laravel/MariaDB lost-ACK replay and duplicate debit verification",
+          "R2.2 uncheckpointed traffic evidence and crash-window accounting",
+          "R2.3 multi-node recovery barrier and per-node partial failure handling",
+          "R2.4 reconciliation against native monthly counters and quota reservations",
+          "R2.5 kill -9, host restart, network outage and database/Redis outage fault injection",
+          "native ARM64 and isolated live-host UAT"
+        ],
+        "note": "R2.1 implementation candidate. The recovery replay command only drains exact fsynced pending reports from validated Machine child ledgers. It uses the existing immutable report IDs and verifies the existing receipt contract. It never calls Begin, creates a new report, clears .machine-recovery-required, starts listeners, or treats uncheckpointed bytes as zero. Recovery is serialized by the same .machine.lock as machine-run; an active child accounting lock or mismatched child config fails closed."
+      }
     }
   }
 }
