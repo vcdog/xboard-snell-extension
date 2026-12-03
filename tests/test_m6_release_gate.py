@@ -157,10 +157,10 @@ class GateTests(unittest.TestCase):
         selected = gate.select_candidate({"m69": {"uat_candidate": row}}, "m69", "linux-amd64")
         with self.assertRaises(ValueError):
             gate.verify_evidence(selected, rev[0], rev[2], rev[3], "production", rev[1], rev[4])
-        row["live_uat_verified"] = True
+        selected["live_uat_verified"] = True
         with self.assertRaises(ValueError):
             gate.verify_evidence(selected, rev[0], rev[2], rev[3], "uat", rev[1], rev[4])
-        row["live_uat_verified"] = False
+        selected["live_uat_verified"] = False
         row["artifacts"]["linux-amd64"]["download_verified"] = False
         with self.assertRaises(ValueError):
             gate.verify_evidence(selected, rev[0], rev[2], rev[3], "uat", rev[1], rev[4])
