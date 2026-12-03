@@ -1065,14 +1065,18 @@
           "node_ci_run": 47060692832,
           "node_ci_status": "success",
           "panel_candidate": "cd386b8b3ca3fcf4938ffac08118b1d2d6115f6c",
-          "panel_build_run": null,
-          "panel_control_run": null,
-          "panel_http_run": null,
-          "panel_http_status": "pending",
+          "panel_build_run": 47061329202,
+          "panel_control_run": 47061329204,
+          "panel_http_run": 47061329397,
+          "panel_http_status": "success",
           "durable_handoff_intent": true,
           "lost_ack_cross_process_replay_test": true,
           "real_laravel_lost_ack_fault_injection_added": true,
-          "production_ready": false
+          "production_ready": false,
+          "implementation_complete": true,
+          "ci_acceptance_verified": true,
+          "real_laravel_lost_ack_fault_injection_verified": true,
+          "cross_process_lost_ack_replay_verified": true
         }
       }
     }

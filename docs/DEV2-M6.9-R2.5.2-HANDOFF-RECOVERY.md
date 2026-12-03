@@ -1,10 +1,10 @@
 # M6.9-R2.5.2 — crash-safe quota instance handoff
 
-**Status:** Node CI accepted; real Laravel HTTP UAT pending  
+**Status:** CI accepted — 2026-12-03  
 **Branch:** `feature/snell-m69-r2-recovery`  
 **Node candidate:** `68d51fb638d0a1520400a9cbfefaf61a234aabfd`  
 **Panel candidate:** `cd386b8b3ca3fcf4938ffac08118b1d2d6115f6c`  
-**Node CI:** [47060692832](https://github.com/vcdog/Xboard-Node/actions/runs/47060692832) — Success  
+**Evidence lock commit:** `742dee78ec9cee95d8ee8d7604fbefdb67059ec2`  
 **Production readiness:** false
 
 ## Problem closed
@@ -21,12 +21,23 @@ A clean checkpoint could previously be consumed into a new in-memory owner befor
 - If the accepted ACK is durable but the process later exits without a clean final checkpoint, refuse Begin with `ErrQuotaRecoveryRequired`. Do not rotate the owner or infer that the uncertain traffic window was empty.
 - While handoff is pending, block capture, grant admission, isolation mutation and reset-drain proof/ACK operations.
 
-## Tests
+## CI acceptance evidence
 
-- Unit test simulates panel commit followed by three lost HTTP ACKs, closes the process, reopens the same checkpoint, and verifies byte-identical handoff replay with the same owner and raw-used baseline.
-- Dirty restart after a persisted accepted ACK is rejected while retaining the handoff evidence.
-- Real Laravel/MariaDB HTTP test now injects response loss **after** the actual Laravel transaction commits, verifies three duplicate-safe retries, then starts another Node process and confirms the exact persisted handoff is accepted. This integration test is added to the HTTP workflow and is pending its run against the newly pinned Node commit.
+All gates completed successfully against the extension evidence-lock commit `742dee78ec9cee95d8ee8d7604fbefdb67059ec2`, with the HTTP workflow explicitly pinned to Node candidate `68d51fb638d0a1520400a9cbfefaf61a234aabfd`.
 
-## Acceptance boundary
+| Gate | Run | Result |
+|---|---:|---|
+| Node control contract + native regression | [47060692832](https://github.com/vcdog/Xboard-Node/actions/runs/47060692832) | Success |
+| Validate and build | [47061329202](https://github.com/vcdog/xboard-snell-extension/actions/runs/47061329202) | Success |
+| Panel control plane and SQL matrix | [47061329204](https://github.com/vcdog/xboard-snell-extension/actions/runs/47061329204) | Success |
+| Real Laravel HTTP UAT | [47061329397](https://github.com/vcdog/xboard-snell-extension/actions/runs/47061329397) | Success |
 
-Node CI is green. Do not mark R2.5.2 fully accepted until the extension's real Laravel/MariaDB/Redis HTTP workflow and the panel database matrix pass with the pinned Node candidate. No production Tag, Release or rollout is authorized.
+The SQL matrix passed MariaDB 10.7.3, MySQL 5.7.44, MySQL 8.0 and Redis 8.10.3 Unix Socket.
+
+The real Laravel HTTP UAT passed the two-node Snell TCP/UDP quota data plane. Its reverse proxy allowed the actual Laravel handoff transaction to commit, then deliberately returned HTTP 503 for the first three successful responses. The Node process exited with its unacknowledged intent persisted. A new process replayed the same owner and proof set; Laravel returned the idempotent duplicate ACK and Node persisted `accepted=true`. The downstream quota verification also passed.
+
+**R2.5.2 is CI-accepted and evidence-locked.**
+
+## Safety boundary
+
+No production Tag, Release or rollout is authorized. R2.5.3–R2.5.6, native ARM64 host verification and isolated live-host UAT remain open.
