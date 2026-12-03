@@ -199,6 +199,35 @@ final class NativeControlController
                 'timezone'=>date_default_timezone_get(),'nodes'=>$nodes]);
         },3);
     }
+    /** Read-only, scope-bound native settlement evidence; never replay or debit. */
+    public function billingReconcile(Request $r)
+    {
+        self::gate();
+        NativeProductController::gate();
+        abort_unless(filter_var(config('snell-extension.native_billing_preview',false),FILTER_VALIDATE_BOOLEAN),404);
+        abort_if(strlen($r->getContent())>32768,413);
+        $v=$r->validate(['node_ids'=>'required|array|min:1|max:16','node_ids.*'=>'required|integer|min:1|distinct',
+            'month'=>['sometimes','required','date_format:Y-m','regex:/^20[0-9]{2}-(0[1-9]|1[0-2])$/D'],
+            'pending_reports'=>'sometimes|array|max:128','pending_reports.*'=>'required|array:node_id,report_id,digest',
+            'pending_reports.*.node_id'=>'required|integer|min:1','pending_reports.*.report_id'=>'required|string|regex:/^[a-f0-9]{32}$/D',
+            'pending_reports.*.digest'=>'required|string|regex:/^[a-f0-9]{64}$/D']);
+        $ids=array_map('intval',$v['node_ids']);sort($ids,SORT_NUMERIC);
+        $pending=[];$seen=[];
+        foreach($v['pending_reports']??[] as $p){
+            $node=(int)$p['node_id'];$key=$node.':'.$p['report_id'];
+            abort_if(!in_array($node,$ids,true)||isset($seen[$key]),422,'Invalid pending report selector');
+            $seen[$key]=true;$pending[]=['node_id'=>$node,'report_id'=>$p['report_id'],'digest'=>$p['digest']];
+        }
+        return DB::transaction(function()use($r,$v,$ids,$pending){
+            $s=self::scope($r,'billing-reconcile',30);
+            $bindings=DB::table('xse_native_nodes as b')->join('v2_server as n','n.id','=','b.node_id')
+                ->where('b.scope_id',$s->id)->whereIn('b.node_id',$ids)->where('b.product_managed',true)
+                ->where('b.billing_enabled',true)->where('n.type','snell')->get(['b.node_id']);
+            abort_unless($bindings->count()===count($ids),404,'Node outside billing scope');
+            try{return self::reply(NativeBillingAudit::inspectLocked((int)$s->id,$ids,$v['month']??date('Y-m'),$pending));}
+            catch(\DomainException $e){abort(409,'Billing evidence unavailable');}
+        },3);
+    }
     public function snapshot(Request $r)
     {
         self::gate();

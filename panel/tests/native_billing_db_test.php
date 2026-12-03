@@ -187,6 +187,12 @@ try{DB::transaction(function()use($config){
         check(count($calls)===2,'duplicate receipt does not invoke plugins again');
         $effect=NativeLedger::detail(1,str_repeat('4',32))['settlement_effects'];
         check($effect['applied_rate_units']===400&&$effect['rows'][0]['upload']===4&&$effect['rows'][0]['weighted_upload']===16,'transformed bytes and applied rate audited');
+        $audit=locked(1,fn()=>\App\SnellExtension\NativeBillingAudit::inspectLocked(1,[11],date('Y-m')));
+        $an=$audit['nodes'][0];
+        check($audit['status']==='balanced'&&$an['receipt_upload']===8&&$an['receipt_download']===9&&
+            $an['review_upload']===4&&$an['review_download']===3&&$an['expected_upload']===12&&$an['expected_download']===12&&
+            $an['receipt_counts']['charged_full']===3&&$an['receipt_counts']['isolated_only']===1&&count($calls)===2,
+            'R2.4 transformed receipt and adjusted historical review agree with native node counters without rerunning plugins');
         $bad=function($tuple){$tuple[2][3]=[1,1];return $tuple;};
         HookManager::registerFilter('traffic.before_process',$bad,30);
         $config->set('snell-extension.native_filter_revision',str_repeat('b',64));
@@ -224,6 +230,31 @@ $first=settle(1,11,$report,[$b,$a],$g);
 $retry=settle(1,11,$report,[$a,$b],$g);
 check($first['charged']&&$retry['status']==='duplicate'&&$retry['digest']===$first['digest']&&totals(1)===[6,18]&&totals(2)===[14,38],'weighted debit and lost ACK identical retry');
 check(NativeBilling::monthly('user',1,$now)===['upload'=>6,'download'=>18]&&NativeBilling::monthly('server',11,$now)===['upload'=>10,'download'=>28],'daily native stats and monthly rollup');
+$auditMonth=date('Y-m',$now);
+$ref=['node_id'=>11,'report_id'=>$report,'digest'=>$first['digest']];
+$audit=fn(array $refs=[])=>locked(1,fn()=>\App\SnellExtension\NativeBillingAudit::inspectLocked(1,[11],$auditMonth,$refs));
+$view=$audit([$ref]);
+check($view['status']==='balanced'&&$view['nodes'][0]['receipt_upload']===10&&$view['nodes'][0]['receipt_download']===28&&
+    $view['pending_reports'][0]['status']==='committed_charged'&&$view['nodes'][0]['receipt_counts']['total']===1,'R2.4 native receipt exactly once and pending ACK identity');
+check($audit([array_replace($ref,['digest'=>str_repeat('0',64)])])['pending_reports'][0]['status']==='identity_conflict','R2.4 conflicting pending digest');
+check($audit([array_replace($ref,['report_id'=>str_repeat('0',32)])])['status']==='incomplete','R2.4 absent pending receipt is incomplete');
+try{DB::transaction(function()use($audit,$ref,$report){
+    $row=DB::table('xse_native_receipts')->where('scope_id',1)->where('report_id',$report)->first();$archived=time();
+    DB::table('xse_native_receipt_archive')->insert(['receipt_id'=>$row->id,'payload'=>$row->payload,'archived_at'=>$archived]);
+    DB::table('xse_native_receipts')->where('id',$row->id)->update(['payload'=>'','archived_at'=>$archived]);
+    $v=$audit([$ref]);
+    check($v['status']==='balanced'&&$v['nodes'][0]['receipt_counts']['archived']===1&&$v['pending_reports'][0]['archived'],'R2.4 archived receipt still reconciles');
+    DB::table('v2_stat_server')->where('server_id',11)->increment('u',1);
+    $v=$audit();
+    check($v['status']==='mismatch'&&$v['nodes'][0]['difference_upload']===1,'R2.4 native counter mismatch detected');
+    DB::table('xse_native_receipt_archive')->where('receipt_id',$row->id)->update(['payload'=>'[]']);
+    $v=$audit([$ref]);
+    check($v['status']==='incomplete'&&!$v['nodes'][0]['evidence_complete']&&$v['pending_reports'][0]['status']==='evidence_incomplete','R2.4 corrupt archive fails closed');
+    DB::table('xse_native_receipt_archive')->where('receipt_id',$row->id)->delete();
+    check($audit()['status']==='incomplete','R2.4 missing archive fails closed');
+    throw new RuntimeException('audit fixture rollback');
+});}catch(RuntimeException $e){if($e->getMessage()!=='audit fixture rollback')throw $e;}
+check($audit([$ref])===$view&&totals(1)===[6,18]&&totals(2)===[14,38],'R2.4 audit read-only and fixture rollback');
 $n=DB::table('v2_server')->where('id',11)->first();check([(int)$n->u,(int)$n->d]===[10,28]&&DB::table('xse_native_quota_pending')->count()===2,'raw node totals and durable quota markers');
 reject(fn()=>settle(1,11,$report,[array_replace($a,['upload'=>4]),$b],$g),'same ID changed body');
 reject(fn()=>settle(1,11,str_repeat('c',32),[$a],[1=>$g2[1]]),'foreign grant');

@@ -108,6 +108,25 @@ for invalid_month in ("2026-13","1999-01","2026-1","2026-00","2026-12-01",""):
 node("/billing/summary",{"node_ids":[a,2147483647]},404)
 node("/billing/summary",{"node_ids":[a,a]},422)
 call(NODE+"/billing/summary",secrets.token_hex(32),{"node_ids":[a]},403)
+receipt=node("/settle",report)
+pending={"node_id":a,"report_id":report["report_id"],"digest":receipt["digest"]}
+audit=node("/billing/reconcile",{"node_ids":[b,a],"month":summary["month"],"pending_reports":[pending]})
+check(audit["status"]=="balanced" and audit["nodes"][0]["expected_upload"]==1 and
+      audit["nodes"][0]["expected_download"]==1 and audit["nodes"][1]["expected_upload"]==0 and
+      audit["pending_reports"][0]["status"]=="committed_charged" and audit["scope_id"]==sid,
+      "R2.4 real scoped audit matches native counters and lost ACK receipt")
+missing=dict(pending,report_id=secrets.token_hex(16))
+check(node("/billing/reconcile",{"node_ids":[a],"pending_reports":[missing]})["status"]=="incomplete",
+      "R2.4 real missing receipt is incomplete")
+conflict=dict(pending,digest="0"*64)
+check(node("/billing/reconcile",{"node_ids":[a],"pending_reports":[conflict]})["pending_reports"][0]["status"]=="identity_conflict",
+      "R2.4 real receipt identity conflict")
+node("/billing/reconcile",{"node_ids":[a],"pending_reports":[pending,pending]},422)
+node("/billing/reconcile",{"node_ids":[b],"pending_reports":[pending]},422)
+node("/billing/reconcile",{"node_ids":[2147483647]},404)
+call(NODE+"/billing/reconcile",secrets.token_hex(32),{"node_ids":[a]},403)
+check(node("/billing/summary",{"node_ids":[a]})["nodes"][0]["upload"]==1,
+      "R2.4 real audit never changes native counters")
 admin("/server/machine/save",{"id":machine,"name":"isolated native Machine CI","is_active":False})
 check(node("/inventory")["nodes"]==[],"disabled native Machine removes admission inventory")
 # A disabled native Machine blocks snapshots with a conflict; its scope
