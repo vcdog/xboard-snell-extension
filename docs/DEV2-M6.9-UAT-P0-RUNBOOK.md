@@ -59,7 +59,7 @@ Required baseline:
 - Redis `8.10.3` over the Xboard Unix socket `/data/redis.sock`, TCP disabled.
 - New Docker Compose project, owned data volume, isolated schema and least-privilege DB account.
 - New synthetic administrator, synthetic users, native Machine and Snell scope.
-- Distinct ports and credentials; no public subscription or general Internet egress.
+- Distinct ports and credentials. Use a private UAT client network or allowlist only the exact test-client source IP to the designated test port. Do not enable general-purpose public ingress/egress or public subscription; allow only the minimum control-plane HTTPS and the required UAT client path.
 
 Run the read-only environment preflight from the extension checkout:
 
@@ -92,7 +92,7 @@ python3 panel/apply.py /srv/xboard-m69-uat/source \
   --backup /secure/uat/xse-panel-source-backup --check
 ```
 
-Review the check output and exact diff. If any anchor is missing, duplicated or changed, stop and resolve it; do not use a force option.
+Use the actual host-side source tree that backs the container's `/www` path. If `/www` exists only inside an immutable image, build a disposable derived UAT image from the pinned source and apply the patch during image build; do not patch a running container in place. Review the check output and exact diff. If any anchor is missing, duplicated or changed, stop and resolve it; do not use a force option.
 
 Only after the source diff is reviewed:
 
@@ -101,9 +101,10 @@ python3 panel/apply.py /srv/xboard-m69-uat/source \
   --backup /secure/uat/xse-panel-source-backup --apply
 ```
 
-Run migrations only against the verified isolated schema:
+Run migrations only against the verified isolated schema. Execute from the Compose project directory:
 
 ```sh
+cd /srv/xboard-m69-uat
 docker compose -p xboard_m69_uat exec -T xboard php artisan migrate --force
 docker compose -p xboard_m69_uat exec -T xboard php artisan optimize:clear
 ```
@@ -144,13 +145,15 @@ cd /secure/uat/xboard-node-snell-m69
 sha256sum -c SHA256SUMS.txt
 ```
 
-Use the exact hashes printed by the verified manifest. The installer accepts both Node and CLI hashes and leaves the service stopped/disabled:
+Extract the exact Node and CLI digests from the verified inner manifest. The installer accepts both hashes and leaves the service stopped/disabled:
 
 ```sh
-sudo bash install.sh install ./xboard-node-snell NODE_SHA256 machine CLI_SHA256
+NODE_SHA=$(awk '$2=="xboard-node-snell"{print $1}' SHA256SUMS.txt)
+CLI_SHA=$(awk '$2=="xbctl-snell"{print $1}' SHA256SUMS.txt)
+sudo bash install.sh install ./xboard-node-snell "$NODE_SHA" machine "$CLI_SHA"
 ```
 
-Follow the bundled `snell-m6-executable.md` and `docs/snell-cli.md` for the exact private config, token-file permissions and binding commands. Use a new extension Machine scope token, not the ordinary Xboard node token. Keep token files root-owned/service-owner-readable (0600), state directories private (0700), and never put credentials in command arguments, environment dumps or logs.
+Follow the bundled `snell-m6-executable.md` and the pinned Node source document [`docs/snell-cli.md`](https://github.com/vcdog/Xboard-Node/blob/68d51fb638d0a1520400a9cbfefaf61a234aabfd/docs/snell-cli.md) for the exact private config, token-file permissions and binding commands. Use a new extension Machine scope token, not the ordinary Xboard node token. Keep token files root-owned/service-owner-readable (0600), state directories private (0700), and never put credentials in command arguments, environment dumps or logs.
 
 Before starting:
 - Verify the panel URL, Machine ID, extension scope ID and local binding.

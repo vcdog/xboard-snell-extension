@@ -874,7 +874,7 @@
       "legacy_migration_verified": false
     },
     "m69": {
-      "stage": "r1_ci_accepted",
+      "stage": "r2_5_2_ci_accepted_uat_candidate",
       "node_candidate": "5d836f65ce7beb685c240ab4207382798a8fb5c1",
       "panel_runtime_candidate": "0355d67433a5a4e5dce81532932a7858f16dc160",
       "core": "7c011db9784758099c8ad24f2d728a2b11fc7088",
@@ -891,9 +891,11 @@
       "actual_machine_disable_reenable_verified": true,
       "production_ready": false,
       "remaining": [
-        "native ARM64 host runtime verification",
-        "isolated live UAT: real systemd, reverse-proxy/WAF limits, firewall, client traffic, backup and rollback",
-        "M6.9-R2 through R6"
+        "R2.5.3-R2.5.6 implementation and CI acceptance",
+        "R2.6 fault-injection and recovery-boundary acceptance",
+        "isolated Linux amd64 live UAT deployment, real clients, systemd and rollback rehearsal",
+        "native ARM64 runtime verification",
+        "production-scale performance/security acceptance and formal release decision"
       ],
       "machine_slot_replacement_verified": true,
       "redis_test_target": "MariaDB 10.7.3 + Xboard embedded Redis 8.10.3 Unix Socket",
@@ -933,7 +935,7 @@
       "live_uat_verified": false,
       "release_tag_created": false,
       "r2": {
-        "stage": "r2_4_ci_accepted",
+        "stage": "r2_5_2_ci_accepted",
         "node_candidate": "1b0a85aa453187eda32394b83dbb9a4068bd4c22",
         "panel_runtime_candidate": "628a5a528f031264c14696f07b2f1b7c6b62cdfe",
         "panel_validation_base": "81683f305e08a3ebf8093ffc4cd0e72409debfeb",
@@ -1078,6 +1080,72 @@
           "real_laravel_lost_ack_fault_injection_verified": true,
           "cross_process_lost_ack_replay_verified": true
         }
+      },
+      "uat_candidate": {
+        "status": "ci_accepted_uat_candidate",
+        "uat_candidate": true,
+        "panel": "cd386b8b3ca3fcf4938ffac08118b1d2d6115f6c",
+        "panel_validation_revision": "a95d2e2e7be0d6d658d072b870f4fe605ad1b25d",
+        "node": "68d51fb638d0a1520400a9cbfefaf61a234aabfd",
+        "core": "7c011db9784758099c8ad24f2d728a2b11fc7088",
+        "upstream": "e68fec50ef48d86f7666c5ff5e758f2a6e9fa313",
+        "runs": {
+          "node": {
+            "id": 47060692832,
+            "status": "success",
+            "head_sha": "68d51fb638d0a1520400a9cbfefaf61a234aabfd"
+          },
+          "panel_build": {
+            "id": 47065197312,
+            "status": "success",
+            "head_sha": "a95d2e2e7be0d6d658d072b870f4fe605ad1b25d"
+          },
+          "panel_matrix": {
+            "id": 47065197132,
+            "status": "success",
+            "head_sha": "a95d2e2e7be0d6d658d072b870f4fe605ad1b25d"
+          },
+          "panel_http": {
+            "id": 47065197161,
+            "status": "success",
+            "head_sha": "a95d2e2e7be0d6d658d072b870f4fe605ad1b25d"
+          }
+        },
+        "artifacts": {
+          "linux-amd64": {
+            "repository": "vcdog/Xboard-Node",
+            "run_id": 47060692832,
+            "id": 15696623104,
+            "name": "xboard-node-snell-linux-amd64-m6-candidate",
+            "sha256": "cdb8345d3f5d6ad85149e5d644e42f0fefb4e110397461fab3e1b1c855cebaaa",
+            "download_verified": true,
+            "payload_manifest_verified": true,
+            "elf_arch_verified": true,
+            "expires_at": "2026-12-10T07:49:44Z"
+          },
+          "linux-arm64": {
+            "repository": "vcdog/Xboard-Node",
+            "run_id": 47060692832,
+            "id": 15696523163,
+            "name": "xboard-node-snell-linux-arm64-m6-candidate",
+            "sha256": "c8e8c1b6be06f8a7290124a75d6044c8f88b077cb1f2cbc89bfc5f00a2fe6496",
+            "download_verified": true,
+            "payload_manifest_verified": true,
+            "elf_arch_verified": true,
+            "expires_at": "2026-12-10T07:49:46Z"
+          }
+        },
+        "implementation_complete": true,
+        "ci_acceptance_verified": true,
+        "panel_runtime_diff_verified": true,
+        "offline_release_gate_selector": "m69",
+        "offline_release_gate_tested": true,
+        "uat_preflight": "scripts/uat-preflight.py",
+        "uat_runbook": "docs/DEV2-M6.9-UAT-P0-RUNBOOK.md",
+        "target_architecture": "linux-amd64",
+        "arm64_native_runtime_verified": false,
+        "live_uat_verified": false,
+        "production_ready": false
       }
     }
   }
