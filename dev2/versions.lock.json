@@ -933,16 +933,16 @@
       "live_uat_verified": false,
       "release_tag_created": false,
       "r2": {
-        "stage": "r2_2_candidate",
+        "stage": "r2_2_ci_accepted",
         "node_candidate": "c483ba743fd7b6441a01e87194d6355c467f3a25",
         "panel_runtime_candidate": "0355d67433a5a4e5dce81532932a7858f16dc160",
         "panel_validation_base": "81683f305e08a3ebf8093ffc4cd0e72409debfeb",
         "core": "7c011db9784758099c8ad24f2d728a2b11fc7088",
         "upstream": "e68fec50ef48d86f7666c5ff5e758f2a6e9fa313",
-        "node_ci_run": null,
-        "panel_build_run": null,
+        "node_ci_run": 47028532871,
+        "panel_build_run": 47028590858,
         "panel_matrix_run": null,
-        "panel_http_run": null,
+        "panel_http_run": 47028590763,
         "implementation_complete": true,
         "ci_acceptance_verified": true,
         "durable_pending_replay": true,
@@ -955,29 +955,28 @@
         "uncheckpointed_bytes_recovered": false,
         "production_ready": false,
         "remaining": [
-          "R2.2 Node CI and durable watermark regression tests",
-          "R2.3 multi-child recovery barrier, partial failures and restart ordering",
+          "R2.3 multi-child recovery preflight barrier, all-child lock acquisition and partial replay handling",
           "R2.4 reconcile per-node checkpoints, pending receipts and native monthly counters",
           "R2.5 quota reservation/instance handoff and reset/drain recovery invariants",
           "R2.6 fault injection: SIGKILL, host reboot, network loss, MariaDB/Redis outage, disk-full and retry",
           "native ARM64 and isolated live-host UAT"
         ],
-        "note": "R2.1 is CI-accepted with immutable receipt replay, real Laravel/MariaDB lost-ACK duplicate receipt, one native debit, pending report drain and retained Machine recovery marker. R2.2 source candidate 56686ee adds durable per-sample boot ID/CLOCK_BOOTTIME watermark, zero-delta fsync heartbeat, same-boot elapsed upper bound, explicit previous-boot unknown state, wall-clock regression flag and fail-closed Begin for legacy/previous-boot checkpoints. Panel HTTP workflow now pins cedar2025/Xboard to the locked upstream e68fec50 and vcdog/Xboard-Node to the exact R2.2 candidate. CI pending. Candidate advanced to dcd356a after adding the missing CheckpointWatermarkKnown field to the exported AccountingSummary; CI rerun required. Node candidate advanced to 45fa0ca after removing a duplicated CheckpointWatermarkKnown struct field detected by CI. Candidate advanced to c483ba7: preservation-only legacy migration may retain an unwatermarked checkpoint while recovery check/start/enable remain blocked until manual review; pending reports, active writers, invalid state and recovery markers still block migration.",
-        "panel_validation_revision": "81683f305e08a3ebf8093ffc4cd0e72409debfeb",
+        "note": "R2.2 CI accepted 2026-12-03. Node CI 47028532871 passed control-contract and native-regression; local zero-delta heartbeat, wall-clock rollback, legacy/previous-boot refusal and migration-preservation tests all passed. Panel build 47028590858 and full Panel contract/SQL matrix 47028590761 passed. Real Laravel HTTP UAT 47028590763 passed on MariaDB 10.7.3 + Xboard Redis 8.10.3 Unix Socket. TestM6RealLaravelMachineSupervisor16Nodes passed in 96.90s; TestM6RealLaravelMachineRecoveryReplay passed in 0.53s and confirmed the original Report ID was replayed as duplicate, native monthly debit occurred once, Pending Reports reached zero and the Machine recovery marker remained. Legacy Node and Machine migrations preserve the unwatermarked checkpoint unchanged while recovery check/start remain blocked. R2.2 does not estimate bytes or clear recovery markers. Live UAT and production readiness remain false.",
+        "panel_validation_revision": "f33d306fe78051aac0e09f4337a7694a48cf4c7e",
         "node_ci_jobs": {
-          "control_contract": 143945444618,
-          "native_regression": 143945444896
+          "native_regression": 143987379245,
+          "control_contract": 143987379703
         },
-        "panel_build_job_id": 143945614649,
-        "panel_control_run": null,
+        "panel_build_job_id": 143987571827,
+        "panel_control_run": 47028590761,
         "panel_control_jobs": {
-          "pinned_panel_redis_8103_socket": 143945614617,
-          "contract": 143945615031,
-          "mariadb_10_7_3": 143945615122,
-          "mysql_5_7_44": 143945615158,
-          "mysql_8_0": 143945615197
+          "contract": 143987571752,
+          "mariadb_10_7_3": 143987571975,
+          "mysql_5_7_44": 143987572093,
+          "mysql_8_0": 143987572220,
+          "pinned_panel_redis_8103_socket": 143987572262
         },
-        "panel_http_job_id": 143945614621,
+        "panel_http_job_id": 143987571547,
         "local_fault_injection_tests_verified": true,
         "duplicate_receipt_idempotency_verified": true,
         "real_laravel_replay_verified": true,
@@ -1005,11 +1004,16 @@
         "r2_2_same_boot_window_measurable": true,
         "r2_2_reboot_window_explicitly_unknown": true,
         "r2_2_wall_clock_regression_detected": true,
-        "r2_2_ci_acceptance_verified": false,
+        "r2_2_ci_acceptance_verified": true,
         "r2_1_ci_acceptance_verified": true,
         "r2_2_legacy_checkpoint_begin_refused": true,
         "r2_2_legacy_preservation_migration_allowed": true,
-        "r2_2_legacy_runtime_start_blocked": true
+        "r2_2_legacy_runtime_start_blocked": true,
+        "r2_2_native_regression_verified": true,
+        "r2_2_real_laravel_machine_replay_verified": true,
+        "r2_2_16_node_regression_verified": true,
+        "r2_2_real_machine_supervisor_duration_seconds": 96.9,
+        "r2_2_real_laravel_recovery_duration_seconds": 0.53
       }
     }
   }

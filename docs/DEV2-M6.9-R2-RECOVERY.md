@@ -1,6 +1,6 @@
 # M6.9-R2 Recovery — R2.1 durable pending receipt replay
 
-**Stage:** R2.1 CI-accepted isolated UAT candidate  
+**Stage:** R2.2 CI-accepted isolated UAT candidate  
 **Branch:** `feature/snell-m69-r2-recovery`  
 **Node candidate:** `a888be493ee0962346c4e8d4d8331c441752d8c9`  
 **Base:** R1 CI-accepted candidate; R1 remains unchanged  
@@ -116,3 +116,33 @@ Each sample now persists a watermark even when there is no traffic delta:
 Same-boot recovery reports elapsed time since the last durable checkpoint. This is a conservative upper bound that includes service-down time, not an estimate of bytes. If the host rebooted, the boot ID differs and the previous-boot crash window is reported as unknown. Legacy checkpoints without a watermark are reported as unknown rather than silently treated as zero.
 
 The existing Machine recovery marker still blocks automatic restart. R2.2 only adds evidence; it does not synthesize a traffic debit or clear the marker. It also refuses to start a reporter from a legacy checkpoint without a watermark or from a checkpoint belonging to a previous kernel boot. Preservation-only legacy binary migration may copy such a checkpoint without modifying it, but the new CLI continues to block recovery check/start/enable until the uncheckpointed window has been reviewed; pending reports, active writers and invalid state still block migration itself.
+
+
+## 9. R2.2 CI acceptance evidence — 2026-12-03
+
+| Gate | Run | Result |
+|---|---|---|
+| Node control-contract + native regression | [47028532871](https://github.com/vcdog/Xboard-Node/actions/runs/47028532871) | Success |
+| Extension build | [47028590858](https://github.com/vcdog/xboard-snell-extension/actions/runs/47028590858) | Success |
+| Panel contract, Redis socket and SQL matrix | [47028590761](https://github.com/vcdog/xboard-snell-extension/actions/runs/47028590761) | Success |
+| Real Laravel/MariaDB/Redis HTTP UAT | [47028590763](https://github.com/vcdog/xboard-snell-extension/actions/runs/47028590763) | Success |
+
+The Node regression log confirms the new watermark tests passed:
+
+- `TestM69CaptureWatermarkAdvancesOnZeroDeltaSamples`
+- `TestM69CaptureWatermarkDetectsWallClockRegression`
+- `TestM69BeginRefusesLegacyAndPreviousBootCheckpoints`
+- `TestUnknownWatermarkAllowsPreservationMigrationButBlocksRuntime`
+
+The real Laravel job [143987571547](https://github.com/vcdog/xboard-snell-extension/actions/runs/47028590763/job/143987571547) confirms:
+
+```text
+--- PASS: TestM6RealLaravelMachineSupervisor16Nodes (96.90s)
+PASS real Laravel lost-ACK replay keeps immutable report identity,
+one native debit and the Machine recovery marker
+--- PASS: TestM6RealLaravelMachineRecoveryReplay (0.53s)
+```
+
+Legacy migration now has a deliberately split contract: it may preserve and move an old checkpoint without changing its bytes while leaving the service stopped; the new runtime's recovery check/start/enable remain blocked until the unbounded window is reviewed. Pending reports, active writers, invalid state and recovery markers still block migration itself.
+
+**R2.2 is CI-accepted.** R2.3 begins with an all-child preflight barrier. R2.4–R2.6, ARM64 host verification and isolated live UAT remain open. No production tag or rollout is authorized.
