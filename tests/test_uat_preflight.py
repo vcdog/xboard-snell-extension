@@ -37,7 +37,7 @@ class UATPreflight(unittest.TestCase):
         with self.assertRaises(ValueError):m.verify_identity("panel_test","panel_test","root")
     def test_volume_isolation(self):
         root=pathlib.Path("/tmp/panel_test")
-        c={"Config":{"Labels":{"com.docker.compose.project":"panel_test","com.docker.compose.service":"xboard"}},
+        c={"Config":{"Image":m.BASELINE_IMAGE,"Labels":{"com.docker.compose.project":"panel_test","com.docker.compose.service":"xboard"}},
            "Mounts":[{"Destination":"/www/.env","Source":str(root/".env"),"Type":"bind"},
                      {"Destination":"/data","Name":"panel_test_redis-data","Type":"volume"}]}
         self.assertEqual(m.verify_mounts(c,root,"panel_test"),"panel_test_redis-data")
