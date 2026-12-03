@@ -933,16 +933,16 @@
       "live_uat_verified": false,
       "release_tag_created": false,
       "r2": {
-        "stage": "r2_2_ci_accepted",
-        "node_candidate": "c483ba743fd7b6441a01e87194d6355c467f3a25",
+        "stage": "r2_3_candidate",
+        "node_candidate": "71322de5c0217836f4178bb8c79d681a1118a1f1",
         "panel_runtime_candidate": "0355d67433a5a4e5dce81532932a7858f16dc160",
         "panel_validation_base": "81683f305e08a3ebf8093ffc4cd0e72409debfeb",
         "core": "7c011db9784758099c8ad24f2d728a2b11fc7088",
         "upstream": "e68fec50ef48d86f7666c5ff5e758f2a6e9fa313",
-        "node_ci_run": 47028532871,
-        "panel_build_run": 47028590858,
+        "node_ci_run": null,
+        "panel_build_run": null,
         "panel_matrix_run": null,
-        "panel_http_run": 47028590763,
+        "panel_http_run": null,
         "implementation_complete": true,
         "ci_acceptance_verified": true,
         "durable_pending_replay": true,
@@ -955,20 +955,20 @@
         "uncheckpointed_bytes_recovered": false,
         "production_ready": false,
         "remaining": [
-          "R2.3 multi-child recovery preflight barrier, all-child lock acquisition and partial replay handling",
+          "R2.3 Node and real Laravel CI acceptance for all-child preflight barrier",
           "R2.4 reconcile per-node checkpoints, pending receipts and native monthly counters",
           "R2.5 quota reservation/instance handoff and reset/drain recovery invariants",
           "R2.6 fault injection: SIGKILL, host reboot, network loss, MariaDB/Redis outage, disk-full and retry",
           "native ARM64 and isolated live-host UAT"
         ],
-        "note": "R2.2 CI accepted 2026-12-03. Node CI 47028532871 passed control-contract and native-regression; local zero-delta heartbeat, wall-clock rollback, legacy/previous-boot refusal and migration-preservation tests all passed. Panel build 47028590858 and full Panel contract/SQL matrix 47028590761 passed. Real Laravel HTTP UAT 47028590763 passed on MariaDB 10.7.3 + Xboard Redis 8.10.3 Unix Socket. TestM6RealLaravelMachineSupervisor16Nodes passed in 96.90s; TestM6RealLaravelMachineRecoveryReplay passed in 0.53s and confirmed the original Report ID was replayed as duplicate, native monthly debit occurred once, Pending Reports reached zero and the Machine recovery marker remained. Legacy Node and Machine migrations preserve the unwatermarked checkpoint unchanged while recovery check/start remain blocked. R2.2 does not estimate bytes or clear recovery markers. Live UAT and production readiness remain false.",
+        "note": "R2.1 and R2.2 remain CI-accepted. R2.3 candidate 71322de adds a two-phase Machine recovery barrier: validate all child-to-parent bindings before network, acquire every child AccountingReporter lock before the first replay, validate every checkpoint, then replay. A 256 historical child-ledger cap prevents unbounded FD use. Partial network replay remains safe: earlier verified receipts stay cleared, unresolved reports retain the same immutable IDs, the Machine marker remains and retry must not double debit. R2.3 tests cover later-child mismatch with zero network calls, all-child locks held during replay, and partial replay/retry idempotency. CI pending.",
         "panel_validation_revision": "f33d306fe78051aac0e09f4337a7694a48cf4c7e",
         "node_ci_jobs": {
           "native_regression": 143987379245,
           "control_contract": 143987379703
         },
         "panel_build_job_id": 143987571827,
-        "panel_control_run": 47028590761,
+        "panel_control_run": null,
         "panel_control_jobs": {
           "contract": 143987571752,
           "mariadb_10_7_3": 143987571975,
@@ -1013,7 +1013,12 @@
         "r2_2_real_laravel_machine_replay_verified": true,
         "r2_2_16_node_regression_verified": true,
         "r2_2_real_machine_supervisor_duration_seconds": 96.9,
-        "r2_2_real_laravel_recovery_duration_seconds": 0.53
+        "r2_2_real_laravel_recovery_duration_seconds": 0.53,
+        "r2_3_all_child_config_preflight_implemented": true,
+        "r2_3_all_child_accounting_locks_held_before_network": true,
+        "r2_3_partial_replay_retry_idempotency_tested": true,
+        "r2_3_child_limit": 256,
+        "r2_3_ci_acceptance_verified": false
       }
     }
   }

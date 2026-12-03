@@ -156,3 +156,12 @@ R2.2 now persists a durable capture watermark in every `traffic-state.json` chec
 When recovering on the same kernel boot, the CLI can measure elapsed time since the last durable capture using the monotonic boot clock. This is a conservative upper bound on the uncheckpointed traffic window because it includes time after the service stopped; it is not a byte estimate. After a host reboot, the boot ID changes and the previous-boot window is explicitly reported as unknown. No code infers zero bytes or fabricates usage.
 
 The Machine recovery marker remains in force. R2.2 does not clear it, automatically restart listeners or settle estimated bytes. R2.2 is CI-accepted on the exact pinned candidate. Node CI 47028532871, Panel build 47028590858, Panel control/SQL matrix 47028590761 and real Laravel HTTP UAT 47028590763 all passed. The real Laravel recovery test replayed the exact immutable Report ID as a duplicate, retained one native debit and kept the Machine recovery marker.
+
+
+## M6.9-R2.3 — multi-child recovery preflight barrier
+
+R2.3 adds a two-phase Machine recovery barrier. Phase one validates every child config against the parent Machine and acquires every child accounting writer lock before any network request. It also validates every child checkpoint. The historical child-ledger count is bounded at 256 so recovery cannot exhaust file descriptors.
+
+Phase two replays each child's existing pending reports while all child locks remain held. A network failure may leave a partial replay, but no listener starts and the Machine marker remains. Earlier verified receipts stay cleared; unresolved reports keep their original immutable IDs and are safe to retry.
+
+New tests cover: a later child with a mismatched scope causes zero network requests; all child locks remain held while an earlier child is replayed; and a lost ACK on a later child can be retried without double debit. R2.3 CI acceptance is pending.

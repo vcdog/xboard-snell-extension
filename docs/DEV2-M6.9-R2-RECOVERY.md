@@ -146,3 +146,17 @@ one native debit and the Machine recovery marker
 Legacy migration now has a deliberately split contract: it may preserve and move an old checkpoint without changing its bytes while leaving the service stopped; the new runtime's recovery check/start/enable remain blocked until the unbounded window is reviewed. Pending reports, active writers, invalid state and recovery markers still block migration itself.
 
 **R2.2 is CI-accepted.** R2.3 begins with an all-child preflight barrier. R2.4–R2.6, ARM64 host verification and isolated live UAT remain open. No production tag or rollout is authorized.
+
+
+## 10. R2.3 multi-child recovery preflight barrier
+
+R2.3 changes recovery from per-child validate-and-drain to a two-phase barrier:
+
+1. Validate every child config and immutable parent binding before any network request.
+2. Acquire every child `.accounting.lock` and validate every checkpoint.
+3. Only after all children pass preflight, replay pending reports while all locks remain held.
+4. Keep the Machine marker and service stopped after both full and partial replay.
+
+The recovery scan is bounded to 256 historical child ledgers to prevent unbounded file-descriptor use. If the panel becomes unavailable after earlier children have drained, the later child retains its original pending Report ID. A retry drains only unresolved reports; it cannot debit an earlier child twice.
+
+R2.3 automated tests cover later-child mismatch with zero network calls, lock ownership across all children during replay, and partial replay followed by idempotent retry. CI acceptance remains pending.
