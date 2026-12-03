@@ -11,17 +11,17 @@ The source of truth is `dev2/versions.lock.json`, section `m6.m69.uat_candidate`
 | Upstream Xboard | `e68fec50ef48d86f7666c5ff5e758f2a6e9fa313` | Exact panel source baseline |
 | Panel runtime | `cd386b8b3ca3fcf4938ffac08118b1d2d6115f6c` | R2.5.1/R2.5.2 accepted PHP runtime |
 | Panel validation | Read `panel_validation_revision` from the lock | CI-tested patch, tests and workflows |
-| Node | `68d51fb638d0a1520400a9cbfefaf61a234aabfd` | R2.5.2 durable handoff candidate |
+| Node | `bb4ea90fd75af1df81bc44af546ce85189240d88` | R2.5.2 durable handoff candidate |
 | Core | `7c011db9784758099c8ad24f2d728a2b11fc7088` | Pinned sing-box fork |
 
 The panel validation revision is intentionally separate from the panel runtime revision: it contains validation/test/workflow changes on top of the accepted runtime. The runbook and gate must use the exact locked value, never a moving branch name.
 
 ## 2. Download and verify the exact artifacts
 
-Download these artifacts from the Node workflow [47060692832](https://github.com/vcdog/Xboard-Node/actions/runs/47060692832):
+Download these artifacts from the Node workflow [47067606896](https://github.com/vcdog/Xboard-Node/actions/runs/47067606896):
 
-- `xboard-node-snell-linux-amd64-m6-candidate` — artifact ID `15696623104`
-- `xboard-node-snell-linux-arm64-m6-candidate` — artifact ID `15696523163`
+- `xboard-node-snell-linux-amd64-m6-candidate` — artifact ID `15701186005`
+- `xboard-node-snell-linux-arm64-m6-candidate` — artifact ID `15700377354`
 
 The expected outer ZIP SHA256 values are recorded in the lock file. Download the artifacts from the Actions run, copy them to a trusted UAT staging directory, and preserve the original ZIPs. The artifacts expire according to GitHub Actions retention; archive them securely before expiry.
 
@@ -153,7 +153,7 @@ CLI_SHA=$(awk '$2=="xbctl-snell"{print $1}' SHA256SUMS.txt)
 sudo bash install.sh install ./xboard-node-snell "$NODE_SHA" machine "$CLI_SHA"
 ```
 
-Follow the bundled `snell-m6-executable.md` and the pinned Node source document [`docs/snell-cli.md`](https://github.com/vcdog/Xboard-Node/blob/68d51fb638d0a1520400a9cbfefaf61a234aabfd/docs/snell-cli.md) for the exact private config, token-file permissions and binding commands. Use a new extension Machine scope token, not the ordinary Xboard node token. Keep token files root-owned/service-owner-readable (0600), state directories private (0700), and never put credentials in command arguments, environment dumps or logs.
+Follow the bundled `snell-m6-executable.md` and the pinned Node source document [`docs/snell-cli.md`](https://github.com/vcdog/Xboard-Node/blob/bb4ea90fd75af1df81bc44af546ce85189240d88/docs/snell-cli.md) for the exact private config, token-file permissions and binding commands. Use a new extension Machine scope token, not the ordinary Xboard node token. Keep token files root-owned/service-owner-readable (0600), state directories private (0700), and never put credentials in command arguments, environment dumps or logs.
 
 Before starting:
 - Verify the panel URL, Machine ID, extension scope ID and local binding.

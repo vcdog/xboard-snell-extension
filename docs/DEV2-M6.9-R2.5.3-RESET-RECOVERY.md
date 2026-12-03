@@ -1,0 +1,31 @@
+# M6.9-R2.5.3 — durable reset-drain proof recovery
+
+**Status:** Node CI accepted; real Laravel HTTP validation pending  
+**Branch:** `feature/snell-m69-r2-recovery`  
+**Node test candidate:** `bb4ea90fd75af1df81bc44af546ce85189240d88`  
+**Node CI:** [47067606896](https://github.com/vcdog/Xboard-Node/actions/runs/47067606896) — Success  
+**Panel runtime baseline:** `cd386b8b3ca3fcf4938ffac08118b1d2d6115f6c`  
+**Production readiness:** false
+
+## Problem and scope
+
+A reset participant may have completed its local drain and fsynced the final proof, but its process can stop before the panel ACK succeeds. The proof must survive a clean process stop and restart. The restarted process must finish its quota-owner handoff, keep the old grant blocked, and use the durable proof to acknowledge the same pending reset. It must not recreate an old counter slot or admit the old grant while the barrier remains pending.
+
+## Implementation and acceptance
+
+The runtime already persists `Blocked` and `DrainProofs` in the accounting checkpoint. R2.5.3 adds a real two-node Laravel regression to exercise the process boundary:
+
+1. Start two real Snell nodes against the real Laravel quota/reset APIs.
+2. Initiate a native user reset and withhold the second node's drain ACK before panel commit.
+3. Stop the second node cleanly after the ACK attempt. Verify the checkpoint has `quota_clean=true` and contains the same user in both `blocked` and `drain_proofs`.
+4. Restart the second node using the same accounting directory.
+5. Complete the new quota-instance handoff. Verify the old grant is still absent from the runtime snapshot and the durable proof completes the pending ACK.
+6. Complete the reset only after both participants are acknowledged; verify the new generation is admitted on both nodes and the unaffected user remains online.
+
+This test does not claim recovery of uncheckpointed bytes after an unclean shutdown. Dirty-restart uncertainty remains fail-closed and is covered by the R2.6 fault matrix.
+
+## Remaining acceptance
+
+- Node native regression: passed on the exact test commit above.
+- Panel build, database matrix and real Laravel HTTP execution with this Node pin: pending.
+- No production tag, release, public listener or production rollout is authorized.
