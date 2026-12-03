@@ -2,7 +2,7 @@
 
 **Stage:** R2.1 implementation candidate  
 **Branch:** `feature/snell-m69-r2-recovery`  
-**Node candidate:** `aebd0ec829e34a669cdddcf47de21ad7923891d2`  
+**Node candidate:** `a888be493ee0962346c4e8d4d8331c441752d8c9`  
 **Base:** R1 CI-accepted candidate; R1 remains unchanged  
 **Production readiness:** false
 
