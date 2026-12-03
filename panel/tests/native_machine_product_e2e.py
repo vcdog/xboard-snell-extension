@@ -60,7 +60,7 @@ admin("/snell/native/enable",{"scope_id":sid,"enabled":True},409)
 scope_row=next(row for row in admin("/snell/product/context?kind=scope")["items"] if row["id"]==sid)
 check(scope_row["enabled"] is True and scope_row["native_machine_id"]==machine,
       "Machine scope is enabled for bootstrap before child nodes exist")
-empty_inventory=node("/inventory")
+empty_inventory=call(NODE+"/inventory",token,{})
 scope_row=next(row for row in admin("/snell/product/context?kind=scope")["items"] if row["id"]==sid)
 check(empty_inventory["nodes"]==[] and scope_row["last_seen"]>0,
       "Machine heartbeat works before first Snell node is configured")
