@@ -14,6 +14,16 @@ function xseNext(value,after){
     if(next<=after)throw Error('分页游标无效');
     return next;
 }
+function xseReadAdminToken(storage,now=Date.now()){
+    const raw=storage.getItem('VUE_NAIVE_ACCESS_TOKEN');
+    if(!raw)throw Error('Xboard 登录状态无效，请重新登录管理后台');
+    let entry;
+    try{entry=JSON.parse(raw);}catch(_){throw Error('Xboard 登录凭证格式无效，请重新登录');}
+    if(!entry||typeof entry.value!=='string'||!entry.value.trim()||
+       (entry.expire!==null&&entry.expire!==undefined&&(!Number.isFinite(Number(entry.expire))||Number(entry.expire)<=now)))
+        throw Error('Xboard 登录已过期，请重新登录管理后台');
+    return entry.value;
+}
 function xseInstallCommand(installerUrl,panelUrl,token,scopeId,machineId){
     const installer=new URL(installerUrl),panel=new URL(panelUrl);
     if(installer.protocol!=='https:'||installer.hostname!=='raw.githubusercontent.com'||
@@ -28,19 +38,19 @@ function xseInstallCommand(installerUrl,panelUrl,token,scopeId,machineId){
     return 'curl -fsSL '+quote(installer.href)+' | sudo bash -s -- --panel '+quote(panel.origin)+
         ' --token '+quote(token)+' --scope-id '+sid+' --machine-id '+mid;
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={xseProductBase,xsePositive,xseNext,xseInstallCommand};
+if(typeof module!=='undefined'&&module.exports)module.exports={xseProductBase,xsePositive,xseNext,xseInstallCommand,xseReadAdminToken};
 if(typeof document!=='undefined')(()=>{
     const $=id=>document.getElementById('xse-product-'+id);
     const dialog=$('dialog');if(!dialog)return;
     let token='',epoch=0,busy=false,edit=null,resources={group:[],machine:[],scope:[]};
     const notice=message=>{$('notice').textContent=message;};
-    const connect=$('connect'),scope=$('scope'),form=$('node');
+    const scope=$('scope'),form=$('node');
     const clearSecret=()=>{
         $('secret').value='';$('secret-box').hidden=true;
         $('install-command').value='';$('install-box').hidden=true;
     };
     function disconnect(){
-        epoch++;token='';busy=false;edit=null;clearSecret();connect.reset();scope.reset();form.reset();
+        epoch++;token='';busy=false;edit=null;clearSecret();scope.reset();form.reset();
         $('content').hidden=true;$('rows').replaceChildren();$('machine-rows').replaceChildren();$('notice').textContent='';
         $('advanced').open=false;resources={group:[],machine:[],scope:[]};choices();
     }
@@ -49,7 +59,7 @@ if(typeof document!=='undefined')(()=>{
         const current=epoch;
         const response=await fetch(xseProductBase(dialog.dataset.apiBase)+path,{
             method:data===undefined?'GET':'POST',
-            headers:{Authorization:'Bearer '+token,Accept:'application/json','Content-Type':'application/json'},
+            headers:{Authorization:token,Accept:'application/json','Content-Type':'application/json'},
             body:data===undefined?undefined:JSON.stringify(data),cache:'no-store',
             redirect:'error',credentials:'same-origin',referrerPolicy:'no-referrer'
         });
@@ -175,18 +185,17 @@ if(typeof document!=='undefined')(()=>{
         catch(e){if(epoch===current)notice(e.message||'操作失败');}
         finally{if(epoch===current)busy=false;if(button)button.disabled=false;}
     }
-    $('open').addEventListener('click',()=>{disconnect();dialog.showModal();});
+    $('open').addEventListener('click',()=>{
+        disconnect();dialog.showModal();
+        task(async()=>{
+            token=xseReadAdminToken(window.localStorage);
+            await refresh();$('content').hidden=false;scopeChanged();
+        });
+    });
     $('close').addEventListener('click',()=>dialog.close());
     dialog.addEventListener('close',disconnect);
     scope.elements.kind.addEventListener('change',scopeChanged);
     form.elements.version.addEventListener('change',modeChanged);
-    connect.addEventListener('submit',e=>{
-        e.preventDefault();task(async()=>{
-            $('content').hidden=true;$('rows').replaceChildren();$('machine-rows').replaceChildren();clearSecret();
-            token=connect.elements.token.value.trim().replace(/^Bearer\s+/i,'');
-            connect.elements.token.value='';await refresh();$('content').hidden=false;scopeChanged();
-        },e.submitter);
-    });
     scope.addEventListener('submit',e=>{
         e.preventDefault();task(async()=>{
             clearSecret();const data={name:scope.elements.name.value.trim(),kind:scope.elements.kind.value};
@@ -220,4 +229,32 @@ if(typeof document!=='undefined')(()=>{
     $('copy').addEventListener('click',()=>task(async()=>{if($('secret').value)await navigator.clipboard.writeText($('secret').value);},$('copy')));
     $('copy-command').addEventListener('click',()=>task(async()=>{if($('install-command').value)await navigator.clipboard.writeText($('install-command').value);},$('copy-command')));
     $('clear-command').addEventListener('click',()=>{clearSecret();});
+
+    // Keep the extension entry beside the native "Add server" action. The
+    // Xboard SPA may re-render this page, so reattach only when needed.
+    let placeQueued=false;
+    function placeLauncher(){
+        placeQueued=false;
+        const machinePage=String(location.hash||'').includes('/server/machine');
+        if(!machinePage){$('open').hidden=true;return;}
+        const target=Array.from(document.querySelectorAll('button'))
+            .find(b=>(b.textContent||'').replace(/\s+/g,'').includes('添加服务器'));
+        if(target&&target.parentElement){
+            if($('open').parentElement!==target.parentElement||$('open').previousElementSibling!==target)
+                target.insertAdjacentElement('afterend',$('open'));
+            $('open').classList.add('xse-launch-inline');
+        }else{
+            if($('open').parentElement!==document.body)document.body.append($('open'));
+            $('open').classList.remove('xse-launch-inline');
+        }
+        $('open').hidden=false;
+    }
+    function queuePlaceLauncher(){
+        if(placeQueued)return;placeQueued=true;
+        window.requestAnimationFrame(placeLauncher);
+    }
+    const launcherObserver=new MutationObserver(queuePlaceLauncher);
+    launcherObserver.observe(document.body,{childList:true,subtree:true});
+    window.addEventListener('hashchange',queuePlaceLauncher);
+    queuePlaceLauncher();
 })();

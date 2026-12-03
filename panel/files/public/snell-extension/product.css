@@ -1,4 +1,6 @@
 .xse-launch{position:fixed;right:20px;bottom:20px;z-index:1000;padding:10px 16px;background:#1d4ed8;color:#fff;border:0;border-radius:8px;font:600 14px system-ui,sans-serif;cursor:pointer;box-shadow:0 2px 10px #0002}
+.xse-launch-inline{position:static;margin-left:10px;vertical-align:middle;box-shadow:none}
+.xse-auth-note{font-size:13px;color:#64748b}
 .xse-dialog{box-sizing:border-box;width:min(1050px,94vw);max-height:90vh;overflow:auto;border:1px solid #d1d5db;border-radius:12px;background:#fff;color:#172033;padding:24px;font:14px/1.5 system-ui,sans-serif}
 .xse-dialog::backdrop{background:#11182799}.xse-dialog [hidden]{display:none!important}
 .xse-header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.xse-header strong{font-size:21px}.xse-dialog p{margin:6px 0 12px;color:#475569}.xse-dialog section{border-top:1px solid #e2e8f0;padding-top:12px;margin-top:16px}

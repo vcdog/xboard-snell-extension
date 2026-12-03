@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {xseProductBase,xsePositive,xseNext,xseInstallCommand}=require('../files/public/snell-extension/product.js');
+const {xseProductBase,xsePositive,xseNext,xseInstallCommand,xseReadAdminToken}=require('../files/public/snell-extension/product.js');
 test('only same-origin native product API path',()=>{
     assert.equal(xseProductBase('/api/v2/xse-ci-admin/snell/product'),'/api/v2/xse-ci-admin/snell/product');
     for(const p of ['https://example.invalid/api/v2/a/snell/product','//example.invalid','/api/v2/../snell/product','/api/v2/a/snell/product?x=1'])
@@ -28,4 +28,15 @@ test('one-command Machine installer is pinned, quoted and rejects unsafe inputs'
 test('UAT installer refuses the production panel origin',()=>{
     const url='https://raw.githubusercontent.com/vcdog/Xboard-Node/m6.9-uat-r2.5.3/deploy/snell/install-snell.sh';
     assert.throws(()=>xseInstallCommand(url,'https://cloud.ijeko.com','a'.repeat(64),12,7));
+});
+
+test('reuse Xboard Umi admin access token without asking for a second credential',()=>{
+    const storage={getItem:key=>{
+        assert.equal(key,'VUE_NAIVE_ACCESS_TOKEN');
+        return JSON.stringify({value:'Bearer admin-session-token',time:100,expire:5000});
+    }};
+    assert.equal(xseReadAdminToken(storage,1000),'Bearer admin-session-token');
+    assert.throws(()=>xseReadAdminToken({getItem:()=>null},1000),/登录状态无效/);
+    assert.throws(()=>xseReadAdminToken({getItem:()=>'{bad json'},1000),/格式无效/);
+    assert.throws(()=>xseReadAdminToken({getItem:()=>JSON.stringify({value:'Bearer old',expire:999})},1000),/已过期/);
 });

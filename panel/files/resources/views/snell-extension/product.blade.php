@@ -1,6 +1,6 @@
 {{-- Additive native admin shell entry; no modification to compiled React assets. --}}
 <link rel="stylesheet" href="/snell-extension/product.css">
-<button type="button" id="xse-product-open" class="xse-launch">Snell 服务器管理</button>
+<button type="button" id="xse-product-open" class="xse-launch" hidden>Snell 扩展部署</button>
 <dialog id="xse-product-dialog" class="xse-dialog"
     data-api-base="/api/v2/{{ $secure_path }}/snell/product"
     data-panel-url="{{ request()->getSchemeAndHttpHost() }}"
@@ -9,12 +9,7 @@
         <div><strong>Snell 服务器管理</strong><p>复用 Xboard Machine 身份，独立部署 xbctl-snell，不修改原生 xboard-node</p></div>
         <button type="button" id="xse-product-close">关闭</button>
     </header>
-    <form id="xse-product-connect" class="xse-form">
-        <label>Xboard 管理员 Bearer Token（仅保留在当前窗口内存）
-            <input name="token" type="password" autocomplete="off" required maxlength="1024">
-        </label>
-        <button type="submit">连接管理后台</button>
-    </form>
+    <p class="xse-auth-note">使用当前 Xboard 管理员登录状态，无需再次输入 Token。</p>
     <p id="xse-product-notice" role="status" aria-live="polite"></p>
     <div id="xse-product-content" hidden>
         <section>
