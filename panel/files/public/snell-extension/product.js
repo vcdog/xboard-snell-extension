@@ -21,6 +21,7 @@ function xseInstallCommand(installerUrl,panelUrl,token,scopeId,machineId){
        installer.search||installer.hash)throw Error('安装脚本地址无效');
     if(panel.protocol!=='https:'||!panel.hostname||panel.username||panel.password||
        (panel.pathname!==''&&panel.pathname!=='/')||panel.search||panel.hash)throw Error('面板地址必须是 HTTPS 域名');
+    if(panel.hostname!=='cloud-test.ijeko.com')throw Error('此 UAT 安装入口仅允许连接 cloud-test.ijeko.com');
     if(!/^[a-f0-9]{64}$/.test(token))throw Error('Scope 凭证格式无效');
     const sid=xsePositive(scopeId),mid=xsePositive(machineId);
     const quote=value=>"'"+String(value).replace(/'/g,"'\\''")+"'";

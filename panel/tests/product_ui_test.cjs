@@ -24,3 +24,8 @@ test('one-command Machine installer is pinned, quoted and rejects unsafe inputs'
     assert.throws(()=>xseInstallCommand(url.replace('r2.5.3','latest'),'https://cloud-test.ijeko.com','a'.repeat(64),12,7));
     assert.throws(()=>xseInstallCommand(url,'https://cloud-test.ijeko.com','a'.repeat(64),0,7));
 });
+
+test('UAT installer refuses the production panel origin',()=>{
+    const url='https://raw.githubusercontent.com/vcdog/Xboard-Node/m6.9-uat-r2.5.3/deploy/snell/install-snell.sh';
+    assert.throws(()=>xseInstallCommand(url,'https://cloud.ijeko.com','a'.repeat(64),12,7));
+});

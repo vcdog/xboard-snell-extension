@@ -3,7 +3,7 @@
 <button type="button" id="xse-product-open" class="xse-launch">Snell 服务器管理</button>
 <dialog id="xse-product-dialog" class="xse-dialog"
     data-api-base="/api/v2/{{ $secure_path }}/snell/product"
-    data-panel-url="{{ rtrim(admin_setting('app_url') ?: request()->getSchemeAndHttpHost(), '/') }}"
+    data-panel-url="{{ request()->getSchemeAndHttpHost() }}"
     data-installer-url="https://raw.githubusercontent.com/vcdog/Xboard-Node/m6.9-uat-r2.5.3/deploy/snell/install-snell.sh">
     <header class="xse-header">
         <div><strong>Snell 服务器管理</strong><p>复用 Xboard Machine 身份，独立部署 xbctl-snell，不修改原生 xboard-node</p></div>
