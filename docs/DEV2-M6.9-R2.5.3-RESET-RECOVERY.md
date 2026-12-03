@@ -2,8 +2,8 @@
 
 **Status:** Node CI accepted; real Laravel HTTP validation pending  
 **Branch:** `feature/snell-m69-r2-recovery`  
-**Node test candidate:** `bb4ea90fd75af1df81bc44af546ce85189240d88`  
-**Node CI:** [47067606896](https://github.com/vcdog/Xboard-Node/actions/runs/47067606896) — Success  
+**Node test candidate:** `1ea1b17aee4995c0eba902c263e31b2a8df129f0`  
+**Node CI:** [47072683070](https://github.com/vcdog/Xboard-Node/actions/runs/47072683070) — Success  
 **Panel runtime baseline:** `cd386b8b3ca3fcf4938ffac08118b1d2d6115f6c`  
 **Production readiness:** false
 
