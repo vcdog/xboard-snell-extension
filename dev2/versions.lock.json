@@ -1,7 +1,7 @@
 {
   "stage": "v1.0.0-dev.2-m5.3-transactional-accounting",
   "production_ready": false,
-  "branch": "feature/snell-m6-productization",
+  "branch": "feature/snell-m69-r2-recovery",
   "panel_upstream": {
     "repository": "cedar2025/Xboard",
     "commit": "e68fec50ef48d86f7666c5ff5e758f2a6e9fa313"
@@ -1047,7 +1047,33 @@
         "r2_4_real_machine_supervisor_duration_seconds": 95.68,
         "r2_4_real_laravel_recovery_duration_seconds": 0.44,
         "r2_4_max_evidence_records": 10000,
-        "r2_4_max_evidence_bytes": 33554432
+        "r2_4_max_evidence_bytes": 33554432,
+        "r2_5_1": {
+          "panel_candidate": "cd386b8b3ca3fcf4938ffac08118b1d2d6115f6c",
+          "node_baseline": "1b0a85aa453187eda32394b83dbb9a4068bd4c22",
+          "panel_build_run": 47057145696,
+          "panel_control_run": 47057145620,
+          "panel_http_run": 47057145589,
+          "ci_acceptance_verified": true,
+          "cross_scope_weighted_reservation_audit": true,
+          "fail_closed_scan_budget": 10000,
+          "read_only": true,
+          "production_ready": false
+        },
+        "r2_5_2": {
+          "node_candidate": "68d51fb638d0a1520400a9cbfefaf61a234aabfd",
+          "node_ci_run": 47060692832,
+          "node_ci_status": "success",
+          "panel_candidate": "cd386b8b3ca3fcf4938ffac08118b1d2d6115f6c",
+          "panel_build_run": null,
+          "panel_control_run": null,
+          "panel_http_run": null,
+          "panel_http_status": "pending",
+          "durable_handoff_intent": true,
+          "lost_ack_cross_process_replay_test": true,
+          "real_laravel_lost_ack_fault_injection_added": true,
+          "production_ready": false
+        }
       }
     }
   }
