@@ -934,7 +934,7 @@
       "release_tag_created": false,
       "r2": {
         "stage": "r2_1_durable_pending_receipt_replay",
-        "node_candidate": "c2797bc48a05297062676979321e51ad0ecda0a1",
+        "node_candidate": "aebd0ec829e34a669cdddcf47de21ad7923891d2",
         "panel_runtime_candidate": "0355d67433a5a4e5dce81532932a7858f16dc160",
         "panel_validation_base": "603e99f1022773eb02635b30b70dc547ad5b2d87",
         "core": "7c011db9784758099c8ad24f2d728a2b11fc7088",
@@ -963,7 +963,7 @@
           "R2.5 kill -9, host restart, network outage and database/Redis outage fault injection",
           "native ARM64 and isolated live-host UAT"
         ],
-        "note": "R2.1 implementation candidate. The recovery replay command only drains exact fsynced pending reports from validated Machine child ledgers. It uses the existing immutable report IDs and verifies the existing receipt contract. It never calls Begin, creates a new report, clears .machine-recovery-required, starts listeners, or treats uncheckpointed bytes as zero. Recovery is serialized by the same .machine.lock as machine-run; an active child accounting lock or mismatched child config fails closed."
+        "note": "R2.1 implementation candidate. The recovery replay command only drains exact fsynced pending reports from validated Machine child ledgers. It uses the existing immutable report IDs and verifies the existing receipt contract. It never calls Begin, creates a new report, clears .machine-recovery-required, starts listeners, or treats uncheckpointed bytes as zero. Recovery is serialized by the same .machine.lock as machine-run; an active child accounting lock or mismatched child config fails closed. The Node source pin was advanced to the shell-syntax-clean revision after CI caught an accidental duplicated selector tail; the functional recovery implementation and tests are unchanged."
       }
     }
   }
