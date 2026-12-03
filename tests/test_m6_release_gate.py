@@ -101,6 +101,72 @@ class GateTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             gate.verify_archive(self.path, self.make_archive(), "linux-amd64")
 
+
+    def m69_candidate(self):
+        panel, validation, node, core, upstream = ("a" * 40, "b" * 40, "c" * 40, "d" * 40, "e" * 40)
+        node_run = 10
+        runs = {
+            "node": {"id": node_run, "status": "success", "head_sha": node},
+            "panel_build": {"id": 11, "status": "success", "head_sha": validation},
+            "panel_matrix": {"id": 12, "status": "success", "head_sha": validation},
+            "panel_http": {"id": 13, "status": "success", "head_sha": validation},
+        }
+        artifacts = {}
+        for arch, digest, artifact_id in (
+            ("linux-amd64", "f" * 64, 21),
+            ("linux-arm64", "1" * 64, 22),
+        ):
+            artifacts[arch] = {
+                "repository": "vcdog/Xboard-Node", "run_id": node_run, "id": artifact_id,
+                "name": f"xboard-node-snell-{arch}-m6-candidate",
+                "sha256": digest, "download_verified": True,
+            }
+        row = {
+            "panel": panel, "panel_validation_revision": validation,
+            "node": node, "core": core, "upstream": upstream,
+            "production_ready": False, "uat_candidate": True,
+            "implementation_complete": True, "ci_acceptance_verified": True,
+            "live_uat_verified": False, "runs": runs, "artifacts": artifacts,
+        }
+        return row, (panel, validation, node, core, upstream)
+
+    def test_m69_pinned_candidate_and_architecture(self):
+        row, rev = self.m69_candidate()
+        selected = gate.select_candidate({"m69": {"uat_candidate": row}}, "m69", "linux-arm64")
+        self.assertEqual(selected["artifact"]["id"], 22)
+        artifact = gate.verify_evidence(selected, rev[0], rev[2], rev[3], "uat", rev[1], rev[4])
+        self.assertEqual(artifact["sha256"], "1" * 64)
+        gate.verify_archive(self.path, self.make_archive(elf_machine=183), "linux-arm64")
+        selected = gate.select_candidate({"m69": {"uat_candidate": row}}, "m69", "linux-amd64")
+        gate.verify_evidence(selected, rev[0], rev[2], rev[3], "uat", rev[1], rev[4])
+        gate.verify_archive(self.path, self.make_archive(elf_machine=62), "linux-amd64")
+
+    def test_m69_rejects_wrong_validation_upstream_or_run_sha(self):
+        row, rev = self.m69_candidate()
+        selected = gate.select_candidate({"m69": {"uat_candidate": row}}, "m69", "linux-amd64")
+        with self.assertRaises(ValueError):
+            gate.verify_evidence(selected, rev[0], rev[2], rev[3], "uat", "9" * 40, rev[4])
+        with self.assertRaises(ValueError):
+            gate.verify_evidence(selected, rev[0], rev[2], rev[3], "uat", rev[1], "9" * 40)
+        row["runs"]["panel_http"]["head_sha"] = "9" * 40
+        with self.assertRaises(ValueError):
+            gate.verify_evidence(selected, rev[0], rev[2], rev[3], "uat", rev[1], rev[4])
+
+    def test_m69_rejects_pending_production_and_unverified_artifact(self):
+        row, rev = self.m69_candidate()
+        selected = gate.select_candidate({"m69": {"uat_candidate": row}}, "m69", "linux-amd64")
+        with self.assertRaises(ValueError):
+            gate.verify_evidence(selected, rev[0], rev[2], rev[3], "production", rev[1], rev[4])
+        row["live_uat_verified"] = True
+        with self.assertRaises(ValueError):
+            gate.verify_evidence(selected, rev[0], rev[2], rev[3], "uat", rev[1], rev[4])
+        row["live_uat_verified"] = False
+        row["artifacts"]["linux-amd64"]["download_verified"] = False
+        with self.assertRaises(ValueError):
+            gate.verify_evidence(selected, rev[0], rev[2], rev[3], "uat", rev[1], rev[4])
+        with self.assertRaises(ValueError):
+            gate.select_candidate({"m69": {"uat_candidate": {"artifacts": {}}}}, "m69", "linux-arm64")
+
     def test_wrong_artifact_run(self):
         self.candidate["artifact"]["run_id"] = 99
         with self.assertRaises(ValueError):

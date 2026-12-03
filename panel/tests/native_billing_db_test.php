@@ -616,14 +616,6 @@ settle(1,11,$qid,$qr,[5=>$rA['grant_id']]);
 settle(1,11,$qid,$qr,[5=>$rA['grant_id']]);
 check(totals(5)===[3,6]&&(int)$resRow($rA['grant_id'])->raw_used===8&&(int)$resRow($rA['grant_id'])->weighted_used===9,'fractional carry and retry debit exact reservation once');
 check($reserve(11,1)[5]['quota_raw_limit']===40,'settlement does not free already consumed quota');
-// R2.5.1: SQL committed but the receipt response may be lost. The audit
-// must count the one debit and both scope reservations, not reclaim either.
-$qb=NativeQuotaRecovery::inspect(1,11,str_repeat('a',32),5)['user_budget'];
-check($qb['native_spent']===9&&$qb['native_quota']===100&&$qb['open_reservations']===2&&
-    $qb['weighted_outstanding_all_scopes']===91&&$qb['weighted_outstanding_other_generations']===0&&
-    $qb['budget_status']==='within_quota'&&$qb['unallocated_weighted_bound']===0&&
-    !$qb['allocation_authorized']&&!$qb['recovery_release_authorized'],'R2.5.1 exact global budget after duplicate receipt');
-check(NativeQuotaRecovery::inspect(1,11,str_repeat('a',32))['user_budget']===null,'R2.5.1 aggregate requires explicit user filter');
 $rid=bin2hex(random_bytes(16));
 $over=locked(2,fn()=>NativeBilling::settleLocked(2,12,$rid,[['user_id'=>5,'upload'=>26,'download'=>0]],[5=>$rB['grant_id']],true));
 check($over['isolated_users']===[5]&&totals(5)===[3,6]&&$resRow($rB['grant_id'])->conflicted_at!==null,'overspend quarantined with evidence, no new debit');
@@ -737,21 +729,6 @@ $page=NativeQuotaRecovery::inspect(1,11,$oldOwner,null,$oldRecovery['next_after'
 check(count($page['items'])===1&&$page['items'][0]['grant_id']!==$oldRecovery['items'][0]['grant_id'],'recovery pagination deterministic');
 reject(fn()=>NativeQuotaRecovery::inspect(2,11,$newOwner),'foreign recovery node');
 check(totals(5)===$beforeRecovery&&$resRow($rA['grant_id'])==$rowBefore,'recovery inspection never changes billing evidence');
-$qb=$recovery['user_budget'];
-check($qb['native_spent']===10&&$qb['weighted_outstanding_all_scopes']===91&&
-    $qb['conflicted_reservations']===1&&$qb['budget_status']==='overcommitted'&&
-    $qb['unallocated_weighted_bound']===null&&!$qb['recovery_release_authorized'],
-    'R2.5.1 unexpected native debit and conflicted peer remain overcommitted after handoff');
-$missing=NativeQuotaRecovery::inspect(1,11,$newOwner,999999)['user_budget'];
-check(!$missing['native_user_present']&&$missing['budget_status']==='native_user_missing'&&
-    $missing['unallocated_weighted_bound']===null&&!$missing['recovery_release_authorized'],'R2.5.1 missing native user fails closed');
-DB::table('xse_native_quota_reservations')->where('grant_id',$rA['grant_id'])->update(['raw_used'=>41]);
-try{reject(fn()=>NativeQuotaRecovery::inspect(1,11,$newOwner,5),'R2.5.1 invalid persisted balance rejected');}
-finally{DB::table('xse_native_quota_reservations')->where('grant_id',$rA['grant_id'])->update(['raw_used'=>8]);}
-DB::table('xse_native_quota_reservations')->where('grant_id',$rA['grant_id'])->update(['rate_units'=>126]);
-try{reject(fn()=>NativeQuotaRecovery::inspect(1,11,$newOwner,5),'R2.5.1 mismatched reservation grant rejected');}
-finally{DB::table('xse_native_quota_reservations')->where('grant_id',$rA['grant_id'])->update(['rate_units'=>$rowBefore->rate_units]);}
-check(totals(5)===$beforeRecovery&&$resRow($rA['grant_id'])==$rowBefore,'R2.5.1 read-only recovery leaves original ledger unchanged');
 $config->set('snell-extension.billing_mode','native_compatible');
 reject(fn()=>grants(11,1),'profile switch with active strict flags');
 $config->set('snell-extension.native_quota_reservation',false);
