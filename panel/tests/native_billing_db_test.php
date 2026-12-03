@@ -47,6 +47,7 @@ if($driver==='mysql'){
             'mysql-5.7.44'=>preg_match('/^5\.7\.44(?:$|[-+])/D',$version)&&stripos($version,'MariaDB')===false,
             'mysql-8.0'=>preg_match('/^8\.0\.\d+(?:$|[-+])/D',$version)&&stripos($version,'MariaDB')===false,
             'mariadb-10.7.3'=>preg_match('/^10\.7\.3(?:$|[-+])/D',$version)&&stripos($version,'MariaDB')!==false,
+            'mariadb-11.4.14'=>preg_match('/^11\.4\.14(?:$|[-+])/D',$version)&&stripos($version,'MariaDB')!==false,
             default=>false,
         };
         if(!$match)throw new RuntimeException("Wrong database engine/version: expected $expected, got $version");

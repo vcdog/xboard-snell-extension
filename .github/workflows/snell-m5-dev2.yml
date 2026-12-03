@@ -57,6 +57,8 @@ jobs:
             image: mysql:8.0
           - database: mariadb-10.7.3
             image: mariadb:10.7.3
+          - database: mariadb-11.4.14
+            image: mariadb:11.4.14
     services:
       mysql:
         image: ${{ matrix.image }}
