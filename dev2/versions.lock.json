@@ -874,7 +874,7 @@
       "legacy_migration_verified": false
     },
     "m69": {
-      "stage": "r2_5_2_ci_accepted_uat_candidate",
+      "stage": "r2_5_3_ci_accepted_uat_candidate",
       "node_candidate": "5d836f65ce7beb685c240ab4207382798a8fb5c1",
       "panel_runtime_candidate": "0355d67433a5a4e5dce81532932a7858f16dc160",
       "core": "7c011db9784758099c8ad24f2d728a2b11fc7088",
@@ -891,10 +891,12 @@
       "actual_machine_disable_reenable_verified": true,
       "production_ready": false,
       "remaining": [
-        "R2.5.3-R2.5.6 implementation and CI acceptance",
+        "isolated Xboard-test host deployment using the generated one-command installer",
+        "live Snell client TCP/UDP traffic and native quota reconciliation on the isolated host",
+        "systemd restart, rollback and recovery rehearsal on disposable UAT data",
+        "R2.5.4-R2.5.6 implementation and CI acceptance",
         "R2.6 fault-injection and recovery-boundary acceptance",
-        "isolated Linux amd64 live UAT deployment, real clients, systemd and rollback rehearsal",
-        "native ARM64 runtime verification",
+        "native ARM64 host runtime verification",
         "production-scale performance/security acceptance and formal release decision"
       ],
       "machine_slot_replacement_verified": true,
@@ -935,7 +937,7 @@
       "live_uat_verified": false,
       "release_tag_created": false,
       "r2": {
-        "stage": "r2_5_2_ci_accepted",
+        "stage": "r2_5_3_ci_accepted",
         "node_candidate": "1b0a85aa453187eda32394b83dbb9a4068bd4c22",
         "panel_runtime_candidate": "628a5a528f031264c14696f07b2f1b7c6b62cdfe",
         "panel_validation_base": "81683f305e08a3ebf8093ffc4cd0e72409debfeb",
@@ -1079,75 +1081,116 @@
           "ci_acceptance_verified": true,
           "real_laravel_lost_ack_fault_injection_verified": true,
           "cross_process_lost_ack_replay_verified": true
+        },
+        "r2_5_3": {
+          "node_candidate": "1ea1b17aee4995c0eba902c263e31b2a8df129f0",
+          "node_ci_run": 47072683070,
+          "node_ci_status": "success",
+          "panel_runtime_candidate": "cd386b8b3ca3fcf4938ffac08118b1d2d6115f6c",
+          "panel_validation_revision": "b33b12100f3f3bcd577e307b95c415f2e42920d0",
+          "panel_build_run": 47073383981,
+          "panel_control_run": 47073383819,
+          "panel_http_run": 47073383888,
+          "durable_reset_drain_proof_restart_test": true,
+          "real_laravel_reset_drain_recovery_verified": true,
+          "machine_scope_bootstrap_before_child_nodes": true,
+          "machine_inventory_heartbeat_before_first_node": true,
+          "one_command_installer_implemented": true,
+          "one_command_installer_ci_verified": true,
+          "ci_acceptance_verified": true,
+          "production_ready": false
         }
       },
       "uat_candidate": {
         "status": "ci_accepted_uat_candidate",
         "uat_candidate": true,
         "panel": "cd386b8b3ca3fcf4938ffac08118b1d2d6115f6c",
-        "panel_validation_revision": "a95d2e2e7be0d6d658d072b870f4fe605ad1b25d",
-        "node": "68d51fb638d0a1520400a9cbfefaf61a234aabfd",
+        "panel_validation_revision": "b33b12100f3f3bcd577e307b95c415f2e42920d0",
+        "node": "1ea1b17aee4995c0eba902c263e31b2a8df129f0",
         "core": "7c011db9784758099c8ad24f2d728a2b11fc7088",
         "upstream": "e68fec50ef48d86f7666c5ff5e758f2a6e9fa313",
         "runs": {
           "node": {
-            "id": 47060692832,
+            "id": 47072683070,
             "status": "success",
-            "head_sha": "68d51fb638d0a1520400a9cbfefaf61a234aabfd"
+            "head_sha": "1ea1b17aee4995c0eba902c263e31b2a8df129f0"
           },
           "panel_build": {
-            "id": 47065197312,
+            "id": 47073383981,
             "status": "success",
-            "head_sha": "a95d2e2e7be0d6d658d072b870f4fe605ad1b25d"
+            "head_sha": "b33b12100f3f3bcd577e307b95c415f2e42920d0"
           },
           "panel_matrix": {
-            "id": 47065197132,
+            "id": 47073383819,
             "status": "success",
-            "head_sha": "a95d2e2e7be0d6d658d072b870f4fe605ad1b25d"
+            "head_sha": "b33b12100f3f3bcd577e307b95c415f2e42920d0"
           },
           "panel_http": {
-            "id": 47065197161,
+            "id": 47073383888,
             "status": "success",
-            "head_sha": "a95d2e2e7be0d6d658d072b870f4fe605ad1b25d"
+            "head_sha": "b33b12100f3f3bcd577e307b95c415f2e42920d0"
           }
         },
         "artifacts": {
           "linux-amd64": {
             "repository": "vcdog/Xboard-Node",
-            "run_id": 47060692832,
-            "id": 15696623104,
+            "run_id": 47072683070,
+            "id": 15703501153,
             "name": "xboard-node-snell-linux-amd64-m6-candidate",
-            "sha256": "cdb8345d3f5d6ad85149e5d644e42f0fefb4e110397461fab3e1b1c855cebaaa",
+            "sha256": "3e7f914b97c08f653455654fd6945fd5ad93fcf6af15709623e6274a3e1bba40",
             "download_verified": true,
             "payload_manifest_verified": true,
             "elf_arch_verified": true,
-            "expires_at": "2026-12-10T07:49:44Z"
+            "expires_at": "2026-12-10T09:09:13Z"
           },
           "linux-arm64": {
             "repository": "vcdog/Xboard-Node",
-            "run_id": 47060692832,
-            "id": 15696523163,
+            "run_id": 47072683070,
+            "id": 15702243968,
             "name": "xboard-node-snell-linux-arm64-m6-candidate",
-            "sha256": "c8e8c1b6be06f8a7290124a75d6044c8f88b077cb1f2cbc89bfc5f00a2fe6496",
+            "sha256": "5342acea9c9c4f647be25638dfde2e7757719a6a109c84963f86b4d989b50e01",
             "download_verified": true,
             "payload_manifest_verified": true,
             "elf_arch_verified": true,
-            "expires_at": "2026-12-10T07:49:46Z"
+            "expires_at": "2026-12-10T09:09:16Z"
+          }
+        },
+        "release": {
+          "tag": "m6.9-uat-r2.5.3",
+          "prerelease": true,
+          "target_commit": "1ea1b17aee4995c0eba902c263e31b2a8df129f0",
+          "assets": {
+            "linux-amd64": {
+              "id": 826411632,
+              "name": "xboard-node-snell-linux-amd64.zip",
+              "sha256": "b80c15968f7f4f1862b0303db67ce4db66515e2ece35f8aed39611ca4eeebc54"
+            },
+            "linux-arm64": {
+              "id": 826411634,
+              "name": "xboard-node-snell-linux-arm64.zip",
+              "sha256": "674395ef16244170fed3d8e751201d113ac04872ccc358482eab4b63d122ee46"
+            }
           }
         },
         "implementation_complete": true,
         "ci_acceptance_verified": true,
         "panel_runtime_diff_verified": true,
         "offline_release_gate_selector": "m69",
-        "uat_preflight": "scripts/uat-preflight.py",
+        "offline_release_gate_unit_tests_verified": true,
+        "offline_release_gate_execution_pending": true,
+        "artifact_archive_manual_verification": true,
+        "installer": "deploy/snell/install-snell.sh",
+        "installer_release_tag": "m6.9-uat-r2.5.3",
+        "installer_ci_verified": true,
+        "server_manager": "panel/files/resources/views/snell-extension/product.blade.php",
+        "server_manager_command_generator": "panel/files/public/snell-extension/product.js",
+        "machine_scope_bootstrap_enabled": true,
+        "machine_heartbeat_before_first_node": true,
         "uat_runbook": "docs/DEV2-M6.9-UAT-P0-RUNBOOK.md",
         "target_architecture": "linux-amd64",
         "arm64_native_runtime_verified": false,
         "live_uat_verified": false,
-        "production_ready": false,
-        "offline_release_gate_unit_tests_verified": true,
-        "artifact_archive_manual_verification": true,
-        "offline_release_gate_execution_pending": true
+        "production_ready": false
       }
     }
   }

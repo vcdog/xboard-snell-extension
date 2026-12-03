@@ -1,9 +1,10 @@
 # M6.9-R2.5.3 — durable reset-drain proof recovery
 
-**Status:** Node CI accepted; real Laravel HTTP validation pending  
+**Status:** Node CI and real Laravel HTTP CI accepted — 2026-12-03  
 **Branch:** `feature/snell-m69-r2-recovery`  
 **Node test candidate:** `1ea1b17aee4995c0eba902c263e31b2a8df129f0`  
-**Node CI:** [47072683070](https://github.com/vcdog/Xboard-Node/actions/runs/47072683070) — Success  
+**Node CI:** [47072683070](https://github.com/vcdog/Xboard-Node/actions/runs/47072683070) — Success
+**Panel build / matrix / real Laravel HTTP:** [47073383981](https://github.com/vcdog/xboard-snell-extension/actions/runs/47073383981) / [47073383819](https://github.com/vcdog/xboard-snell-extension/actions/runs/47073383819) / [47073383888](https://github.com/vcdog/xboard-snell-extension/actions/runs/47073383888) — all Success  
 **Panel runtime baseline:** `cd386b8b3ca3fcf4938ffac08118b1d2d6115f6c`  
 **Production readiness:** false
 
@@ -26,6 +27,7 @@ This test does not claim recovery of uncheckpointed bytes after an unclean shutd
 
 ## Remaining acceptance
 
-- Node native regression: passed on the exact test commit above.
-- Panel build, database matrix and real Laravel HTTP execution with this Node pin: pending.
+- Node native regression and the one-command installer systemd test: passed.
+- Panel build, MariaDB 10.7.3 / MySQL 5.7.44 / MySQL 8.0 matrix and real Laravel HTTP execution with this Node pin: passed.
+- The real two-node Laravel test passed the clean-stop / restart path: the second participant retained its durable blocked-grant reset proof, completed the pending ACK after restart, and the reset admitted the new quota generation only after both participants acknowledged.
 - No production tag, release, public listener or production rollout is authorized.
