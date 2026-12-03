@@ -46,7 +46,6 @@ if(typeof document!=='undefined')(()=>{
     const notice=message=>{$('notice').textContent=message;};
     const scope=$('scope'),form=$('node');
     const clearSecret=()=>{
-        $('secret').value='';$('secret-box').hidden=true;
         $('install-command').value='';$('install-box').hidden=true;
     };
     function disconnect(){
@@ -108,8 +107,8 @@ if(typeof document!=='undefined')(()=>{
         form.elements.mode.disabled=v==='5';
     }
     function scopeChanged(){
-        scope.elements.native_machine_id.disabled=scope.elements.kind.value!=='machine';
-        scope.elements.native_machine_id.required=!scope.elements.native_machine_id.disabled;
+        scope.elements.native_machine_id.disabled=false;
+        scope.elements.native_machine_id.required=true;
     }
     function editDraft(row){
         $('advanced').open=true;resetForm();edit=row;
@@ -194,22 +193,20 @@ if(typeof document!=='undefined')(()=>{
     });
     $('close').addEventListener('click',()=>dialog.close());
     dialog.addEventListener('close',disconnect);
-    scope.elements.kind.addEventListener('change',scopeChanged);
+    scope.elements.native_machine_id.addEventListener('change',()=>{
+        const machine=resources.machine.find(row=>row.id===Number(scope.elements.native_machine_id.value));
+        if(machine&&!scope.elements.name.value.trim())scope.elements.name.value=machine.name;
+    });
     form.elements.version.addEventListener('change',modeChanged);
     scope.addEventListener('submit',e=>{
         e.preventDefault();task(async()=>{
-            clearSecret();const data={name:scope.elements.name.value.trim(),kind:scope.elements.kind.value};
-            if(data.kind==='machine')data.native_machine_id=xsePositive(scope.elements.native_machine_id.value);
+            clearSecret();const data={name:scope.elements.name.value.trim(),kind:'machine',
+                native_machine_id:xsePositive(scope.elements.native_machine_id.value)};
             const result=await request('/scope/create',data);
             if(!/^[a-f0-9]{64}$/.test(result.token))throw Error('凭证返回异常');
-            if(data.kind==='machine'){
-                $('install-command').value=xseInstallCommand(dialog.dataset.installerUrl,dialog.dataset.panelUrl,result.token,result.scope_id,data.native_machine_id);
-                $('install-info').textContent='Machine ID '+data.native_machine_id+' · Scope ID '+result.scope_id+' · 安装后自动启动独立 Snell 服务';
-                $('install-box').hidden=false;
-                $('secret-box').hidden=true;
-            }else{
-                $('secret').value=result.token;$('secret-box').hidden=false;
-            }
+            $('install-command').value=xseInstallCommand(dialog.dataset.installerUrl,dialog.dataset.panelUrl,result.token,result.scope_id,data.native_machine_id);
+            $('install-info').textContent='Machine ID '+data.native_machine_id+' · Scope ID '+result.scope_id+' · 安装后自动启动独立 Snell 服务';
+            $('install-box').hidden=false;
             await refresh();form.elements.scope_id.value=String(result.scope_id);
         },e.submitter);
     });
@@ -225,8 +222,6 @@ if(typeof document!=='undefined')(()=>{
     });
     $('reset').addEventListener('click',resetForm);
     $('refresh').addEventListener('click',()=>task(refresh,$('refresh')));
-    $('clear').addEventListener('click',clearSecret);
-    $('copy').addEventListener('click',()=>task(async()=>{if($('secret').value)await navigator.clipboard.writeText($('secret').value);},$('copy')));
     $('copy-command').addEventListener('click',()=>task(async()=>{if($('install-command').value)await navigator.clipboard.writeText($('install-command').value);},$('copy-command')));
     $('clear-command').addEventListener('click',()=>{clearSecret();});
 

@@ -17,8 +17,7 @@
             <p>先在 Xboard 原生服务器管理中创建 Machine，或选择已有 Machine。创建接入记录后，复制命令到目标 Linux 主机执行。</p>
             <form id="xse-product-scope" class="xse-form">
                 <label>服务器名称<input name="name" required maxlength="100" placeholder="例如 UK-Snell-01"></label>
-                <label>接入类型<select name="kind"><option value="machine" selected>Machine 模式（推荐）</option><option value="node">单节点模式（高级）</option></select></label>
-                <label>选择原生 Machine<select name="native_machine_id" required><option value="">请选择 Xboard Machine</option></select></label>
+                <label>选择原生服务器<select name="native_machine_id" required><option value="">请选择 Xboard 已创建的服务器</option></select></label>
                 <button type="submit">生成一键安装命令</button>
             </form>
             <div id="xse-product-install-box" hidden>
@@ -27,12 +26,6 @@
                 <textarea id="xse-product-install-command" readonly rows="4" spellcheck="false" autocomplete="off"></textarea>
                 <button type="button" id="xse-product-copy-command">复制安装命令</button>
                 <button type="button" id="xse-product-clear-command">清除命令</button>
-            </div>
-            <div id="xse-product-secret-box" hidden>
-                <p>单节点 Scope 凭证只在创建时返回一次，请安全保存。</p>
-                <textarea id="xse-product-secret" readonly rows="2" spellcheck="false" autocomplete="off"></textarea>
-                <button type="button" id="xse-product-copy">复制凭证</button>
-                <button type="button" id="xse-product-clear">清除凭证</button>
             </div>
         </section>
         <section>
