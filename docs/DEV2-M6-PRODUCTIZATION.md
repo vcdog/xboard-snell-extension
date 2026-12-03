@@ -147,3 +147,12 @@ R2.1 adds `xbctl-snell recovery replay` for unclean Machine shutdowns. The comma
 The hidden Node command `machine-recover-drain` is restricted to the dedicated service account. A failed replay leaves the original pending report and checkpoint intact. A successful replay clears only verified pending reports; the Machine remains blocked pending R2.2–R2.6 reconciliation. Node CI, Panel build, the Panel database matrix and the real Laravel lost-ACK replay all passed on 2026-12-03.
 
 See [DEV2-M6.9-R2-RECOVERY.md](DEV2-M6.9-R2-RECOVERY.md) for the operator runbook and R2 acceptance boundaries. Exact R2 source pins and CI evidence are tracked separately under `m6.m69.r2` in `dev2/versions.lock.json`.
+
+
+## M6.9-R2.2 — durable accounting capture watermark
+
+R2.2 now persists a durable capture watermark in every `traffic-state.json` checkpoint, including samples with zero traffic. The watermark contains the Linux kernel boot ID, `CLOCK_BOOTTIME` nanoseconds, a wall-clock display timestamp, a generation-local sequence and a wall-clock regression flag.
+
+When recovering on the same kernel boot, the CLI can measure elapsed time since the last durable capture using the monotonic boot clock. This is a conservative upper bound on the uncheckpointed traffic window because it includes time after the service stopped; it is not a byte estimate. After a host reboot, the boot ID changes and the previous-boot window is explicitly reported as unknown. No code infers zero bytes or fabricates usage.
+
+The Machine recovery marker remains in force. R2.2 does not clear it, automatically restart listeners or settle estimated bytes. Exact R2.2 CI evidence will be added to the R2 version lock after the new Node and Panel workflows pass.

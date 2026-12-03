@@ -101,3 +101,18 @@ one native debit and the Machine recovery marker
 The test committed the first receipt in real Laravel, deliberately replaced its HTTP 200 response with 503, then replayed the same immutable Report ID. Laravel returned the duplicate receipt. Native monthly totals were exactly 7 upload / 13 download, pending reports reached zero, and the Machine recovery marker remained. The Node native-regression run also passed all three local recovery tests: durable replay, marker/lock enforcement and mismatched child binding rejection.
 
 **R2.1 is CI-accepted.** R2.2–R2.6 and isolated live-host UAT remain open. No production tag, public listener, public subscription or production rollout is authorized.
+
+
+## 8. R2.2 durable capture watermark
+
+Each sample now persists a watermark even when there is no traffic delta:
+
+- Linux kernel boot ID.
+- `CLOCK_BOOTTIME` nanoseconds, comparable across process death only within the same boot.
+- Wall-clock timestamp for operator display.
+- Generation-local capture sequence.
+- Wall-clock regression flag.
+
+Same-boot recovery reports elapsed time since the last durable checkpoint. This is a conservative upper bound that includes service-down time, not an estimate of bytes. If the host rebooted, the boot ID differs and the previous-boot crash window is reported as unknown. Legacy checkpoints without a watermark are reported as unknown rather than silently treated as zero.
+
+The existing Machine recovery marker still blocks automatic restart. R2.2 only adds evidence; it does not synthesize a traffic debit or clear the marker.

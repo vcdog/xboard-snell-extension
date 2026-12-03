@@ -933,16 +933,16 @@
       "live_uat_verified": false,
       "release_tag_created": false,
       "r2": {
-        "stage": "r2_1_ci_accepted",
+        "stage": "r2_2_durable_checkpoint_watermark",
         "node_candidate": "a888be493ee0962346c4e8d4d8331c441752d8c9",
         "panel_runtime_candidate": "0355d67433a5a4e5dce81532932a7858f16dc160",
         "panel_validation_base": "603e99f1022773eb02635b30b70dc547ad5b2d87",
         "core": "7c011db9784758099c8ad24f2d728a2b11fc7088",
         "upstream": "e68fec50ef48d86f7666c5ff5e758f2a6e9fa313",
-        "node_ci_run": 47015975050,
-        "panel_build_run": 47016026098,
+        "node_ci_run": null,
+        "panel_build_run": null,
         "panel_matrix_run": null,
-        "panel_http_run": 47016026060,
+        "panel_http_run": null,
         "implementation_complete": true,
         "ci_acceptance_verified": true,
         "durable_pending_replay": true,
@@ -955,21 +955,21 @@
         "uncheckpointed_bytes_recovered": false,
         "production_ready": false,
         "remaining": [
-          "R2.2 durable evidence and bounded accounting of the uncheckpointed sampling/crash window",
+          "R2.2 Node CI and durable watermark regression tests",
           "R2.3 multi-child recovery barrier, partial failures and restart ordering",
           "R2.4 reconcile per-node checkpoints, pending receipts and native monthly counters",
           "R2.5 quota reservation/instance handoff and reset/drain recovery invariants",
           "R2.6 fault injection: SIGKILL, host reboot, network loss, MariaDB/Redis outage, disk-full and retry",
           "native ARM64 and isolated live-host UAT"
         ],
-        "note": "R2.1 CI acceptance on 2026-12-03. Node CI run 47015975050 passed both control-contract and native-regression jobs. The real Laravel HTTP run 47016026060 (MariaDB 10.7.3 + embedded Xboard Redis 8.10.3 Unix Socket) passed TestM6RealLaravelMachineRecoveryReplay in 0.53s. Its reverse proxy committed the first receipt then returned HTTP 503; recovery replay received the duplicate receipt, verified the same Report ID/digest and native monthly totals 7 upload / 13 download exactly once. The Machine recovery marker remained and restart was refused. The same HTTP run repeated TestM6RealLaravelMachineSupervisor16Nodes successfully in 96.92s. Panel build and full panel SQL matrix also passed. R2.1 is CI-accepted; live UAT and production readiness remain false.",
-        "panel_validation_revision": "9dffba0710e526034cb071f1033c2b9fcffd9e66",
+        "note": "R2.1 remains CI-accepted with its exact evidence retained. R2.2 adds a durable per-sample watermark to traffic-state.json, including zero-delta samples: kernel boot ID, CLOCK_BOOTTIME nanoseconds, wall-clock display timestamp, generation-local capture sequence and wall-clock regression flag. Same-boot elapsed time is a conservative upper bound since the last durable capture (includes service-down time, not a byte estimate). A changed boot ID means the previous-boot crash window is explicitly unknown; it is never treated as zero. Machine recovery marker remains authoritative and is not cleared by replay.",
+        "panel_validation_revision": "884fdf90430b56a78825743d644c23b32be04c3e",
         "node_ci_jobs": {
           "control_contract": 143945444618,
           "native_regression": 143945444896
         },
         "panel_build_job_id": 143945614649,
-        "panel_control_run": 47016026057,
+        "panel_control_run": null,
         "panel_control_jobs": {
           "pinned_panel_redis_8103_socket": 143945614617,
           "contract": 143945615031,
@@ -988,7 +988,24 @@
         "no_automatic_marker_clear": true,
         "r1_16_node_regression_verified": true,
         "real_laravel_recovery_test_duration_seconds": 0.53,
-        "real_machine_supervisor_regression_seconds": 96.92
+        "real_machine_supervisor_regression_seconds": 96.92,
+        "r2_1_ci_accepted": true,
+        "r2_1_node_ci_run": 47015975050,
+        "r2_1_panel_build_run": 47016026098,
+        "r2_1_panel_control_run": 47016026057,
+        "r2_1_panel_http_run": 47016026060,
+        "r2_1_real_laravel_replay_verified": true,
+        "r2_1_duplicate_receipt_idempotency_verified": true,
+        "r2_1_native_monthly_single_debit_verified": true,
+        "r2_1_machine_marker_retained": true,
+        "r2_2_durable_capture_watermark_implemented": true,
+        "r2_2_zero_delta_heartbeat_persisted": true,
+        "r2_2_kernel_boot_id_persisted": true,
+        "r2_2_clock_boottime_persisted": true,
+        "r2_2_same_boot_window_measurable": true,
+        "r2_2_reboot_window_explicitly_unknown": true,
+        "r2_2_wall_clock_regression_detected": true,
+        "r2_2_ci_acceptance_verified": false
       }
     }
   }

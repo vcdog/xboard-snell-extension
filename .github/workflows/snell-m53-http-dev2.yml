@@ -54,7 +54,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: cedar2025/Xboard
-          ref: e68fec50ef48d86f7666c5ff5e758f2a6e9fa313
+          ref: a888be493ee0962346c4e8d4d8331c441752d8c9
           path: upstream-panel
           persist-credentials: false
       - uses: actions/checkout@v4
