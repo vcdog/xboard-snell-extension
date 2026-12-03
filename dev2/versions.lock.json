@@ -934,7 +934,7 @@
       "release_tag_created": false,
       "r2": {
         "stage": "r2_3_candidate",
-        "node_candidate": "71322de5c0217836f4178bb8c79d681a1118a1f1",
+        "node_candidate": "0f1499f41dad8f34538fba850f24bf38d5078bbb",
         "panel_runtime_candidate": "0355d67433a5a4e5dce81532932a7858f16dc160",
         "panel_validation_base": "81683f305e08a3ebf8093ffc4cd0e72409debfeb",
         "core": "7c011db9784758099c8ad24f2d728a2b11fc7088",
@@ -961,7 +961,7 @@
           "R2.6 fault injection: SIGKILL, host reboot, network loss, MariaDB/Redis outage, disk-full and retry",
           "native ARM64 and isolated live-host UAT"
         ],
-        "note": "R2.1 and R2.2 remain CI-accepted. R2.3 candidate 71322de adds a two-phase Machine recovery barrier: validate all child-to-parent bindings before network, acquire every child AccountingReporter lock before the first replay, validate every checkpoint, then replay. A 256 historical child-ledger cap prevents unbounded FD use. Partial network replay remains safe: earlier verified receipts stay cleared, unresolved reports retain the same immutable IDs, the Machine marker remains and retry must not double debit. R2.3 tests cover later-child mismatch with zero network calls, all-child locks held during replay, and partial replay/retry idempotency. CI pending.",
+        "note": "R2.1 and R2.2 remain CI-accepted. R2.3 candidate 71322de adds a two-phase Machine recovery barrier: validate all child-to-parent bindings before network, acquire every child AccountingReporter lock before the first replay, validate every checkpoint, then replay. A 256 historical child-ledger cap prevents unbounded FD use. Partial network replay remains safe: earlier verified receipts stay cleared, unresolved reports retain the same immutable IDs, the Machine marker remains and retry must not double debit. R2.3 tests cover later-child mismatch with zero network calls, all-child locks held during replay, and partial replay/retry idempotency. CI pending. Node candidate advanced to 0f1499f to synchronize the test's second-child lock probe under the race detector; R2.3 CI remains pending.",
         "panel_validation_revision": "f33d306fe78051aac0e09f4337a7694a48cf4c7e",
         "node_ci_jobs": {
           "native_regression": 143987379245,
