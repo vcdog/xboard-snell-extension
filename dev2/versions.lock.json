@@ -934,7 +934,7 @@
       "release_tag_created": false,
       "r2": {
         "stage": "r2_2_candidate",
-        "node_candidate": "dcd356a1adcaeacf975bbdfc715d6bed552d6d1e",
+        "node_candidate": "45fa0ca1229ea2f5e06b85bcf29febb26bf12302",
         "panel_runtime_candidate": "0355d67433a5a4e5dce81532932a7858f16dc160",
         "panel_validation_base": "81683f305e08a3ebf8093ffc4cd0e72409debfeb",
         "core": "7c011db9784758099c8ad24f2d728a2b11fc7088",
@@ -962,7 +962,7 @@
           "R2.6 fault injection: SIGKILL, host reboot, network loss, MariaDB/Redis outage, disk-full and retry",
           "native ARM64 and isolated live-host UAT"
         ],
-        "note": "R2.1 is CI-accepted with immutable receipt replay, real Laravel/MariaDB lost-ACK duplicate receipt, one native debit, pending report drain and retained Machine recovery marker. R2.2 source candidate 56686ee adds durable per-sample boot ID/CLOCK_BOOTTIME watermark, zero-delta fsync heartbeat, same-boot elapsed upper bound, explicit previous-boot unknown state, wall-clock regression flag and fail-closed Begin for legacy/previous-boot checkpoints. Panel HTTP workflow now pins cedar2025/Xboard to the locked upstream e68fec50 and vcdog/Xboard-Node to the exact R2.2 candidate. CI pending. Candidate advanced to dcd356a after adding the missing CheckpointWatermarkKnown field to the exported AccountingSummary; CI rerun required.",
+        "note": "R2.1 is CI-accepted with immutable receipt replay, real Laravel/MariaDB lost-ACK duplicate receipt, one native debit, pending report drain and retained Machine recovery marker. R2.2 source candidate 56686ee adds durable per-sample boot ID/CLOCK_BOOTTIME watermark, zero-delta fsync heartbeat, same-boot elapsed upper bound, explicit previous-boot unknown state, wall-clock regression flag and fail-closed Begin for legacy/previous-boot checkpoints. Panel HTTP workflow now pins cedar2025/Xboard to the locked upstream e68fec50 and vcdog/Xboard-Node to the exact R2.2 candidate. CI pending. Candidate advanced to dcd356a after adding the missing CheckpointWatermarkKnown field to the exported AccountingSummary; CI rerun required. Node candidate advanced to 45fa0ca after removing a duplicated CheckpointWatermarkKnown struct field detected by CI.",
         "panel_validation_revision": "81683f305e08a3ebf8093ffc4cd0e72409debfeb",
         "node_ci_jobs": {
           "control_contract": 143945444618,
