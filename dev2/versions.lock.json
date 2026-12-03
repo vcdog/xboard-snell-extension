@@ -933,16 +933,16 @@
       "live_uat_verified": false,
       "release_tag_created": false,
       "r2": {
-        "stage": "r2_3_candidate",
+        "stage": "r2_3_ci_accepted",
         "node_candidate": "0f1499f41dad8f34538fba850f24bf38d5078bbb",
         "panel_runtime_candidate": "0355d67433a5a4e5dce81532932a7858f16dc160",
         "panel_validation_base": "81683f305e08a3ebf8093ffc4cd0e72409debfeb",
         "core": "7c011db9784758099c8ad24f2d728a2b11fc7088",
         "upstream": "e68fec50ef48d86f7666c5ff5e758f2a6e9fa313",
-        "node_ci_run": null,
-        "panel_build_run": null,
+        "node_ci_run": 47030507522,
+        "panel_build_run": 47030557292,
         "panel_matrix_run": null,
-        "panel_http_run": null,
+        "panel_http_run": 47030557230,
         "implementation_complete": true,
         "ci_acceptance_verified": true,
         "durable_pending_replay": true,
@@ -955,28 +955,27 @@
         "uncheckpointed_bytes_recovered": false,
         "production_ready": false,
         "remaining": [
-          "R2.3 Node and real Laravel CI acceptance for all-child preflight barrier",
-          "R2.4 reconcile per-node checkpoints, pending receipts and native monthly counters",
+          "R2.4 reconcile per-node durable checkpoints, pending receipts, charged receipt aggregates and native monthly counters",
           "R2.5 quota reservation/instance handoff and reset/drain recovery invariants",
           "R2.6 fault injection: SIGKILL, host reboot, network loss, MariaDB/Redis outage, disk-full and retry",
           "native ARM64 and isolated live-host UAT"
         ],
-        "note": "R2.1 and R2.2 remain CI-accepted. R2.3 candidate 71322de adds a two-phase Machine recovery barrier: validate all child-to-parent bindings before network, acquire every child AccountingReporter lock before the first replay, validate every checkpoint, then replay. A 256 historical child-ledger cap prevents unbounded FD use. Partial network replay remains safe: earlier verified receipts stay cleared, unresolved reports retain the same immutable IDs, the Machine marker remains and retry must not double debit. R2.3 tests cover later-child mismatch with zero network calls, all-child locks held during replay, and partial replay/retry idempotency. CI pending. Node candidate advanced to 0f1499f to synchronize the test's second-child lock probe under the race detector; R2.3 CI remains pending.",
-        "panel_validation_revision": "f33d306fe78051aac0e09f4337a7694a48cf4c7e",
+        "note": "R2.3 CI accepted 2026-12-03. Node CI 47030507522 passed both control-contract and native-regression. New tests prove a later child's mismatched scope causes zero panel requests, all child accounting locks remain held while earlier receipts replay, and partial replay after node 12's committed/lost ACK can be retried without duplicate debit. Panel build 47030557292 and full control/SQL matrix 47030557282 passed. Real Laravel HTTP UAT 47030557230 passed on MariaDB 10.7.3 + Xboard Redis 8.10.3 Unix Socket. The 16-child Machine supervisor regression passed in 96.08s; real Laravel Machine lost-ACK recovery passed in 0.39s, retained the Machine marker and used the exact duplicate receipt. Recovery is bounded to 256 historical child ledgers. R2.4-R2.6, ARM64 and live-host UAT remain open; production readiness false.",
+        "panel_validation_revision": "eeaf193c7ba4a0c8578e1e0d733c53f6493a58d4",
         "node_ci_jobs": {
-          "native_regression": 143987379245,
-          "control_contract": 143987379703
+          "control_contract": 143993905665,
+          "native_regression": 143993906080
         },
-        "panel_build_job_id": 143987571827,
-        "panel_control_run": null,
+        "panel_build_job_id": 143994072544,
+        "panel_control_run": 47030557282,
         "panel_control_jobs": {
-          "contract": 143987571752,
-          "mariadb_10_7_3": 143987571975,
-          "mysql_5_7_44": 143987572093,
-          "mysql_8_0": 143987572220,
-          "pinned_panel_redis_8103_socket": 143987572262
+          "contract": 143994072768,
+          "pinned_panel_redis_8103_socket": 143994073113,
+          "mysql_8_0": 143994073205,
+          "mariadb_10_7_3": 143994073277,
+          "mysql_5_7_44": 143994073351
         },
-        "panel_http_job_id": 143987571547,
+        "panel_http_job_id": 143994072153,
         "local_fault_injection_tests_verified": true,
         "duplicate_receipt_idempotency_verified": true,
         "real_laravel_replay_verified": true,
@@ -1018,7 +1017,14 @@
         "r2_3_all_child_accounting_locks_held_before_network": true,
         "r2_3_partial_replay_retry_idempotency_tested": true,
         "r2_3_child_limit": 256,
-        "r2_3_ci_acceptance_verified": false
+        "r2_3_ci_acceptance_verified": true,
+        "r2_3_preflight_mismatch_zero_network_verified": true,
+        "r2_3_all_child_locks_held_during_replay_verified": true,
+        "r2_3_partial_retry_no_duplicate_debit_verified": true,
+        "r2_3_real_laravel_replay_verified": true,
+        "r2_3_real_laravel_machine_supervisor_16_nodes_verified": true,
+        "r2_3_machine_supervisor_duration_seconds": 96.08,
+        "r2_3_real_laravel_recovery_duration_seconds": 0.39
       }
     }
   }

@@ -159,4 +159,31 @@ R2.3 changes recovery from per-child validate-and-drain to a two-phase barrier:
 
 The recovery scan is bounded to 256 historical child ledgers to prevent unbounded file-descriptor use. If the panel becomes unavailable after earlier children have drained, the later child retains its original pending Report ID. A retry drains only unresolved reports; it cannot debit an earlier child twice.
 
-R2.3 automated tests cover later-child mismatch with zero network calls, lock ownership across all children during replay, and partial replay followed by idempotent retry. CI acceptance remains pending.
+R2.3 automated tests cover later-child mismatch with zero network calls, lock ownership across all children during replay, and partial replay followed by idempotent retry. **R2.3 is CI-accepted** on 2026-12-03.
+
+
+## 11. R2.3 CI acceptance evidence — 2026-12-03
+
+| Gate | Run | Result |
+|---|---|---|
+| Node control-contract + native regression | [47030507522](https://github.com/vcdog/Xboard-Node/actions/runs/47030507522) | Success |
+| Extension build | [47030557292](https://github.com/vcdog/xboard-snell-extension/actions/runs/47030557292) | Success |
+| Panel contract, Redis socket and SQL matrix | [47030557282](https://github.com/vcdog/xboard-snell-extension/actions/runs/47030557282) | Success |
+| Real Laravel/MariaDB/Redis HTTP UAT | [47030557230](https://github.com/vcdog/xboard-snell-extension/actions/runs/47030557230) | Success |
+
+The Node native-regression log confirms:
+
+- `TestMachineRecoveryPreflightsEveryChildBeforeAnyNetworkReplay`
+- `TestMachineRecoveryHoldsAllChildLocksDuringReplay`
+- `TestMachineRecoveryPartialReplayCanRetryWithoutDuplicateDebit`
+
+The real Laravel job [143994072153](https://github.com/vcdog/xboard-snell-extension/actions/runs/47030557230/job/143994072153) confirms:
+
+```text
+--- PASS: TestM6RealLaravelMachineSupervisor16Nodes (96.08s)
+PASS real Laravel lost-ACK replay keeps immutable report identity,
+one native debit and the Machine recovery marker
+--- PASS: TestM6RealLaravelMachineRecoveryReplay (0.39s)
+```
+
+R2.3 is CI-accepted. R2.4–R2.6, ARM64 and isolated live-host UAT remain open. No production tag or rollout is authorized.

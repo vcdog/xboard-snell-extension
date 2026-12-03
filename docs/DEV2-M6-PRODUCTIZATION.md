@@ -165,3 +165,10 @@ R2.3 adds a two-phase Machine recovery barrier. Phase one validates every child 
 Phase two replays each child's existing pending reports while all child locks remain held. A network failure may leave a partial replay, but no listener starts and the Machine marker remains. Earlier verified receipts stay cleared; unresolved reports keep their original immutable IDs and are safe to retry.
 
 New tests cover: a later child with a mismatched scope causes zero network requests; all child locks remain held while an earlier child is replayed; and a lost ACK on a later child can be retried without double debit. R2.3 CI acceptance is pending.
+
+
+## M6.9-R2.3 — multi-child recovery barrier (CI accepted)
+
+R2.3 is CI-accepted on the exact Node and Panel pins in `dev2/versions.lock.json`. Node CI 47030507522, Panel build 47030557292, Panel control/SQL matrix 47030557282 and real Laravel HTTP UAT 47030557230 all passed.
+
+The new tests prove that a later invalid child causes zero network requests, all child accounting locks remain held during replay, and partial replay after a committed-but-lost ACK can be retried without duplicate debit. The real Laravel Machine lost-ACK test also passed with the two-phase recovery barrier. R2.4 now focuses on reconciling durable local checkpoints, pending reports, accepted receipt aggregates and native monthly server counters.
