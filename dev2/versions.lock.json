@@ -933,10 +933,10 @@
       "live_uat_verified": false,
       "release_tag_created": false,
       "r2": {
-        "stage": "r2_2_durable_checkpoint_watermark",
-        "node_candidate": "a888be493ee0962346c4e8d4d8331c441752d8c9",
+        "stage": "r2_2_candidate",
+        "node_candidate": "56686ee29d0f1a7d920f92dffd3c6bc23a2a3ce3",
         "panel_runtime_candidate": "0355d67433a5a4e5dce81532932a7858f16dc160",
-        "panel_validation_base": "603e99f1022773eb02635b30b70dc547ad5b2d87",
+        "panel_validation_base": "81683f305e08a3ebf8093ffc4cd0e72409debfeb",
         "core": "7c011db9784758099c8ad24f2d728a2b11fc7088",
         "upstream": "e68fec50ef48d86f7666c5ff5e758f2a6e9fa313",
         "node_ci_run": null,
@@ -962,8 +962,8 @@
           "R2.6 fault injection: SIGKILL, host reboot, network loss, MariaDB/Redis outage, disk-full and retry",
           "native ARM64 and isolated live-host UAT"
         ],
-        "note": "R2.1 remains CI-accepted with its exact evidence retained. R2.2 adds a durable per-sample watermark to traffic-state.json, including zero-delta samples: kernel boot ID, CLOCK_BOOTTIME nanoseconds, wall-clock display timestamp, generation-local capture sequence and wall-clock regression flag. Same-boot elapsed time is a conservative upper bound since the last durable capture (includes service-down time, not a byte estimate). A changed boot ID means the previous-boot crash window is explicitly unknown; it is never treated as zero. Machine recovery marker remains authoritative and is not cleared by replay. R2.2 implementation adds per-sample zero-delta watermark checkpoints using Linux boot ID and CLOCK_BOOTTIME; the HTTP workflow is pinned to the latest Node candidate. R2.2 candidate adds same-boot CLOCK_BOOTTIME watermark and zero-delta fsynced heartbeat checkpoints; CI is pending for this exact Node revision.",
-        "panel_validation_revision": "2c40a81ddaee98d077954663b8cb8974b7b1f226",
+        "note": "R2.1 is CI-accepted with immutable receipt replay, real Laravel/MariaDB lost-ACK duplicate receipt, one native debit, pending report drain and retained Machine recovery marker. R2.2 source candidate 56686ee adds durable per-sample boot ID/CLOCK_BOOTTIME watermark, zero-delta fsync heartbeat, same-boot elapsed upper bound, explicit previous-boot unknown state, wall-clock regression flag and fail-closed Begin for legacy/previous-boot checkpoints. Panel HTTP workflow now pins cedar2025/Xboard to the locked upstream e68fec50 and vcdog/Xboard-Node to the exact R2.2 candidate. CI pending.",
+        "panel_validation_revision": "81683f305e08a3ebf8093ffc4cd0e72409debfeb",
         "node_ci_jobs": {
           "control_contract": 143945444618,
           "native_regression": 143945444896
@@ -1005,7 +1005,9 @@
         "r2_2_same_boot_window_measurable": true,
         "r2_2_reboot_window_explicitly_unknown": true,
         "r2_2_wall_clock_regression_detected": true,
-        "r2_2_ci_acceptance_verified": false
+        "r2_2_ci_acceptance_verified": false,
+        "r2_1_ci_acceptance_verified": true,
+        "r2_2_legacy_checkpoint_begin_refused": true
       }
     }
   }

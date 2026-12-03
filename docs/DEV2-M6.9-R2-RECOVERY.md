@@ -115,4 +115,4 @@ Each sample now persists a watermark even when there is no traffic delta:
 
 Same-boot recovery reports elapsed time since the last durable checkpoint. This is a conservative upper bound that includes service-down time, not an estimate of bytes. If the host rebooted, the boot ID differs and the previous-boot crash window is reported as unknown. Legacy checkpoints without a watermark are reported as unknown rather than silently treated as zero.
 
-The existing Machine recovery marker still blocks automatic restart. R2.2 only adds evidence; it does not synthesize a traffic debit or clear the marker.
+The existing Machine recovery marker still blocks automatic restart. R2.2 only adds evidence; it does not synthesize a traffic debit or clear the marker. It also refuses to start a reporter from a legacy checkpoint without a watermark or from a checkpoint belonging to a previous kernel boot.

@@ -91,7 +91,7 @@ The `verify-product` fixture now selects the uniquely named single-node test bin
 
 - Panel runtime candidate: `0355d67433a5a4e5dce81532932a7858f16dc160` (Machine slot lifecycle and scope/operation Redis rate limiting).
 - Panel validation revision: `1f0c70d6b161b75e1946b3aa2b50635c9539a2d3`.
-- Node candidate: `a888be493ee0962346c4e8d4d8331c441752d8c9`.
+- Node candidate: `56686ee29d0f1a7d920f92dffd3c6bc23a2a3ce3`.
 - sing-box core: `7c011db9784758099c8ad24f2d728a2b11fc7088`.
 - Upstream Xboard: `e68fec50ef48d86f7666c5ff5e758f2a6e9fa313`.
 
@@ -155,4 +155,4 @@ R2.2 now persists a durable capture watermark in every `traffic-state.json` chec
 
 When recovering on the same kernel boot, the CLI can measure elapsed time since the last durable capture using the monotonic boot clock. This is a conservative upper bound on the uncheckpointed traffic window because it includes time after the service stopped; it is not a byte estimate. After a host reboot, the boot ID changes and the previous-boot window is explicitly reported as unknown. No code infers zero bytes or fabricates usage.
 
-The Machine recovery marker remains in force. R2.2 does not clear it, automatically restart listeners or settle estimated bytes. Exact R2.2 CI evidence will be added to the R2 version lock after the new Node and Panel workflows pass.
+The Machine recovery marker remains in force. R2.2 does not clear it, automatically restart listeners or settle estimated bytes. R2.2 CI acceptance remains pending for this exact Node candidate.
