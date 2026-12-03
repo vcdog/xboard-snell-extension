@@ -1139,13 +1139,15 @@
         "ci_acceptance_verified": true,
         "panel_runtime_diff_verified": true,
         "offline_release_gate_selector": "m69",
-        "offline_release_gate_tested": true,
         "uat_preflight": "scripts/uat-preflight.py",
         "uat_runbook": "docs/DEV2-M6.9-UAT-P0-RUNBOOK.md",
         "target_architecture": "linux-amd64",
         "arm64_native_runtime_verified": false,
         "live_uat_verified": false,
-        "production_ready": false
+        "production_ready": false,
+        "offline_release_gate_unit_tests_verified": true,
+        "artifact_archive_manual_verification": true,
+        "offline_release_gate_execution_pending": true
       }
     }
   }
