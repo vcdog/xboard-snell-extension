@@ -140,10 +140,10 @@ Remaining work is outside the R1 CI gate: native ARM64 host execution, isolated 
 
 ## M6.9-R2.1 — durable Machine receipt replay
 
-R2 is developed on the separate `feature/snell-m69-r2-recovery` branch. It does not modify the R1 acceptance commit or R1 version pins.
+R2 is developed on the separate `feature/snell-m69-r2-recovery` branch. It does not modify the R1 acceptance commit or R1 version pins. R2.1 is now CI-accepted on the exact source pins and run IDs recorded in `dev2/versions.lock.json`.
 
 R2.1 adds `xbctl-snell recovery replay` for unclean Machine shutdowns. The command runs only after systemd is stopped/failed and the Machine recovery marker is verified. It serializes with `.machine.lock`, validates every child config against the parent Machine, and replays only already-fsynced pending reports through the existing immutable Report ID and Receipt contract. It never calls `Begin`, creates a replacement report, starts listeners, clears the Machine marker or claims to recover bytes that were not checkpointed.
 
-The hidden Node command `machine-recover-drain` is restricted to the dedicated service account. A failed replay leaves the original pending report and checkpoint intact. A successful replay clears only verified pending reports; the Machine remains blocked pending R2.2–R2.6 reconciliation.
+The hidden Node command `machine-recover-drain` is restricted to the dedicated service account. A failed replay leaves the original pending report and checkpoint intact. A successful replay clears only verified pending reports; the Machine remains blocked pending R2.2–R2.6 reconciliation. Node CI, Panel build, the Panel database matrix and the real Laravel lost-ACK replay all passed on 2026-12-03.
 
 See [DEV2-M6.9-R2-RECOVERY.md](DEV2-M6.9-R2-RECOVERY.md) for the operator runbook and R2 acceptance boundaries. Exact R2 source pins and CI evidence are tracked separately under `m6.m69.r2` in `dev2/versions.lock.json`.

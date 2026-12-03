@@ -1,6 +1,6 @@
 # M6.9-R2 Recovery — R2.1 durable pending receipt replay
 
-**Stage:** R2.1 implementation candidate  
+**Stage:** R2.1 CI-accepted isolated UAT candidate  
 **Branch:** `feature/snell-m69-r2-recovery`  
 **Node candidate:** `a888be493ee0962346c4e8d4d8331c441752d8c9`  
 **Base:** R1 CI-accepted candidate; R1 remains unchanged  
@@ -80,4 +80,24 @@ After a successful replay, the Machine recovery marker remains and the Machine s
 | R2.5 | Quota reservation/instance handoff and reset/drain recovery invariants |
 | R2.6 | Fault injection: SIGKILL, host reboot, network loss, MariaDB/Redis outage, disk-full and retry |
 
-R2.1 is not complete until the Node CI and the real Laravel/MariaDB recovery test pass on the exact pinned candidate. No production tag, public listener or production rollout is authorized.
+## 7. R2.1 CI acceptance evidence — 2026-12-03
+
+| Gate | Run | Result |
+|---|---|---|
+| Node control-plane and native regression | [47015975050](https://github.com/vcdog/Xboard-Node/actions/runs/47015975050) | Success |
+| Extension unit tests and Linux builds | [47016026098](https://github.com/vcdog/xboard-snell-extension/actions/runs/47016026098) | Success |
+| Panel contract, pinned Xboard/Redis and SQL billing matrix | [47016026057](https://github.com/vcdog/xboard-snell-extension/actions/runs/47016026057) | Success |
+| Real Laravel/MariaDB/Redis HTTP UAT | [47016026060](https://github.com/vcdog/xboard-snell-extension/actions/runs/47016026060) | Success |
+
+The real Laravel job is [143945614621](https://github.com/vcdog/xboard-snell-extension/actions/runs/47016026060/job/143945614621). Its raw log records:
+
+```text
+--- PASS: TestM6RealLaravelMachineSupervisor16Nodes (96.92s)
+PASS real Laravel lost-ACK replay keeps immutable report identity,
+one native debit and the Machine recovery marker
+--- PASS: TestM6RealLaravelMachineRecoveryReplay (0.53s)
+```
+
+The test committed the first receipt in real Laravel, deliberately replaced its HTTP 200 response with 503, then replayed the same immutable Report ID. Laravel returned the duplicate receipt. Native monthly totals were exactly 7 upload / 13 download, pending reports reached zero, and the Machine recovery marker remained. The Node native-regression run also passed all three local recovery tests: durable replay, marker/lock enforcement and mismatched child binding rejection.
+
+**R2.1 is CI-accepted.** R2.2–R2.6 and isolated live-host UAT remain open. No production tag, public listener, public subscription or production rollout is authorized.
