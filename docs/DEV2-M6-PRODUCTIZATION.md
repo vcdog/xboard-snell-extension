@@ -172,3 +172,8 @@ New tests cover: a later child with a mismatched scope causes zero network reque
 R2.3 is CI-accepted on the exact Node and Panel pins in `dev2/versions.lock.json`. Node CI 47030507522, Panel build 47030557292, Panel control/SQL matrix 47030557282 and real Laravel HTTP UAT 47030557230 all passed.
 
 The new tests prove that a later invalid child causes zero network requests, all child accounting locks remain held during replay, and partial replay after a committed-but-lost ACK can be retried without duplicate debit. The real Laravel Machine lost-ACK test also passed with the two-phase recovery barrier. R2.4 now focuses on reconciling durable local checkpoints, pending reports, accepted receipt aggregates and native monthly server counters.
+
+
+## M6.9-R2.4 — native billing reconciliation (CI accepted)
+
+The read-only audit endpoint and CLI are CI-accepted on Node `1b0a85aa453187eda32394b83dbb9a4068bd4c22` and Panel `628a5a528f031264c14696f07b2f1b7c6b62cdfe`. All four source-pinned workflows passed, including the 14-case SQL audit suite on each of MariaDB 10.7.3, MySQL 5.7.44 and MySQL 8.0, and real Laravel lost-ACK reconciliation before/after replay. See [R2 recovery evidence](DEV2-M6.9-R2-RECOVERY.md#13-r24-ci-acceptance-evidence--2026-12-03). R2.5 and R2.6 remain open; the bounded audit requires large-volume validation before production. No auto-repair, recovery-marker clearing, production tag or rollout.

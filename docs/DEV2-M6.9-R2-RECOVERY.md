@@ -188,10 +188,41 @@ one native debit and the Machine recovery marker
 
 R2.3 is CI-accepted. R2.4–R2.6, ARM64 and isolated live-host UAT remain open. No production tag or rollout is authorized.
 
-## 12. R2.4 native billing reconciliation (candidate)
+## 12. R2.4 native billing reconciliation (CI accepted)
 
 `POST /api/v2/server/snell/native/billing/reconcile` accepts up to 16 scoped managed nodes, an optional native calendar month and up to 128 pending report identities. It uses a separate 30/minute scope rate limit, the existing scope transaction, and no billing writes. Audit compares post-filter unweighted receipt bytes plus approved historical/adjusted bytes with native daily node statistics. Waivers and observational reports do not debit. Mixed isolated receipts count only charged rows; verified archives retain original identity. Raw pending identity is looked up independently of month. Invalid evidence, unavailable archive, or scan budget exhaustion is incomplete, never a certified zero. Counts and amounts in incomplete responses describe only verified evidence. The scan budget is shared per request (10,000 evidence records/32 MiB); narrow the node selection if necessary. Local generation counters are not lifetime monthly totals. Balanced is arithmetic agreement of available validated evidence, not proof of no uncheckpointed usage or permission to clear the Machine marker. No user quota reconciliation or automatic repair; R2.5 remains separate.
 
-Node candidate: `1b0a85aa453187eda32394b83dbb9a4068bd4c22`. Panel SQL matrix and real Laravel tests remain pending until verified on the exact source revision.
+Node candidate: `1b0a85aa453187eda32394b83dbb9a4068bd4c22`. Panel SQL matrix and real Laravel tests have passed on the exact source revisions recorded below.
 
 Additional R2.4 regression coverage: a resolved isolated receipt must retain the complete disposition index, including zero-byte waivers; mixed receipts count only committed healthy rows; historical decisions count in the reviewed accounting month. Real Laravel lost-ACK acceptance checks the audit before replay (pending checkpoint unchanged) and after replay (one committed receipt and unchanged totals).
+
+## 13. R2.4 CI acceptance evidence — 2026-12-03
+
+Exact tested sources:
+
+- Node: `1b0a85aa453187eda32394b83dbb9a4068bd4c22`
+- Panel: `628a5a528f031264c14696f07b2f1b7c6b62cdfe`
+- Core: `7c011db9784758099c8ad24f2d728a2b11fc7088`
+- Xboard upstream: `e68fec50ef48d86f7666c5ff5e758f2a6e9fa313`
+
+| Gate | Run | Result |
+|---|---|---|
+| Node control-contract + native regression | [47054605277](https://github.com/vcdog/Xboard-Node/actions/runs/47054605277) | Success |
+| Extension build | [47054787426](https://github.com/vcdog/xboard-snell-extension/actions/runs/47054787426) | Success |
+| Panel contract, Redis socket and SQL matrix | [47054787381](https://github.com/vcdog/xboard-snell-extension/actions/runs/47054787381) | Success |
+| Real Laravel/MariaDB/Redis HTTP UAT | [47054787451](https://github.com/vcdog/xboard-snell-extension/actions/runs/47054787451) | Success |
+
+The SQL matrix (MariaDB 10.7.3, MySQL 5.7.44 and MySQL 8.0) passed all 14 new R2.4 assertions per engine. Coverage includes transformed and reviewed traffic, pending identity, mismatch, corrupt/missing archive, partial isolation, archived mixed receipts, fixed historical review, waiver and missing waiver evidence. Node control-contract rejects inconsistent scope, month, period, delta and pending response. The real Laravel job [144075336903](https://github.com/vcdog/xboard-snell-extension/actions/runs/47054787451/job/144075336903) logged:
+
+```text
+--- PASS: TestM6RealLaravelManagedNode (1.14s)
+--- PASS: TestM6RealLaravelMachineSupervisor16Nodes (95.68s)
+PASS R2.4 real Laravel lost ACK audit is read-only and remains balanced after replay
+--- PASS: TestM6RealLaravelMachineRecoveryReplay (0.44s)
+PASS R2.4 real scoped audit matches native counters and lost ACK receipt
+PASS R2.4 real missing receipt is incomplete
+PASS R2.4 real receipt identity conflict
+PASS R2.4 real audit never changes native counters
+```
+
+R2.4.1–R2.4.5 are CI-accepted on these exact source pins. This is a bounded audit, not a crash-loss estimator, repair action or quota reconciliation. The scan budget (10,000 evidence records/32 MiB per request) can produce an incomplete result on large ledgers. Pagination and volume/performance acceptance are required before production. R2.5, R2.6, native ARM64 host verification and isolated live UAT remain open. Production readiness remains false. This evidence-only commit does not modify runtime source and does not authorize a production tag or rollout.

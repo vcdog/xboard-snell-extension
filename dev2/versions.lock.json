@@ -933,18 +933,18 @@
       "live_uat_verified": false,
       "release_tag_created": false,
       "r2": {
-        "stage": "r2_4_candidate",
+        "stage": "r2_4_ci_accepted",
         "node_candidate": "1b0a85aa453187eda32394b83dbb9a4068bd4c22",
-        "panel_runtime_candidate": "0355d67433a5a4e5dce81532932a7858f16dc160",
+        "panel_runtime_candidate": "628a5a528f031264c14696f07b2f1b7c6b62cdfe",
         "panel_validation_base": "81683f305e08a3ebf8093ffc4cd0e72409debfeb",
         "core": "7c011db9784758099c8ad24f2d728a2b11fc7088",
         "upstream": "e68fec50ef48d86f7666c5ff5e758f2a6e9fa313",
-        "node_ci_run": null,
-        "panel_build_run": null,
-        "panel_matrix_run": null,
-        "panel_http_run": null,
+        "node_ci_run": 47054605277,
+        "panel_build_run": 47054787426,
+        "panel_matrix_run": 47054787381,
+        "panel_http_run": 47054787451,
         "implementation_complete": true,
-        "ci_acceptance_verified": false,
+        "ci_acceptance_verified": true,
         "durable_pending_replay": true,
         "exact_report_identity_preserved": true,
         "duplicate_receipt_idempotency_tested": false,
@@ -955,27 +955,27 @@
         "uncheckpointed_bytes_recovered": false,
         "production_ready": false,
         "remaining": [
-          "R2.4 full Panel SQL matrix and real HTTP acceptance on exact candidate",
-          "R2.5 quota/reset recovery",
-          "R2.6 fault injection",
-          "ARM64 and live-host UAT"
+          "R2.5 quota reservation/instance handoff and reset/drain recovery invariants",
+          "R2.6 fault injection and recovery boundaries",
+          "large-volume monthly reconciliation pagination and performance acceptance before production",
+          "native ARM64 and isolated live-host UAT"
         ],
-        "note": "R2.4 candidate with real lost-ACK audit acceptance and mixed/archive/historical/waiver regressions. Exact source pins pending CI acceptance.",
-        "panel_validation_revision": "eeaf193c7ba4a0c8578e1e0d733c53f6493a58d4",
+        "note": "R2.4 CI accepted 2026-12-03 on Node 1b0a85aa and Panel 628a5a52. Four exact-source workflows and nine jobs passed. SQL matrix executed 14 R2.4 assertions per engine, 42 total. Real Laravel/MariaDB 10.7.3/Redis 8.10.3 Unix Socket verified compiled CLI reconciliation, native monthly statistics, mixed/archived disposition evidence, read-only lost ACK audit before/after replay and identity conflicts. 16-node supervisor and original recovery marker regression passed. Bounded audit fails closed when scan evidence is incomplete; no quota repair, no release of recovery markers, and no production rollout.",
+        "panel_validation_revision": "628a5a528f031264c14696f07b2f1b7c6b62cdfe",
         "node_ci_jobs": {
-          "control_contract": 143993905665,
-          "native_regression": 143993906080
+          "control_contract": 144074726709,
+          "native_regression": 144074726235
         },
-        "panel_build_job_id": 143994072544,
-        "panel_control_run": null,
+        "panel_build_job_id": 144075336904,
+        "panel_control_run": 47054787381,
         "panel_control_jobs": {
-          "contract": 143994072768,
-          "pinned_panel_redis_8103_socket": 143994073113,
-          "mysql_8_0": 143994073205,
-          "mariadb_10_7_3": 143994073277,
-          "mysql_5_7_44": 143994073351
+          "contract": 144075337016,
+          "pinned_panel_redis_8103_socket": 144075336316,
+          "mariadb_10_7_3": 144075336884,
+          "mysql_5_7_44": 144075336899,
+          "mysql_8_0": 144075337013
         },
-        "panel_http_job_id": 143994072153,
+        "panel_http_job_id": 144075336903,
         "local_fault_injection_tests_verified": true,
         "duplicate_receipt_idempotency_verified": true,
         "real_laravel_replay_verified": true,
@@ -1033,8 +1033,21 @@
           "control_run": 47030557282,
           "http_run": 47030557230
         },
-        "r2_4_ci_acceptance_verified": false,
-        "r2_4_panel_candidate_pending": true
+        "r2_4_ci_acceptance_verified": true,
+        "r2_4_panel_candidate_pending": false,
+        "r2_4_scope_bound_read_only_audit_verified": true,
+        "r2_4_pending_receipt_identity_verified": true,
+        "r2_4_archived_receipt_evidence_verified": true,
+        "r2_4_mixed_disposition_and_waiver_integrity_verified": true,
+        "r2_4_adjusted_review_native_statistics_verified": true,
+        "r2_4_mismatch_incomplete_verified": true,
+        "r2_4_sql_matrix_r2_4_assertions_per_engine": 14,
+        "r2_4_real_laravel_read_only_audit_verified": true,
+        "r2_4_real_laravel_machine_supervisor_16_nodes_verified": true,
+        "r2_4_real_machine_supervisor_duration_seconds": 95.68,
+        "r2_4_real_laravel_recovery_duration_seconds": 0.44,
+        "r2_4_max_evidence_records": 10000,
+        "r2_4_max_evidence_bytes": 33554432
       }
     }
   }
