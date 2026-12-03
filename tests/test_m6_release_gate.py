@@ -155,6 +155,10 @@ class GateTests(unittest.TestCase):
     def test_m69_rejects_pending_production_and_unverified_artifact(self):
         row, rev = self.m69_candidate()
         selected = gate.select_candidate({"m69": {"uat_candidate": row}}, "m69", "linux-amd64")
+        selected["runs"]["panel_http"]["status"] = "in_progress"
+        with self.assertRaises(ValueError):
+            gate.verify_evidence(selected, rev[0], rev[2], rev[3], "uat", rev[1], rev[4])
+        selected["runs"]["panel_http"]["status"] = "success"
         with self.assertRaises(ValueError):
             gate.verify_evidence(selected, rev[0], rev[2], rev[3], "production", rev[1], rev[4])
         selected["live_uat_verified"] = True

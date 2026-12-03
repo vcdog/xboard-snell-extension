@@ -31,7 +31,8 @@ def sha256(stream):
     return h.hexdigest()
 
 
-def verify_evidence(candidate, panel, node, core, mode):
+def verify_evidence(candidate, panel, node, core, mode,
+                    panel_validation=None, upstream=None):
     need(mode == "uat", "production release is disabled for M6 preview")
     for key, supplied in (("panel", panel), ("node", node), ("core", core)):
         need(re.fullmatch(r"[0-9a-f]{40}", supplied) is not None
@@ -45,23 +46,43 @@ def verify_evidence(candidate, panel, node, core, mode):
         run = runs[key]
         need(type(run["id"]) is int and run["id"] > 0
              and run["status"] == "success", "CI not verified: " + key)
-    if candidate.get("candidate_kind") == "cli":
-        panel_validation = candidate.get("panel_validation_revision", "")
-        need(isinstance(panel_validation, str) and
-             re.fullmatch(r"[0-9a-f]{40}", panel_validation) is not None,
+
+    kind = candidate.get("candidate_kind")
+    if kind in ("cli", "m69"):
+        expected_validation = candidate.get("panel_validation_revision", "")
+        need(isinstance(expected_validation, str) and
+             re.fullmatch(r"[0-9a-f]{40}", expected_validation) is not None,
              "missing panel validation revision")
+        if kind == "m69":
+            need(panel_validation == expected_validation,
+                 "panel validation revision mismatch")
+            need(upstream == candidate.get("upstream")
+                 and isinstance(upstream, str)
+                 and re.fullmatch(r"[0-9a-f]{40}", upstream) is not None,
+                 "upstream Xboard revision mismatch")
+            for key in ("implementation_complete", "ci_acceptance_verified"):
+                need(candidate.get(key) is True, "M6.9 UAT candidate not accepted: " + key)
+            need(candidate.get("live_uat_verified") is False,
+                 "candidate manifest must not claim live UAT")
+            need(candidate.get("uat_candidate") is True,
+                 "candidate is not classified for isolated UAT")
         for key in sorted(RUNS):
-            expected = node if key == "node" else panel_validation
+            expected = node if key == "node" else expected_validation
             need(runs[key].get("head_sha") == expected,
                  "CI revision mismatch: " + key)
-        for key in ("actual_laravel_cli_verified", "legacy_migration_verified",
-                    "native_service_coexistence_verified", "amd64_runtime_verified",
-                    "arm64_cross_build_verified"):
-            need(candidate.get(key) is True, "CLI acceptance not verified: " + key)
+        if kind == "cli":
+            for key in ("actual_laravel_cli_verified", "legacy_migration_verified",
+                        "native_service_coexistence_verified", "amd64_runtime_verified",
+                        "arm64_cross_build_verified"):
+                need(candidate.get(key) is True, "CLI acceptance not verified: " + key)
+
     artifact = candidate["artifact"]
-    if candidate.get("candidate_kind") == "cli":
+    if kind == "cli":
         need(artifact.get("archive_verified") is True,
              "exact compiled archive was not independently verified")
+    if kind == "m69":
+        need(artifact.get("download_verified") is True,
+             "exact M6.9 Actions artifact download was not verified")
     need(artifact["repository"] == "vcdog/Xboard-Node"
          and artifact["run_id"] == runs["node"]["id"]
          and type(artifact["id"]) is int and artifact["id"] > 0
@@ -77,10 +98,17 @@ def select_candidate(lock, candidate, architecture):
         row = lock["release_candidate"]
         need(row["architecture"] == architecture, "legacy architecture mismatch")
         return row
-    row = lock["cli_candidate"]
-    artifact = row["artifacts"].get(architecture)
-    need(artifact is not None, "compiled CLI artifact not verified or unavailable")
-    return dict(row, architecture=architecture, artifact=artifact, candidate_kind="cli")
+    if candidate == "cli":
+        row = lock["cli_candidate"]
+        artifact = row["artifacts"].get(architecture)
+        need(artifact is not None, "compiled CLI artifact not verified or unavailable")
+        return dict(row, architecture=architecture, artifact=artifact, candidate_kind="cli")
+    if candidate == "m69":
+        row = lock["m69"]["uat_candidate"]
+        artifact = row["artifacts"].get(architecture)
+        need(artifact is not None, "M6.9 artifact not verified or unavailable")
+        return dict(row, architecture=architecture, artifact=artifact, candidate_kind="m69")
+    raise ValueError("unsupported candidate")
 
 
 def verify_elf_header(header, architecture):
@@ -135,13 +163,17 @@ def main():
     parser.add_argument("--core-sha", required=True)
     parser.add_argument("--archive", required=True, type=pathlib.Path)
     parser.add_argument("--mode", choices=("uat", "production"), default="uat")
-    parser.add_argument("--candidate", choices=("legacy", "cli"), default="legacy")
+    parser.add_argument("--candidate", choices=("legacy", "cli", "m69"), default="legacy")
     parser.add_argument("--architecture", choices=tuple(ARCHITECTURES), default="linux-amd64")
+    parser.add_argument("--panel-validation-sha")
+    parser.add_argument("--upstream-sha")
     args = parser.parse_args()
     candidate = select_candidate(json.loads(args.manifest.read_text())["m6"], args.candidate, args.architecture)
-    artifact = verify_evidence(candidate, args.panel_sha, args.node_sha, args.core_sha, args.mode)
-    verify_archive(args.archive, artifact["sha256"], args.architecture if args.candidate == "cli" else None)
-    print("PASS: pinned CI evidence and exact Actions ZIP/payload checksums")
+    artifact = verify_evidence(candidate, args.panel_sha, args.node_sha, args.core_sha, args.mode,
+                               args.panel_validation_sha, args.upstream_sha)
+    compiled_arch = args.architecture if args.candidate in ("cli", "m69") else None
+    verify_archive(args.archive, artifact["sha256"], compiled_arch)
+    print("PASS: pinned CI evidence, exact Actions artifact ZIP, payload checksums and ELF architecture")
     print("UAT candidate only; no runtime, live environment, or production readiness claim.")
 
 
