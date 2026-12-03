@@ -42,7 +42,7 @@ final class NativeProductController
                         $q->selectRaw('1')->from('xse_native_nodes as b')->whereColumn('b.scope_id','s.id');
                     });
                 });
-            })->orderBy('s.id')->limit($limit+1)->get(['s.id','s.name','s.kind','s.enabled','s.native_machine_id']);
+            })->orderBy('s.id')->limit($limit+1)->get(['s.id','s.name','s.kind','s.enabled','s.native_machine_id','s.last_seen']);
         }
         $more=$rows->count()>$limit;
         $items=$rows->take($limit)->map(function($row){
@@ -50,6 +50,7 @@ final class NativeProductController
             if(isset($row->is_active))$item['is_active']=(bool)$row->is_active;
             if(isset($row->enabled))$item['enabled']=(bool)$row->enabled;
             if(isset($row->native_machine_id))$item['native_machine_id']=(int)$row->native_machine_id;
+            if(isset($row->last_seen))$item['last_seen']=(int)$row->last_seen;
             return $item;
         })->values()->all();
         return self::reply(['items'=>$items,'next_after'=>$more?end($items)['id']:null]);

@@ -73,9 +73,12 @@ final class NativeControlController
                 abort_unless($machine&&$machine->is_active,409,'Native Machine unavailable');
                 abort_if(DB::table('xse_native_scopes')->where('native_machine_id',$machineId)->exists(),409,'Native Machine already bound');
             }
-            return DB::table('xse_native_scopes')->insertGetId($v+['token_hash'=>hash('sha256',$token)]);
+            $row=$v+['token_hash'=>hash('sha256',$token)];
+            // A bound Machine must heartbeat before its first logical Snell node is added.
+            if($machineId!==null)$row['enabled']=true;
+            return DB::table('xse_native_scopes')->insertGetId($row);
         },3);
-        return self::reply(['scope_id'=>(int)$id,'token'=>$token,'enabled'=>false]+
+        return self::reply(['scope_id'=>(int)$id,'token'=>$token,'enabled'=>$machineId!==null]+
             ($machineId!==null?['native_machine_id'=>$machineId]:[]));
     }
     public function productCreate(Request $r)
@@ -165,6 +168,8 @@ final class NativeControlController
                 // stays valid when the original Machine is disabled/deleted.
                 $nodes=NativeProductMachine::inventory($s,$nodes);
             }
+            // Machine mode polls inventory even before child nodes exist.
+            DB::table('xse_native_scopes')->where('id',$s->id)->update(['last_seen'=>time()]);
             return self::reply(['scope_id'=>(int)$s->id,'kind'=>$s->kind,'nodes'=>$nodes]+
                 (NativeProductMachine::id($s)!==null?['native_machine_id'=>NativeProductMachine::id($s)]:[]));
         });

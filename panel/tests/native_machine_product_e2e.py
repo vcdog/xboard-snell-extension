@@ -57,6 +57,13 @@ scope_data = {"name":"managed machine fixture","kind":"machine","native_machine_
 scope = admin("/snell/product/scope/create",scope_data)
 sid, token = scope["scope_id"], scope["token"]
 admin("/snell/native/enable",{"scope_id":sid,"enabled":True},409)
+scope_row=next(row for row in admin("/snell/product/context?kind=scope")["items"] if row["id"]==sid)
+check(scope_row["enabled"] is True and scope_row["native_machine_id"]==machine,
+      "Machine scope is enabled for bootstrap before child nodes exist")
+empty_inventory=node("/inventory")
+scope_row=next(row for row in admin("/snell/product/context?kind=scope")["items"] if row["id"]==sid)
+check(empty_inventory["nodes"]==[] and scope_row["last_seen"]>0,
+      "Machine heartbeat works before first Snell node is configured")
 check(any(row["id"]==sid and row["native_machine_id"]==machine for row in admin("/snell/product/context?kind=scope")["items"]),
       "managed scope catalog available without token hash")
 check(scope["native_machine_id"]==machine,"native Machine reused, distinct scope credential")

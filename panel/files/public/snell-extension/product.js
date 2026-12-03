@@ -1,6 +1,4 @@
 'use strict';
-
-// Pure shared validation for browser and Node contract tests.
 function xseProductBase(path){
     if(!/^\/api\/v2\/[A-Za-z0-9_-]+\/snell\/product$/.test(path))throw Error('管理 API 路径无效');
     return path;
@@ -16,18 +14,34 @@ function xseNext(value,after){
     if(next<=after)throw Error('分页游标无效');
     return next;
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={xseProductBase,xsePositive,xseNext};
+function xseInstallCommand(installerUrl,panelUrl,token,scopeId,machineId){
+    const installer=new URL(installerUrl),panel=new URL(panelUrl);
+    if(installer.protocol!=='https:'||installer.hostname!=='raw.githubusercontent.com'||
+       installer.pathname!=='/vcdog/Xboard-Node/m6.9-uat-r2.5.3/deploy/snell/install-snell.sh'||
+       installer.search||installer.hash)throw Error('安装脚本地址无效');
+    if(panel.protocol!=='https:'||!panel.hostname||panel.username||panel.password||
+       (panel.pathname!==''&&panel.pathname!=='/')||panel.search||panel.hash)throw Error('面板地址必须是 HTTPS 域名');
+    if(!/^[a-f0-9]{64}$/.test(token))throw Error('Scope 凭证格式无效');
+    const sid=xsePositive(scopeId),mid=xsePositive(machineId);
+    const quote=value=>"'"+String(value).replace(/'/g,"'\\''")+"'";
+    return 'curl -fsSL '+quote(installer.href)+' | sudo bash -s -- --panel '+quote(panel.origin)+
+        ' --token '+quote(token)+' --scope-id '+sid+' --machine-id '+mid;
+}
+if(typeof module!=='undefined'&&module.exports)module.exports={xseProductBase,xsePositive,xseNext,xseInstallCommand};
 if(typeof document!=='undefined')(()=>{
     const $=id=>document.getElementById('xse-product-'+id);
     const dialog=$('dialog');if(!dialog)return;
     let token='',epoch=0,busy=false,edit=null,resources={group:[],machine:[],scope:[]};
     const notice=message=>{$('notice').textContent=message;};
     const connect=$('connect'),scope=$('scope'),form=$('node');
-    const clearSecret=()=>{$('secret').value='';$('secret-box').hidden=true;};
+    const clearSecret=()=>{
+        $('secret').value='';$('secret-box').hidden=true;
+        $('install-command').value='';$('install-box').hidden=true;
+    };
     function disconnect(){
         epoch++;token='';busy=false;edit=null;clearSecret();connect.reset();scope.reset();form.reset();
-        $('content').hidden=true;$('rows').replaceChildren();$('notice').textContent='';
-        resources={group:[],machine:[],scope:[]};choices();
+        $('content').hidden=true;$('rows').replaceChildren();$('machine-rows').replaceChildren();$('notice').textContent='';
+        $('advanced').open=false;resources={group:[],machine:[],scope:[]};choices();
     }
     async function request(path,data){
         if(!token)throw Error('请先连接管理 API');
@@ -62,7 +76,7 @@ if(typeof document!=='undefined')(()=>{
     function choices(){
         const ms=scope.elements.native_machine_id,ss=form.elements.scope_id,gs=form.elements.group_ids;
         const m=ms.value,s=ss.value,g=new Set(Array.from(gs.selectedOptions,o=>o.value));
-        ms.replaceChildren();option(ms,'','请选择原生 Machine');
+        ms.replaceChildren();option(ms,'','请选择 Xboard Machine');
         for(const row of resources.machine)option(ms,row.id,row.id+' · '+row.name+(row.is_active?'':'（禁用）'),!row.is_active);
         ms.value=m;
         ss.replaceChildren();option(ss,'','请选择授权范围');
@@ -87,7 +101,7 @@ if(typeof document!=='undefined')(()=>{
         scope.elements.native_machine_id.required=!scope.elements.native_machine_id.disabled;
     }
     function editDraft(row){
-        resetForm();edit=row;
+        $('advanced').open=true;resetForm();edit=row;
         for(const key of ['scope_id','name','host','port','version','mode','rate']){
             if(key==='scope_id'&&!Array.from(form.elements.scope_id.options).some(o=>Number(o.value)===row.scope_id))
                 option(form.elements.scope_id,row.scope_id,row.scope_id+' · 已绑定');
@@ -107,7 +121,7 @@ if(typeof document!=='undefined')(()=>{
         for(const row of nodes){
             const tr=document.createElement('tr');
             for(const value of [row.node_id+' · '+row.name,(row.native_machine_id??'单节点')+' / '+row.scope_id,
-                row.host+':'+row.port,'V'+row.version+' / '+row.mode+' / '+row.rate,row.state+(row.ingress_preview?(row.published?' · 测试发布':row.ingress_ready_at?' · 曾就绪':' · 私网测试'):''),
+                row.host+':'+row.port,'V'+row.version+' / '+row.mode+' / '+row.rate,row.state+(row.ingress_preview?(row.published?' · 测试发布':row.ingress_ready_at?' · 曾就绪':' · 私网测试'):''), 
                 row.last_snapshot_at?new Date(row.last_snapshot_at*1000).toLocaleString():'—']){
                 const td=document.createElement('td');td.textContent=String(value);tr.append(td);
             }
@@ -132,12 +146,26 @@ if(typeof document!=='undefined')(()=>{
             tr.append(td);body.append(tr);
         }
     }
+    function renderMachineScopes(){
+        const body=$('machine-rows');body.replaceChildren();
+        const scopes=resources.scope.filter(row=>row.kind==='machine'&&row.native_machine_id);
+        for(const row of scopes){
+            const machine=resources.machine.find(item=>item.id===row.native_machine_id);
+            const last=Number(row.last_seen||0),age=last?Math.max(0,Date.now()/1000-last):Infinity;
+            const state=!machine||!machine.is_active?'Machine 已禁用':!row.enabled?'已停用':age<=60?'在线':'等待连接';
+            const tr=document.createElement('tr');
+            for(const value of [row.name,'Machine '+row.native_machine_id+' · '+(machine?.name||'未知'),'Scope '+row.id,state,last?new Date(last*1000).toLocaleString():'尚未连接']){
+                const td=document.createElement('td');td.textContent=String(value);tr.append(td);
+            }
+            body.append(tr);
+        }
+    }
     async function refresh(){
         const [group,machine,scopes,nodes]=await Promise.all([
             pages('/context?kind=group','items'),pages('/context?kind=machine','items'),
             pages('/context?kind=scope','items'),pages('/index','nodes')
         ]);
-        resources={group,machine,scope:scopes};choices();render(nodes);
+        resources={group,machine,scope:scopes};choices();render(nodes);renderMachineScopes();
     }
     async function task(fn,button){
         if(busy)return;
@@ -153,7 +181,7 @@ if(typeof document!=='undefined')(()=>{
     form.elements.version.addEventListener('change',modeChanged);
     connect.addEventListener('submit',e=>{
         e.preventDefault();task(async()=>{
-            $('content').hidden=true;$('rows').replaceChildren();clearSecret();
+            $('content').hidden=true;$('rows').replaceChildren();$('machine-rows').replaceChildren();clearSecret();
             token=connect.elements.token.value.trim().replace(/^Bearer\s+/i,'');
             connect.elements.token.value='';await refresh();$('content').hidden=false;scopeChanged();
         },e.submitter);
@@ -164,7 +192,14 @@ if(typeof document!=='undefined')(()=>{
             if(data.kind==='machine')data.native_machine_id=xsePositive(scope.elements.native_machine_id.value);
             const result=await request('/scope/create',data);
             if(!/^[a-f0-9]{64}$/.test(result.token))throw Error('凭证返回异常');
-            $('secret').value=result.token;$('secret-box').hidden=false;
+            if(data.kind==='machine'){
+                $('install-command').value=xseInstallCommand(dialog.dataset.installerUrl,dialog.dataset.panelUrl,result.token,result.scope_id,data.native_machine_id);
+                $('install-info').textContent='Machine ID '+data.native_machine_id+' · Scope ID '+result.scope_id+' · 安装后自动启动独立 Snell 服务';
+                $('install-box').hidden=false;
+                $('secret-box').hidden=true;
+            }else{
+                $('secret').value=result.token;$('secret-box').hidden=false;
+            }
             await refresh();form.elements.scope_id.value=String(result.scope_id);
         },e.submitter);
     });
@@ -182,4 +217,6 @@ if(typeof document!=='undefined')(()=>{
     $('refresh').addEventListener('click',()=>task(refresh,$('refresh')));
     $('clear').addEventListener('click',clearSecret);
     $('copy').addEventListener('click',()=>task(async()=>{if($('secret').value)await navigator.clipboard.writeText($('secret').value);},$('copy')));
+    $('copy-command').addEventListener('click',()=>task(async()=>{if($('install-command').value)await navigator.clipboard.writeText($('install-command').value);},$('copy-command')));
+    $('clear-command').addEventListener('click',()=>{clearSecret();});
 })();
