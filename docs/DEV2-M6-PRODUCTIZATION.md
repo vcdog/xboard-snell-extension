@@ -42,10 +42,10 @@ The corrected Laravel month validation at c103e1d passed the fixed-revision pane
 Node 20b346a30ffaaa0640cc1acead6d796904a96264 adds exact pinned Shell candidate migration, strict read-only compatible-state preflight, private legacy binary/unit backup, guarded new unit/helper and disposable real systemd migration tests for both modes with an active native sentinel. The actual Laravel workflow is re-pinned to this revision. Final candidate remains closed until new migration/Node CI, panel fixed-revision CI and exact archive verification pass. Native ARM64 host and live deployment remain M6.9 UAT work.
 
 ## M6.9-R1 Machine capacity and API budget
-The panel's shared `NativeProductMachine::MAX_NODES` is 16 and is now used by both managed node creation and inventory validation. An inventory that exceeds this bound fails closed rather than silently truncating. At the enforced Node Machine profile (15-second snapshot/inventory refresh, 5-second accounting cadence), the per-source settle endpoint is raised from 120 to 360/min to support up to 16 children (nominal maximum 192/min plus headroom). Other control endpoints remain at 120/min. A reverse proxy or API gateway must not impose a lower effective limit. Real 16-child Laravel supervisor acceptance is added to the Node HTTP job; no production setting is enabled.
+The panel's shared `NativeProductMachine::MAX_NODES` is 16 and is now used by both managed node creation and inventory validation. An inventory that exceeds this bound fails closed rather than silently truncating. At the enforced Node Machine profile (15-second snapshot/inventory refresh, 5-second accounting cadence), the per-source settle endpoint is raised from 120 to 480/min to support up to 16 children (nominal maximum 192/min plus headroom). Other control endpoints remain at 120/min. A reverse proxy or API gateway must not impose a lower effective limit. Real 16-child Laravel supervisor acceptance is added to the Node HTTP job; no production setting is enabled.
 
 ## M6.9-R1: real 16-node Machine supervisor acceptance
-The Node candidate 0c4916301432ce34a3a368034a74e367fbf09ef6 enforces a Machine runtime profile of 15-second inventory/snapshot refresh and 5-second accounting sampling, with 250 ms child-start staggering. This bounds the nominal 16-node settlement rate at 192/minute. The Panel shared Machine node ceiling is 16; the settlement route is raised to 360/minute while snapshot/inventory remain at 120/minute. The real Laravel HTTP job now builds the executable and runs TestM6RealLaravelMachineSupervisor16Nodes: create a real native Machine and managed Machine scope, create/activate 16 distinct Snell nodes, reject the 17th, start 16 child processes, execute 8 rounds of real Snell wire payload, wait for each per-node receipt, verify native monthly counters, stop/re-add one child, disable/re-enable the native Machine, verify all listeners are revoked/restored, and gracefully stop with each accounting ledger retained. It also fails on any HTTP 429. This remains a CI fixture; production readiness is false.
+The Node candidate 0c4916301432ce34a3a368034a74e367fbf09ef6 enforces a Machine runtime profile of 15-second inventory/snapshot refresh and 5-second accounting sampling, with 250 ms child-start staggering. This bounds the nominal 16-node settlement rate at 192/minute. The Panel shared Machine node ceiling is 16; the settlement route is raised to 480/minute while snapshot/inventory remain at 120/minute. The real Laravel HTTP job now builds the executable and runs TestM6RealLaravelMachineSupervisor16Nodes: create a real native Machine and managed Machine scope, create/activate 16 distinct Snell nodes, reject the 17th, start 16 child processes, execute 8 rounds of real Snell wire payload, wait for each per-node receipt, verify native monthly counters, stop/re-add one child, disable/re-enable the native Machine, verify all listeners are revoked/restored, and gracefully stop with each accounting ledger retained. It also fails on any HTTP 429. This remains a CI fixture; production readiness is false.
 
 The fixed-revision M6.9-R1 Laravel workflow is pinned to Node 7fe6c31a0ad785f5691f5b21a4734c1f8601be18. It now runs the 16-child actual process supervisor test in addition to the existing single-node product lifecycle test. No R1 acceptance field is set to true until the fixed Node and Panel workflows complete and the real HTTP job logs prove all 16 independent settlement and Machine lifecycle assertions.
 
@@ -70,7 +70,7 @@ R1 compile fix: Node acf68c1220d23790e58bbb28aed0dbc5374f0f27 corrects the malfo
 
 Redis policy: all remaining M6.9 Redis-backed CI/UAT is pinned exclusively to Xboard embedded Redis 8.10.3 over Unix socket, paired with MariaDB 10.7.3 in real Laravel HTTP UAT. No active workflow should provision Redis 6.2.17. Historical logs are not acceptance evidence.
 
-R1 follow-up: Node 5d836f65ce7beb685c240ab4207382798a8fb5c1 replaces the concurrently-written bytes.Buffer in the real Machine integration test with a mutex-protected writer, eliminating the Go race detector finding. It also records bounded 429 response headers/body (without credentials) so the inventory throttle can be diagnosed from the next real MariaDB 10.7.3 + Redis 8.10.3 HTTP run. R1 remains open until all 16 listeners, 8 rounds, no-429, lifecycle and clean shutdown pass.
+R1 follow-up: Node 5d836f65ce7beb685c240ab4207382798a8fb5c1 replaces the concurrently-written bytes.Buffer in the real Machine integration test with a mutex-protected writer, eliminating the Go race detector finding. It also records bounded 429 response headers/body (without credentials) so the inventory throttle can be diagnosed from the next real MariaDB 10.7.3 + Redis 8.10.3 HTTP run. At that point R1 remained open pending the final single-target rerun; the final CI evidence and closeout are recorded below.
 
 ## M6.9 native API rate limiting
 Scope-authenticated native API routes no longer use shared IP-keyed `throttle:120,1` middleware. After bearer authentication and scope lookup, Redis-backed limits use `scope_id + operation`: inventory 120/min, billing summary 120/min, snapshot 240/min, ingress-ready 240/min, devices 120/min, report 240/min, settle 480/min, settlement reconciliation 120/min, quota handoff 240/min, drain targets 240/min and drain ACK 480/min. This prevents one Machine behind a NAT, or high-volume snapshot/settlement calls, consuming another operation's inventory allowance. Invalid credentials do not consume authenticated scope buckets. HTTP 429 retains Retry-After. M6.9 uses only MariaDB 10.7.3 + Redis 8.10.3 Unix Socket.
@@ -78,6 +78,61 @@ Scope-authenticated native API routes no longer use shared IP-keyed `throttle:12
 Rate-limit regression test: a second disposable Machine exhausts its own inventory bucket at 120 requests/minute, receives 429 with Retry-After on request 121, can still obtain a snapshot from its independent snapshot bucket, and does not consume the first Machine scope's inventory allowance. The test uses the real Laravel route and Redis 8.10.3 Unix socket.
 
 ### M6.9 R1 product fixture assertion correction
-The Machine E2E deletes the native Machine after retiring its Snell nodes. A subsequent snapshot for an already-retired binding is intentionally HTTP 404 because the binding is no longer enabled; it is not HTTP 409. The test now asserts 404, preserving the non-disclosing admission behavior. The separate `verify-product` PHP fixture now prints only non-secret lifecycle evidence (binding count, revision, activation/retirement timestamps, enabled and billing flags) when its strict expected revision-5 invariant fails, so any remaining discrepancy can be diagnosed without weakening the invariant. The real 16-node Supervisor test already passed in the prior run; the complete single-target MariaDB 10.7.3 + Redis 8.10.3 run must be repeated before acceptance.
+The Machine E2E deletes the native Machine after retiring its Snell nodes. A subsequent snapshot for an already-retired binding is intentionally HTTP 404 because the binding is no longer enabled; it is not HTTP 409. The test now asserts 404, preserving the non-disclosing admission behavior. The separate `verify-product` PHP fixture now prints only non-secret lifecycle evidence (binding count, revision, activation/retirement timestamps, enabled and billing flags) when its strict expected revision-5 invariant fails, so any remaining discrepancy can be diagnosed without weakening the invariant. This was the pre-closeout state; the final single-target run and its exact evidence are recorded in the closeout section below.
 
 The `verify-product` fixture now selects the uniquely named single-node test binding and counts only product-managed nodes in that binding's scope. The real Laravel job intentionally runs the single-node and 16-node Machine Go tests against the same MariaDB database; a global `product_managed` count of exactly one was therefore invalid (the Machine test adds 16 more). The scope-local count remains exactly one and all revision, activation, retirement, enabled and billing assertions remain strict.
+
+
+## M6.9-R1 final CI closeout — 2026-12-03
+
+**Decision: R1 CI acceptance is complete.** This is not live-host or production acceptance; `production_ready` remains false.
+
+### Exact source pins
+
+- Panel runtime candidate: `0355d67433a5a4e5dce81532932a7858f16dc160` (Machine slot lifecycle and scope/operation Redis rate limiting).
+- Panel validation revision: `1f0c70d6b161b75e1946b3aa2b50635c9539a2d3`.
+- Node candidate: `5d836f65ce7beb685c240ab4207382798a8fb5c1`.
+- sing-box core: `7c011db9784758099c8ad24f2d728a2b11fc7088`.
+- Upstream Xboard: `e68fec50ef48d86f7666c5ff5e758f2a6e9fa313`.
+
+### Exact CI evidence
+
+| Gate | Run | Result |
+|---|---|---|
+| Node control-plane / native regression | [46987674353](https://github.com/vcdog/Xboard-Node/actions/runs/46987674353) | Success |
+| Extension unit, static checks and Linux builds | [46994860394](https://github.com/vcdog/xboard-snell-extension/actions/runs/46994860394) | Success |
+| Panel contract, pinned Xboard/Redis and SQL billing matrix | [46994860488](https://github.com/vcdog/xboard-snell-extension/actions/runs/46994860488) | Success |
+| Real Laravel HTTP UAT | [46994860378](https://github.com/vcdog/xboard-snell-extension/actions/runs/46994860378) | Success |
+
+The Laravel HTTP job is [143871389243](https://github.com/vcdog/xboard-snell-extension/actions/runs/46994860378/job/143871389243). It ran against MariaDB 10.7.3 and the pinned Xboard image's Redis 8.10.3 over Unix socket only. Redis 6.2.17 is no longer an M6.9 acceptance target.
+
+### Verified Machine evidence
+
+The raw job log explicitly records:
+
+- `TestM6RealLaravelManagedNode` — PASS.
+- `TestM6RealLaravelMachineSupervisor16Nodes` — PASS in 95.83 seconds.
+- 16 real child processes started; the 17th managed node was rejected.
+- 128 successful settlement acknowledgements across 8 rounds (16 nodes × 8 rounds).
+- Independent per-node monthly counters verified (32 upload and 32 download per node for the fixture traffic).
+- No HTTP 429 on any observed native API route.
+- One child stopped and re-admitted without disturbing sibling nodes.
+- Native Machine disable revoked all child listeners; re-enable restored the eligible set.
+- Graceful SIGTERM shutdown removed the unclean recovery marker and retained each node's traffic state.
+
+The same HTTP run also passed the real product fixture for retired-slot replacement, retained receipt replay and historical monthly statistics. The rate-limit regression separately exhausted one Machine's inventory bucket at 120/min, received HTTP 429 on request 121, and proved that the snapshot bucket and another Machine scope remained isolated.
+
+### Final enforced limits
+
+- Machine capacity: 16 non-retired managed child nodes.
+- Inventory refresh: 15 seconds.
+- Traffic sampling / settlement cadence: 5 seconds.
+- Child start stagger: 250 ms.
+- Scope + operation Redis limits: inventory 120/min, billing summary 120/min, snapshot 240/min, ingress-ready 240/min, devices 120/min, report 240/min, settle 480/min, settlement reconciliation 120/min, quota handoff 240/min, drain targets 240/min, drain ACK 480/min.
+- Nominal full-Machine settlement workload: 16 × (60 / 5) = 192 reports/minute. The CI fixture directly acknowledged 128 reports over eight rounds and verified zero 429; 192/min is the nominal cadence-derived workload, not a separately measured 60-second throughput figure. The configured settle limit of 480/min provides 2.5× nominal headroom.
+
+### R1 exit decision
+
+There are no remaining R1 CI blockers. R1 is closed as a **CI-accepted isolated UAT candidate**. Do not create a production tag, publish public ingress, enable production subscriptions or deploy to paying users from this evidence alone.
+
+Remaining work is outside the R1 CI gate: native ARM64 host execution, isolated live-host/systemd UAT, external reverse-proxy/WAF and firewall verification, real client acceptance, rollback rehearsal, and M6.9-R2 through R6.

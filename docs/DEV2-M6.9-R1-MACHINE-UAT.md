@@ -1,40 +1,106 @@
-# M6.9-R1 Machine Supervisor UAT
+# M6.9-R1 Machine Supervisor — CI acceptance closeout
 
-## Fixed profile
+**Status:** CI acceptance complete; isolated live UAT remains open; production readiness is false.  
+**Closeout date:** 2026-12-03.
 
-- Maximum managed child nodes: 16 (Panel and Node share the same ceiling).
-- Machine refresh/inventory/snapshot: 15 seconds.
-- Per-node traffic checkpoint/settlement cadence: 5 seconds.
-- Child start staggering: 250 ms.
-- Panel settle route: 360 requests/minute per source; inventory and snapshot remain 120/minute.
-- Expected nominal ceiling at full utilization: 64 snapshots/minute and 192 settle reports/minute, before retries. Reverse proxy, WAF and upstream gateways must allow at least the same budget.
+## 1. Exact source pins
 
-Do not lower the refresh or sample values in Machine mode. Node configuration loader rejects a nonconforming Machine profile.
+| Component | Exact revision |
+|---|---|
+| Upstream Xboard | `e68fec50ef48d86f7666c5ff5e758f2a6e9fa313` |
+| Panel runtime candidate | `0355d67433a5a4e5dce81532932a7858f16dc160` |
+| Panel validation revision | `1f0c70d6b161b75e1946b3aa2b50635c9539a2d3` |
+| Node candidate | `5d836f65ce7beb685c240ab4207382798a8fb5c1` |
+| sing-box core | `7c011db9784758099c8ad24f2d728a2b11fc7088` |
 
-## CI acceptance
+The panel runtime revision contains the Machine live-slot lifecycle and scope/operation rate limiter. The later panel validation revision includes the final fixture and test corrections.
 
-The fixed Node HTTP test creates a native Machine, binds a Machine scope, creates and activates 16 independent managed Snell nodes, and verifies that a 17th node is rejected. It launches the actual compiled executable in machine-run mode against the pinned Laravel/MariaDB fixture. Each child serves a real Snell V6 listener and independent billing ledger. Eight rounds of traffic exercise a sustained settlement rate above the former 120/min threshold. The test verifies per-node native monthly statistics, absence of 429s, node stop/re-admit, native Machine disable/re-enable, complete listener revocation, graceful process shutdown and retained state.
+## 2. Fixed Machine profile
 
-## Isolated live UAT checklist
+| Parameter | Enforced value |
+|---|---:|
+| Maximum non-retired managed child nodes | 16 |
+| Inventory refresh | 15 seconds |
+| Snapshot refresh | 15 seconds |
+| Per-node traffic sample / settlement cadence | 5 seconds |
+| Child process start stagger | 250 ms |
+| Native settle API limit | 480 requests/minute per authenticated scope |
 
-- Use a new native Machine and new Snell Machine scope; never reuse production node IDs or credentials.
-- Confirm exactly 16 or fewer enabled product-managed nodes and unique listener ports.
-- Confirm Machine config is 15/5000 and systemd service runs under the dedicated account.
-- Confirm the actual reverse-proxy/WAF rate limit is not lower than Panel limits.
-- Observe inventory, snapshot, settlement latency and 429/5xx over at least 30 minutes.
-- Stop one child and confirm only its listener stops; re-enable and confirm its own accounting state resumes.
-- Disable the native Machine and confirm every child listener is revoked; re-enable and confirm only eligible nodes return.
-- Restart the supervisor cleanly; compare each node's pending receipts and native monthly totals.
-- Retain logs, per-node counters and panel statistics; do not clear recovery markers or pending reports.
+Native API rate limits are Redis-backed and keyed by `scope_id + operation`, not shared source IP. Current limits are:
 
-No public ingress, production Machine, release/tag or automated update is authorized by this R1 candidate.
+| Operation | Limit |
+|---|---:|
+| Inventory | 120/min |
+| Billing summary | 120/min |
+| Snapshot | 240/min |
+| Ingress readiness | 240/min |
+| Devices | 120/min |
+| Report | 240/min |
+| Settle | 480/min |
+| Settlement reconciliation | 120/min |
+| Quota handoff | 240/min |
+| Drain targets | 240/min |
+| Drain ACK | 480/min |
 
-Acceptance note: a prior workflow run did not match the Machine test name and therefore did not execute the 16-child test. Do not mark R1 complete from that run. The corrected Node selector is pinned at 1465e5ce0e70c7d24a8fb5b5179493ba8dc367dc; require explicit PASS log evidence from TestM6RealLaravelMachineSupervisor16Nodes in both Redis profiles.
+At full utilization, 16 children sampling every 5 seconds produce a nominal 192 settlement reports/minute. The 480/min settle limit gives 2.5× headroom. Reverse proxy, WAF and upstream gateways must not impose a lower effective limit.
 
-The initial 16-node HTTP attempt exposed a test harness route-prefix error (native Machine lifecycle is admin-authenticated). This has been corrected in Node a9210061fa6b14b0ada40a3f112ce2ebd487e826 and the Panel workflow is re-pinned. Do not count the prior failed run as R1 evidence.
+## 3. CI runs and evidence
 
-The 16-node test now holds all 17 temporary port reservations until every draft/capacity check is complete, preventing ephemeral port reuse from making the test flaky. Settlement progress is counted only after HTTP 200 responses correlated back to each node, not merely request arrival. Latest Node pin: b5e88fec4aae09c51a3ab4e75bce12600cea28f9.
+| Gate | Run | Result |
+|---|---|---|
+| Node control-plane / native regression | [46987674353](https://github.com/vcdog/Xboard-Node/actions/runs/46987674353) | Success |
+| Extension unit tests, static checks and Linux builds | [46994860394](https://github.com/vcdog/xboard-snell-extension/actions/runs/46994860394) | Success |
+| Panel contract, pinned Xboard/Redis and SQL billing matrix | [46994860488](https://github.com/vcdog/xboard-snell-extension/actions/runs/46994860488) | Success |
+| Real Laravel HTTP UAT | [46994860378](https://github.com/vcdog/xboard-snell-extension/actions/runs/46994860378) | Success |
 
-The Machine test no longer requests duplicate snapshots from a second control client. It captures the exact authenticated child snapshot response at the TLS reverse proxy, derives each child PSK from that response, and waits for the listener before generating wire traffic. This prevents a test-side snapshot from perturbing the real child lease/grant state. The response observer releases its mutex on all error paths. Node pin: 4cdaa5c7ee978fe42f0a12f5710fc7100e2d4258.
+The real Laravel job is [143871389243](https://github.com/vcdog/xboard-snell-extension/actions/runs/46994860378/job/143871389243). It uses MariaDB 10.7.3 and the Redis 8.10.3 embedded in the pinned Xboard image over Unix socket only. Redis 6.2.17 is excluded from the active M6.9 test matrix.
 
-Machine slot lifecycle acceptance additionally retires two managed nodes, creates a replacement node using the released slot, verifies only the replacement appears in admission inventory, and confirms the retired node's historical monthly statistics and receipt replay remain available after native Machine deletion.
+### Real 16-child Machine Supervisor result
+
+The raw job log explicitly records:
+
+```text
+PASS real Laravel Machine scope, 16 child processes, 17th-node refusal,
+128 settlement requests, per-node successful settlement acknowledgements,
+independent monthly counters, node remove/re-add, Machine disable/re-enable
+and graceful state-preserving shutdown
+
+--- PASS: TestM6RealLaravelMachineSupervisor16Nodes (95.83s)
+```
+
+Verified assertions:
+
+- 16 independent child processes and 16 real Snell V6 listeners.
+- The 17th managed node is rejected.
+- 128 successful settlement acknowledgements across 8 rounds (16 × 8).
+- Each node's native monthly counters match the fixture traffic: 32 upload and 32 download.
+- The test fails if any observed native API response is HTTP 429; none occurred.
+- One child can be stopped and re-admitted without disrupting siblings.
+- Disabling the native Machine revokes all child listeners; re-enabling restores the eligible set.
+- Graceful SIGTERM shutdown removes the unclean recovery marker and preserves each node's traffic state.
+
+The same HTTP run passed the single-node managed product lifecycle test. Its PHP/Python product fixture also verified that retired nodes release Machine capacity while retaining receipt replay and historical monthly statistics.
+
+The rate-limit regression exhausted a disposable Machine's inventory bucket at 120/min, received HTTP 429 on request 121, then successfully used its independent snapshot bucket. A second Machine scope remained unaffected.
+
+**Load interpretation:** 192 reports/minute is the nominal workload derived from 16 nodes × one settlement per 5-second sample. The executed fixture directly proves 128 successful reports over eight rounds and zero 429; it does not claim an independently measured 60-second throughput of exactly 192.
+
+## 4. R1 exit decision
+
+**M6.9-R1 is closed as a CI-accepted isolated UAT candidate.** There are no remaining R1 CI blockers. The source pins and exact run/job IDs are recorded in `dev2/versions.lock.json`.
+
+This does not authorize production deployment, a production tag, public ingress or public subscription.
+
+## 5. Remaining live UAT gates
+
+Run these only on a new isolated UAT environment with synthetic users, a new native Machine, a new Snell Machine scope, distinct ports and disposable credentials:
+
+- Verify actual systemd install, start, restart, stop, upgrade and rollback on an isolated Linux amd64 host.
+- Verify reverse-proxy/WAF limits meet or exceed the native scope limits above; observe 429/5xx, settlement latency and counters for at least 30 minutes.
+- Repeat Machine disable/re-enable, child remove/re-add, restart recovery and per-node ledger comparison on the real host.
+- Verify firewall/security-group rules and ensure no unintended public listener or general-purpose forwarding.
+- Verify real Surge/Mihomo client traffic and accounting.
+- Verify backup, recovery and rollback without deleting pending reports or recovery markers.
+- Run the compiled ARM64 candidate on a native ARM64 host; cross-build/ELF checks are not native runtime acceptance.
+
+Do not use production Machine IDs, tokens, Redis, databases, ports or paying users. Do not create a formal release/tag or enable automatic updates until the live UAT gates and the subsequent R2–R6 acceptance are reviewed.
