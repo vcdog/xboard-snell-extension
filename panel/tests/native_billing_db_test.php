@@ -406,10 +406,19 @@ $pair=grants(11,1);
 $beforeA=totals(1);$beforeB=totals(2);
 DB::table('v2_user')->where('id',2)->update(['plan_id'=>3,'u'=>0,'d'=>0]);
 $beforeB=totals(2);
+$inspectMixed=fn(array $refs=[])=>locked(1,fn()=>\App\SnellExtension\NativeBillingAudit::inspectLocked(1,[11],date('Y-m'),$refs));
+$mixBefore=$inspectMixed()['nodes'][0];
 $mix=[['user_id'=>1,'upload'=>4,'download'=>4],['user_id'=>2,'upload'=>8,'download'=>8]];
 $mid=bin2hex(random_bytes(16));
 $isolated=locked(1,fn()=>NativeBilling::settleLocked(1,11,$mid,$mix,$pair,true));
 check($isolated['status']==='isolated'&&!$isolated['charged']&&$isolated['isolated_users']===[2]&&totals(1)===[$beforeA[0]+5,$beforeA[1]+5]&&totals(2)===$beforeB,'mixed report charges only healthy user');
+$mixRef=['node_id'=>11,'report_id'=>$mid,'digest'=>$isolated['digest']];
+$mixAudit=$inspectMixed([$mixRef]);$mixNode=$mixAudit['nodes'][0];
+check($mixNode['receipt_upload']===$mixBefore['receipt_upload']+4&&$mixNode['receipt_download']===$mixBefore['receipt_download']+4&&
+    $mixNode['receipt_counts']['charged_partial']===$mixBefore['receipt_counts']['charged_partial']+1&&
+    $mixAudit['pending_reports'][0]['status']==='committed_isolated'&&$mixAudit['pending_reports'][0]['isolated_users']===[2],
+    'R2.4 mixed receipt counts only committed healthy row');
+
 check(locked(1,fn()=>NativeBilling::settleLocked(1,11,$mid,array_reverse($mix),$pair,true))===$isolated,'isolated outcome exact retry');
 check(NativeReconciliation::detail(1,$mid)['isolated_users']===[2]&&NativeLedger::detail(1,$mid)['isolated_users']===[2],'durable isolated outcome and evidence');
 reject(fn()=>settle(1,11,$mid,$mix,$pair),'legacy client cannot acknowledge mixed result');
@@ -420,6 +429,10 @@ reject(fn()=>locked(1,fn()=>NativeBilling::settleLocked(1,11,bin2hex(random_byte
 check(totals(1)===$priorA&&totals(2)===$beforeB,'no repeated or unauthorized charge');
 DB::table('xse_native_receipts')->where('scope_id',1)->where('report_id',$mid)->update(['received_at'=>$now-172800]);
 check(NativeLedger::archive(1,$now-86400,500)===1,'isolated receipt archive');
+$mixArchived=$inspectMixed([$mixRef])['pending_reports'][0];
+check($mixArchived['status']==='committed_isolated'&&$mixArchived['archived']&&$mixArchived['isolated_users']===[2],
+    'R2.4 archived mixed identity verified independent of month');
+
 check(locked(1,fn()=>NativeBilling::settleLocked(1,11,$mid,$mix,$pair,true))===$isolated&&NativeLedger::detail(1,$mid)['isolated_users']===[2]&&totals(1)===$priorA,'archived mixed retry and detail');
 $legacy=locked(1,fn()=>NativeBilling::settleLocked(1,11,$conflictID,$renewRows,[2=>$renew[2]],true));
 check($legacy['isolated_users']===[2]&&totals(2)===$beforeB,'legacy evidence transferred without automatic historical debit');
@@ -432,7 +445,13 @@ $day=date('Y-m-d',$now);
 $beforeHistory=NativeBilling::monthly('user',2,$now);
 $beforeNodeHistory=NativeBilling::monthly('server',11,$now);
 $currentQuota=totals(2);
+$reviewBefore=$inspectMixed()['nodes'][0];
 $review=NativeHistoricalReview::resolve(1,$mid,2,$isolated['digest'],'historical',$day,'verified old-period fixture',99);
+$reviewAfter=$inspectMixed()['nodes'][0];
+check($reviewAfter['review_upload']===$reviewBefore['review_upload']+8&&
+    $reviewAfter['review_download']===$reviewBefore['review_download']+8&&
+    $reviewAfter['review_decisions']===$reviewBefore['review_decisions']+1,
+    'R2.4 historical review from archived isolated receipt counted on reviewed day');
 check((int)$review['weighted_upload']===10&&(int)$review['weighted_download']===10&&totals(2)===$currentQuota,'historical original rate without current quota debit');
 check(NativeBilling::monthly('user',2,$now)===['upload'=>$beforeHistory['upload']+10,'download'=>$beforeHistory['download']+10]&&
     NativeBilling::monthly('server',11,$now)===['upload'=>$beforeNodeHistory['upload']+8,'download'=>$beforeNodeHistory['download']+8],'historical native daily stats');
@@ -443,7 +462,18 @@ reject(fn()=>NativeHistoricalReview::resolve(1,$mid,2,$isolated['digest'],'waive
 reject(fn()=>NativeHistoricalReview::resolve(1,$mid,2,str_repeat('a',64),'historical',$day,'invalid digest',99),'historical evidence digest mismatch');
 $old=NativeReconciliation::detail(1,$conflictID);
 reject(fn()=>NativeHistoricalReview::resolve(1,$conflictID,2,$old['digest'],'historical','2020-01-01','invalid day',99),'historical day outside grant evidence');
+$waiverBefore=$inspectMixed()['nodes'][0];
 $waiver=NativeHistoricalReview::resolve(1,$conflictID,2,$old['digest'],'waive',null,'operator accepts uncharged usage',99);
+$waiverAfter=$inspectMixed()['nodes'][0];
+check($waiverAfter['review_upload']===$waiverBefore['review_upload']&&$waiverAfter['review_download']===$waiverBefore['review_download']&&
+    $waiverAfter['review_waived']===$waiverBefore['review_waived']+1&&$waiverAfter['review_decisions']===$waiverBefore['review_decisions']+1,
+    'R2.4 waiver evidence never adds native bytes');
+try{DB::transaction(function()use($inspectMixed,$conflictID){
+    DB::table('xse_native_reconciliation_decisions')->where('scope_id',1)->where('report_id',$conflictID)->delete();
+    check($inspectMixed()['status']==='incomplete','R2.4 missing resolved waiver cannot certify balance');
+    throw new RuntimeException('waiver audit fixture rollback');
+});}catch(RuntimeException $e){if($e->getMessage()!=='waiver audit fixture rollback')throw $e;}
+
 check((int)$waiver['weighted_upload']===0&&(int)$waiver['weighted_download']===0&&totals(2)===$currentQuota&&NativeReconciliation::detail(1,$conflictID)['state']==='resolved','audited waiver without debit');
 check(count(NativeHistoricalReview::pending(1))===0&&count(NativeHistoricalReview::decisions(1,$mid))===1,'resolved evidence retained outside pending capacity');
 check(locked(1,fn()=>NativeBilling::settleLocked(1,11,$mid,$mix,$pair,true))===$isolated,'resolved mixed receipt remains immutable');

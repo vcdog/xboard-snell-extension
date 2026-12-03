@@ -77,6 +77,23 @@ final class NativeBillingAudit
             self::require(!$charged&&count($grants)===count($rows));
             $isolated=NativeReconciliation::isolatedUsersLocked($scope,$node,$r->report_id,$r->digest,$payload);
             self::require($r->isolated_user_ids===json_encode($isolated,JSON_THROW_ON_ERROR));
+            // Verify that the immutable disposition index still agrees with
+            // the isolated rows. A deleted waiver must not look like a
+            // balanced receipt merely because waiving posted zero bytes.
+            $conflict=NativeReconciliation::assertIdentityLocked($scope,$node,$r->report_id,$r->digest);
+            self::require($conflict!==null&&in_array($conflict->state,['pending','resolved'],true));
+            $decisions=DB::table('xse_native_reconciliation_decisions')->where('scope_id',$scope)
+                ->where('report_id',$r->report_id)->limit(count($isolated)+1)->get();
+            $seen=[];
+            foreach($decisions as $v){
+                $uid=self::number($v->user_id);
+                self::require(in_array($uid,$isolated,true)&&!isset($seen[$uid])&&
+                    self::number($v->node_id)===$node&&hash_equals($r->digest,$v->digest)&&
+                    $v->grant_id===$byUser[$uid]['grant_id']&&in_array($v->action,['historical','adjusted','waive'],true)&&
+                    ($v->action==='waive')===($v->record_day===null));
+                $seen[$uid]=true;
+            }
+            self::require(($conflict->state==='resolved')===(count($seen)===count($isolated)));
         }
         self::require(!$charged||count($grants)===count($rows));
         $kind=$charged?'charged_full':($isolated?(count($isolated)===count($rows)?'isolated_only':'charged_partial'):'observational');

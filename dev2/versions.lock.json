@@ -934,12 +934,12 @@
       "release_tag_created": false,
       "r2": {
         "stage": "r2_4_candidate",
-        "node_candidate": "eb1740270b917b862e8d5a681a8998b2643d9888",
+        "node_candidate": "1b0a85aa453187eda32394b83dbb9a4068bd4c22",
         "panel_runtime_candidate": "0355d67433a5a4e5dce81532932a7858f16dc160",
         "panel_validation_base": "81683f305e08a3ebf8093ffc4cd0e72409debfeb",
         "core": "7c011db9784758099c8ad24f2d728a2b11fc7088",
         "upstream": "e68fec50ef48d86f7666c5ff5e758f2a6e9fa313",
-        "node_ci_run": 47038316331,
+        "node_ci_run": null,
         "panel_build_run": null,
         "panel_matrix_run": null,
         "panel_http_run": null,
@@ -960,7 +960,7 @@
           "R2.6 fault injection",
           "ARM64 and live-host UAT"
         ],
-        "note": "R2.4 candidate implements bounded read-only scoped reconciliation; historical R2.3 evidence preserved separately. CI acceptance pending.",
+        "note": "R2.4 candidate with real lost-ACK audit acceptance and mixed/archive/historical/waiver regressions. Exact source pins pending CI acceptance.",
         "panel_validation_revision": "eeaf193c7ba4a0c8578e1e0d733c53f6493a58d4",
         "node_ci_jobs": {
           "control_contract": 143993905665,
