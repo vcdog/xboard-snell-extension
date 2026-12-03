@@ -18,7 +18,7 @@ The runtime already persists `Blocked` and `DrainProofs` in the accounting check
 
 1. Start two real Snell nodes against the real Laravel quota/reset APIs.
 2. Initiate a native user reset and withhold the second node's drain ACK before panel commit.
-3. Stop the second node cleanly after the ACK attempt. Verify the checkpoint has `quota_clean=true` and contains the same user in both `blocked` and `drain_proofs`.
+3. Stop the second node cleanly after the ACK attempt. Verify the checkpoint has `quota_clean=true` and contains the same user in both `blocked_grants` and `drain_proofs`.
 4. Restart the second node using the same accounting directory.
 5. Complete the new quota-instance handoff. Verify the old grant is still absent from the runtime snapshot and the durable proof completes the pending ACK.
 6. Complete the reset only after both participants are acknowledged; verify the new generation is admitted on both nodes and the unaffected user remains online.

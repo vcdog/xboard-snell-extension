@@ -13,6 +13,13 @@
 
 在支持 systemd 的 Linux 主机上，以 root/sudo 执行管理后台生成的命令。命令会自动：
 
+命令形式如下，实际 Machine ID、Scope ID、Token 和面板地址由管理后台自动填入：
+
+~~~bash
+curl -fsSL 'https://raw.githubusercontent.com/vcdog/Xboard-Node/m6.9-uat-r2.5.3/deploy/snell/install-snell.sh' | sudo bash -s -- --panel '<panel-url>' --token '<scope-token>' --scope-id <scope-id> --machine-id <machine-id>
+~~~
+
+
 - 按 CPU 架构选择 amd64 或 ARM64 UAT 安装包，并验证 GitHub Release SHA256 与包内文件校验和
 - 安装独立的 xboard-node-snell、xbctl-snell 和 xboard-node-snell.service
 - 写入独立 Machine / Scope 配置和权限为 0600 的凭证文件
