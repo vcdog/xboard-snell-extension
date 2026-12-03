@@ -9,7 +9,11 @@ import sys
 
 BASELINE = "e68fec50ef48d86f7666c5ff5e758f2a6e9fa313"
 REDIS_VERSION = "8.10.3"
-DB_VERSION = "10.7.3-MariaDB-1:10.7.3+maria~focal"
+DB_VERSIONS = {
+    "10.7.3-MariaDB-1:10.7.3+maria~focal",
+    "11.4.14-MariaDB-ubu2404",
+}
+BASELINE_IMAGE = "ghcr.io/cedar2025/xboard:e68fec5"
 PHP = r'''<?php
 require '/www/vendor/autoload.php';
 $app=require '/www/bootstrap/app.php';
@@ -42,9 +46,9 @@ def verify_identity(project,schema,username):
             raise ValueError("explicit test/UAT project, schema and account names required")
 
 def verify_db(row,schema,username):
-    if row.get("db_version")!=DB_VERSION or row.get("db_name")!=schema:
+    if row.get("db_version") not in DB_VERSIONS or row.get("db_name")!=schema:
         raise ValueError("database version or schema differs from UAT baseline")
-    if row.get("auth_user","").split("@",1)[0]!=username or row.get("active_role") is not None:
+    if row.get("auth_user","").split("@",1)[0]!=username or row.get("active_role") not in (None,"","NONE"):
         raise ValueError("authenticated database account or role differs")
     found=False
     for grant in row.get("grants",[]):
@@ -61,10 +65,20 @@ def verify_db(row,schema,username):
     if row.get("redis_host")!="/data/redis.sock" or row.get("redis_port")!=0:
         raise ValueError("unexpected Laravel Redis configuration")
 
+def verify_source(image,git_revision):
+    if image!=BASELINE_IMAGE:
+        raise ValueError("unexpected Xboard base image")
+    if git_revision is not None and git_revision!=BASELINE:
+        raise ValueError("unexpected Xboard source commit")
+    return "git:"+BASELINE if git_revision is not None else "image:"+BASELINE_IMAGE
+
 def verify_mounts(inspected,root,project):
-    labels=inspected.get("Config",{}).get("Labels",{}) or {}
+    config=inspected.get("Config",{}) or {}
+    labels=config.get("Labels",{}) or {}
     if labels.get("com.docker.compose.project")!=project or labels.get("com.docker.compose.service")!="xboard":
         raise ValueError("wrong compose identity")
+    if config.get("Image")!=BASELINE_IMAGE:
+        raise ValueError("Xboard base image differs from pinned e68fec5 baseline")
     mounts=inspected.get("Mounts",[])
     by_dest={m["Destination"]:m for m in mounts}
     if by_dest.get("/www/.env",{}).get("Source")!=str(root/".env"):
@@ -98,15 +112,17 @@ def main():
     if not inspected.get("State",{}).get("Running"):
         raise ValueError("UAT container is not running")
     volume=verify_mounts(inspected,root,a.project)
-    if run(compose+["exec","-T","xboard","git","-C","/www","rev-parse","HEAD"],root)!=BASELINE:
-        raise ValueError("unexpected Xboard source baseline")
+    source=subprocess.run(["docker","exec",ids[0],"git","-C","/www","rev-parse","HEAD"],
+        text=True,capture_output=True,timeout=15)
+    git_revision=source.stdout.strip() if source.returncode==0 else None
+    source_identity=verify_source(inspected.get("Config",{}).get("Image"),git_revision)
     info=run(compose+["exec","-T","xboard","redis-cli","-s","/data/redis.sock","INFO","server"],root)
     fields=dict(l.split(":",1) for l in info.splitlines() if ":" in l)
     if fields.get("redis_version")!=REDIS_VERSION or fields.get("tcp_port")!="0":
         raise ValueError("unexpected running Redis version or transport")
     verify_db(json.loads(run(compose+["exec","-T","xboard","php"],root,PHP)),a.schema,a.username)
     print("PASS UAT compose identity:",a.project)
-    print("PASS Xboard source:",BASELINE)
+    print("PASS Xboard source:",source_identity)
     print("PASS image ID:",inspected["Image"])
     print("PASS Redis",REDIS_VERSION,"Unix socket; volume:",volume)
     print("PASS MariaDB",DB_VERSION,"schema:",a.schema,"account:",a.username)

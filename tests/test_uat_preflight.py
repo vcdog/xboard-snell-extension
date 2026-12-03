@@ -7,13 +7,24 @@ m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 
 class UATPreflight(unittest.TestCase):
     def row(self):
-        return {"db_version":m.DB_VERSION,"db_name":"panel_test","auth_user":"panel_test@%","active_role":None,
+        return {"db_version":"11.4.14-MariaDB-ubu2404","db_name":"panel_test","auth_user":"panel_test@%","active_role":"NONE",
             "redis_host":"/data/redis.sock","redis_port":0,"grants":[
                 {"privileges":"USAGE","object":"*.*","grant_option":False},
                 {"privileges":"ALL PRIVILEGES","object":"panel_test.*","grant_option":False}]}
     def test_accept_isolated(self):
         m.verify_identity("panel_test","panel_test","panel_test")
         m.verify_db(self.row(),"panel_test","panel_test")
+    def test_accept_legacy_mariadb_107(self):
+        r=self.row();r["db_version"]="10.7.3-MariaDB-1:10.7.3+maria~focal"
+        m.verify_db(r,"panel_test","panel_test")
+    def test_refuse_unsupported_db_version(self):
+        r=self.row();r["db_version"]="11.5.0-MariaDB"
+        with self.assertRaises(ValueError):m.verify_db(r,"panel_test","panel_test")
+    def test_source_identity_with_and_without_git_metadata(self):
+        self.assertEqual(m.verify_source(m.BASELINE_IMAGE,m.BASELINE),"git:"+m.BASELINE)
+        self.assertEqual(m.verify_source(m.BASELINE_IMAGE,None),"image:"+m.BASELINE_IMAGE)
+        with self.assertRaises(ValueError):m.verify_source("ghcr.io/cedar2025/xboard:latest",None)
+        with self.assertRaises(ValueError):m.verify_source(m.BASELINE_IMAGE,"0"*40)
     def test_refuse_wrong_scope(self):
         for obj in ("panel.*","*.*"):
             r=self.row();r["grants"][1]["object"]=obj
