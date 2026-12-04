@@ -1,0 +1,94 @@
+'use strict';
+const { chromium }=require('playwright');
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const root=path.join(__dirname,'../files'),ORIGIN='https://cloud-test.ijeko.com',ADMIN='/api/v2/xse-ci-admin',TOKEN='Bearer synthetic-admin';
+const source=rel=>fs.readFileSync(path.join(root,rel),'utf8');
+const blade=source('resources/views/snell-extension/node.blade.php').replace(/\{\{ \$secure_path \}\}/g,'xse-ci-admin').replace(/\{\{--[\s\S]*?--\}\}/g,'');
+const machines=[{id:2,name:'Japan fixture',is_active:true},{id:3,name:'Disabled fixture',is_active:false}];
+const groups=[{id:16,name:'VIP03'},{id:17,name:'VIP04'}];
+const scopes=[{id:9,kind:'machine',native_machine_id:2,enabled:true,machine_admission_enabled:true},{id:10,kind:'machine',native_machine_id:3,enabled:true,machine_admission_enabled:true}];
+const native=[{id:37,name:'Native VLESS',type:'vless',machine_id:2,host:'node.example.invalid',port:'42010',server_port:42010,group_ids:['16'],rate:1,online:0,show:true,u:1024,d:1024,sort:1},{id:38,name:'Native independent',type:'anytls',machine_id:null,host:'independent.example.invalid',port:'443',server_port:443,group_ids:['17'],rate:1,online:2,show:false,u:1024,d:0,sort:2}];
+const snell=[{node_id:50,scope_id:9,native_machine_id:2,name:'Existing Snell',version:6,mode:'default',host:'snell.example.invalid',port:43310,public_port:'43310',group_ids:[16],rate:'1.00',state:'draft',revision:1,published:false,machine_admission_enabled:true,traffic_upload:'1024',traffic_download:'2048',sort:3}];
+const calls=[];
+let reject=false;
+async function main(){
+    const browser=await chromium.launch({headless:true});
+    try{
+        const page=await browser.newPage({viewport:{width:1440,height:1080},deviceScaleFactor:1});
+        const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+        await page.addInitScript(({token})=>localStorage.setItem('XBOARD_ACCESS_TOKEN',JSON.stringify({value:token,expire:Date.now()+3600000})),{token:TOKEN});
+        await page.route('**/*',async route=>{
+            const req=route.request(),url=new URL(req.url());
+            if(url.origin!==ORIGIN){await route.abort();return;}
+            if(url.pathname==='/admin'){await route.fulfill({contentType:'text/html; charset=utf-8',body:'<!doctype html><html><head><meta charset="utf-8"></head><body><main>Native fixture shell</main>'+blade+'</body></html>'});return;}
+            if(['/snell-extension/node.js','/snell-extension/node.css'].includes(url.pathname)){await route.fulfill({contentType:url.pathname.endsWith('.js')?'application/javascript':'text/css',body:source('public'+url.pathname)});return;}
+            if(!url.pathname.startsWith(ADMIN+'/')){await route.abort();return;}
+            const api=url.pathname.slice(ADMIN.length),body=req.method()==='POST'?req.postDataJSON():null;
+            calls.push({api,body});
+            const send=(data,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
+            if(reject||req.headers().authorization!==TOKEN){await send({},403);return;}
+            if(api==='/server/manage/getNodes'){await send({status:'success',data:native});return;}
+            if(api==='/server/machine/fetch'){await send({status:'success',data:machines});return;}
+            if(api==='/snell/product/index'){await send({nodes:snell,next_after:null});return;}
+            if(api==='/snell/product/context'){await send({items:url.searchParams.get('kind')==='group'?groups:scopes,next_after:null});return;}
+            if(api==='/snell/product/create'){
+                if(body.scope_id!==9){await send({},409);return;}
+                snell.push({...body,node_id:51,native_machine_id:2,public_port:String(body.port),state:'draft',revision:1,published:false,machine_admission_enabled:true,traffic_upload:'0',traffic_download:'0',sort:4});
+                await send({node_id:51,revision:1,state:'draft'});return;
+            }
+            if(api==='/snell/product/edit'||api==='/snell/product/state'){
+                const n=snell.find(n=>n.node_id===body.node_id&&n.scope_id===body.scope_id);
+                if(!n||n.revision!==body.revision){await send({},409);return;}
+                if(api.endsWith('/edit')){for(const k of ['name','group_ids','rate','version','mode'])n[k]=body[k];}
+                else n.state=({enable:'enabled',stop:'stopped',retire:'retired'})[body.action];
+                n.revision++;await send({node_id:n.node_id,revision:n.revision,state:n.state});return;
+            }
+            await send({},404);
+        });
+        const wait=async(id,value)=>page.waitForFunction(({id,value})=>document.getElementById(id)?.textContent.includes(value),{id,value});
+        const idle=()=>page.waitForFunction(()=>!document.getElementById('xse-node-preview')?.hasAttribute('aria-busy'));
+        const field=n=>page.locator('#xsen-form [name="'+n+'"]');
+        const row=n=>page.locator('#xsen-rows tr').filter({hasText:n});
+        await page.goto(ORIGIN+'/admin#/server/manage');
+        await wait('xsen-count','共 3 项');await idle();
+        assert.equal(await page.locator('#xsen-rows tr').count(),3);
+        assert.match(await row('Existing Snell').textContent(),/3.00 KB/);
+        assert.equal(await row('Existing Snell').locator('td').nth(6).textContent(),'—');
+        assert.equal(await row('Native VLESS').locator('td').nth(6).textContent(),'0');
+        if(process.env.XSE_UI_SCREENSHOT_DIR){
+            fs.mkdirSync(process.env.XSE_UI_SCREENSHOT_DIR,{recursive:true});
+            await page.screenshot({path:path.join(process.env.XSE_UI_SCREENSHOT_DIR,'node-management.png')});
+        }
+        await page.locator('#xsen-type').selectOption('snell');assert.equal(await page.locator('#xsen-rows tr').count(),1);
+        await page.locator('#xsen-all').check();await wait('xsen-count','已选择 1 项');
+        await page.locator('#xsen-type').selectOption('');await page.locator('#xsen-machine').selectOption('independent');
+        assert.equal(await page.locator('#xsen-rows tr').count(),1);assert.match(await page.locator('#xsen-rows').textContent(),/Native independent/);
+        await page.evaluate(()=>{location.hash='#/server/manage?xse-preview=1&machine=2&create=1';});
+        await page.locator('#xsen-editor').waitFor({state:'visible'});await idle();
+        assert.equal(await field('machine').inputValue(),'9');
+        assert.equal(await field('machine').locator('option').count(),2);
+        await field('type').selectOption('vless');await page.locator('#xsen-native-form').waitFor({state:'visible'});
+        assert.equal(await page.locator('#xsen-snell-fields').isVisible(),false);
+        await field('type').selectOption('snell');await field('name').fill('New Snell fixture');await field('host').fill('new.example.invalid');
+        await field('port').fill('43311');await field('group_ids').selectOption('16');await field('version').selectOption('5');
+        assert.equal(await field('mode').isDisabled(),true);
+        if(process.env.XSE_UI_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.XSE_UI_SCREENSHOT_DIR,'node-snell-form.png')});
+        await page.locator('#xsen-save').click();await wait('xsen-notice','草稿已保存');await idle();
+        assert.equal(snell.at(-1).scope_id,9);assert.equal(snell.at(-1).version,5);assert.equal(snell.at(-1).state,'draft');
+        await row('New Snell fixture').getByRole('button',{name:'编辑'}).click();await page.locator('#xsen-editor').waitFor({state:'visible'});await idle();
+        assert.equal(await field('host').isDisabled(),true);
+        await field('name').fill('Renamed Snell fixture');await page.locator('#xsen-save').click();await wait('xsen-notice','草稿已保存');await idle();
+        await row('Renamed Snell fixture').getByRole('button',{name:'启用'}).click();await wait('xsen-notice','节点配置已更新');await idle();
+        assert.equal(snell.at(-1).state,'enabled');assert.equal(snell.at(-1).published,false);
+        await row('Renamed Snell fixture').getByRole('button',{name:'停止'}).click();await wait('xsen-notice','节点配置已更新');await idle();
+        await row('Renamed Snell fixture').getByRole('button',{name:'退役'}).click();await wait('xsen-notice','节点配置已更新');await idle();
+        assert.equal(snell.at(-1).state,'retired');
+        assert.ok(calls.filter(c=>c.body!==null).every(c=>c.api.startsWith('/snell/product/')));
+        reject=true;await page.locator('#xsen-refresh').click();await wait('xsen-notice','权限不足');await idle();
+        assert.equal(await page.locator('#xsen-rows tr').count(),0);
+        await page.locator('#xsen-native').click();await page.locator('#xse-node-preview').waitFor({state:'hidden'});
+        assert.match(page.url(),/#\/server\/manage\?xse-native=1$/);assert.deepEqual(errors,[]);
+        console.log('PASS mixed node inventory, filters, scope-aware shared editor, draft/edit/activate/stop/retire, native fallback and auth isolation');
+    }finally{await browser.close();}
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});
