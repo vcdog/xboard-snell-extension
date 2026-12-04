@@ -31,3 +31,5 @@ The existing JS installer builder already restricts UAT install commands to http
 ## Regression
 
 Branch-specific CI includes synthetic patch apply/restore and the pinned Laravel MariaDB 10.7.3 + Redis Unix socket product HTTP fixture: default-off, atomic rollback, native edit, existing scope reuse, no secret in status, admin authorization, admission disable, receipt replay, native-token independence, safe bootstrap rotation and old-scope-token rejection. CI success and separate real UAT must be verified before promotion.
+
+See [R4.0-R CI baseline](DEV2-M6.9-R4.0-R-BASELINE.md) and [source-owned Machine workspace preview](DEV2-M6.9-R4-MACHINE-UI-PREVIEW.md). This is an opt-in route adapter, not the original React source; the fallback launcher remains available outside the preview route.

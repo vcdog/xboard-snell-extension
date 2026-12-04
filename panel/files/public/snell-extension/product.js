@@ -164,7 +164,7 @@ if(typeof document!=='undefined')(()=>{
         for(const row of scopes){
             const machine=resources.machine.find(item=>item.id===row.native_machine_id);
             const last=Number(row.last_seen||0),age=last?Math.max(0,Date.now()/1000-last):Infinity;
-            const state=!machine||!machine.is_active?'Machine 已禁用':!row.enabled?'已停用':age<=60?'在线':'等待连接';
+            const state=!machine||!machine.is_active?'Machine 已禁用':!row.enabled?'认证已停用':row.machine_admission_enabled===false?'Snell 接入已关闭':age<=60?'在线':'等待连接';
             const tr=document.createElement('tr');
             for(const value of [row.name,'Machine '+row.native_machine_id+' · '+(machine?.name||'未知'),'Scope '+row.id,state,last?new Date(last*1000).toLocaleString():'尚未连接']){
                 const td=document.createElement('td');td.textContent=String(value);tr.append(td);
@@ -234,7 +234,9 @@ if(typeof document!=='undefined')(()=>{
     function placeLauncher(){
         placeQueued=false;
         const machinePage=/^#\/server\/machine(?:[/?]|$)/.test(String(location.hash||''));
-        if(!machinePage||window.location.origin!=='https://cloud-test.ijeko.com'){
+        const preview=document.getElementById('xse-machine-preview');
+        const previewRoute=preview&&/^#\/server\/machine\/?(?:\?xse-preview=1)?$/.test(String(location.hash||''));
+        if(!machinePage||previewRoute||window.location.origin!=='https://cloud-test.ijeko.com'){
             launcher.hidden=true;
             if(launcher.parentElement!==document.body)document.body.append(launcher);
             if(dialog.open)dialog.close();

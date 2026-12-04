@@ -148,6 +148,8 @@ disabled=admin(cap,{"machine_id":machine,"snell_enabled":False})
 check(not disabled["snell_enabled"] and not disabled["admission_available"] and disabled["scope_id"]==sid,
       "R4 disable preserves scope identity")
 check(node("/inventory")["nodes"]==[],"R4 disabled extension removes admission inventory")
+check(next(s for s in admin("/snell/product/context?kind=scope")["items"] if s["id"]==sid)["machine_admission_enabled"] is False,
+      "R4 compatibility UI sees disabled admission separately from credential")
 snapshot(a,409)
 state(a,2,"enable",409)
 check(node("/settle",report)["status"]=="duplicate","R4 disabled extension keeps receipt replay")
@@ -199,11 +201,15 @@ fid,fsid,ftoken=fresh["id"],fresh["snell"]["scope_id"],fresh["snell"]["token"]
 check(fresh["snell"]["machine_id"]==fid and ftoken!=fresh["token"],
       "R4 native create returns separate bootstrap credential")
 check("token" not in admin(detail+str(fid)),"R4 detail never re-displays bootstrap token")
+check(admin(detail+str(fid))["bootstrap_rotation_available"] is True,
+      "R4 UI can identify safe unused credential rotation")
 rot=admin("/snell/product/machine/bootstrap-token",{"machine_id":fid})
 check(rot["scope_id"]==fsid and rot["token"]!=ftoken,"R4 bootstrap rotation preserves scope")
 call(NODE+"/inventory",ftoken,{},403)
 check(call(NODE+"/inventory",rot["token"],{})["nodes"]==[],"R4 rotated credential works")
 admin("/snell/product/machine/bootstrap-token",{"machine_id":fid},409)
+check(admin(detail+str(fid))["bootstrap_rotation_available"] is False,
+      "R4 UI cannot offer direct used credential rotation")
 changed=admin("/server/machine/save",{"id":fid,"name":"R4 mixed renamed","snell_enabled":False})["data"]
 check(changed["snell"]["scope_id"]==fsid and not changed["snell"]["snell_enabled"],
       "R4 native edit atomically updates capability")

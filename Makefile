@@ -11,6 +11,8 @@ test:
 	node --check panel/files/public/snell-extension/app.js
 	node --check panel/files/public/snell-extension/product.js
 	node --test panel/tests/product_ui_test.cjs
+	node --check panel/files/public/snell-extension/machine.js
+	node --test panel/tests/machine_ui_test.cjs
 	bash -n deploy/install.sh
 	sh -n deploy/snellctl
 

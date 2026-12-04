@@ -40,4 +40,7 @@ def apply(patch):
         ('  <div id="root"></div>', '''  <div id="root"></div>
   @if(config('app.debug') === false && filter_var(config('snell-extension.native_preview', false), FILTER_VALIDATE_BOOLEAN) && filter_var(config('snell-extension.native_product_admin', false), FILTER_VALIDATE_BOOLEAN))
     @include('snell-extension.product')
+    @if(filter_var(config('snell-extension.native_machine_integration', false), FILTER_VALIDATE_BOOLEAN) && filter_var(config('snell-extension.native_machine_ui_preview', false), FILTER_VALIDATE_BOOLEAN))
+      @include('snell-extension.machine')
+    @endif
   @endif''')])
