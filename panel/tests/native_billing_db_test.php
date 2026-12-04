@@ -841,12 +841,14 @@ check($v['runtime_generation']===3&&$v['cpu_basis_points']===null&&$v['component
 check($v['native_processes']===0&&$v['native_rss_bytes']===0&&$v['native_cpu_basis_points']===null,'R4.7 known empty native unit differs from unknown unit');
 $nm->down();$nm->up();$hm->down();$hm->up();$nm->up();
 $shadowMigration=require $argv[1].'/database/migrations/2026_12_04_000027_create_xse_shadowtls_transport.php';
+$beforeTransport=$evidence();
 $shadowMigration->up();
-check(Schema::hasTable('xse_shadowtls_transport')&&$evidence()===$beforeUpgrade,'R5 additive transport migration preserves R2 billing evidence');
+check(Schema::hasTable('xse_shadowtls_transport')&&$evidence()===$beforeTransport,'R5 additive transport migration preserves R4 billing and policy-generation evidence');
 $shadowMigration->down();$shadowMigration->up();
 DB::table('xse_shadowtls_transport')->insert(['node_id'=>999,'scope_id'=>999,'enabled'=>false,'generation'=>1,'operator_id'=>1,'updated_at'=>time()]);
 $refused=false;try{$shadowMigration->down();}catch(RuntimeException $e){$refused=true;}
 check($refused&&Schema::hasTable('xse_shadowtls_transport'),'R5 rollback refuses transport generation loss');
 DB::table('xse_shadowtls_transport')->where('node_id',999)->delete();$shadowMigration->down();$shadowMigration->up();
+check($evidence()===$beforeTransport,'R5 migration rollback and reapply preserve ledger');
 echo "PASS $driver transactional billing suite\n";
 if($driver==='mysql'){echo "PASS actual database version $version\n";}
