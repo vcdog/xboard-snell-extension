@@ -30,15 +30,22 @@ jobs:
           php-version: '8.3'
           extensions: pdo_sqlite, redis, mbstring, curl, xml, zip, intl, pcntl, posix, sockets, gd, bcmath
           tools: composer:v2
-      - run: python3 panel/apply.py upstream-panel --backup "$RUNNER_TEMP/xse-backup" --check
+      - name: Check pinned upstream and record compatibility
+        run: python3 panel/apply.py upstream-panel --backup "$RUNNER_TEMP/xse-backup" --check --report "$RUNNER_TEMP/xse-compatibility.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: xse-source-compatibility
+          path: ${{ runner.temp }}/xse-compatibility.json
+          if-no-files-found: error
       - run: python3 panel/apply.py upstream-panel --backup "$RUNNER_TEMP/xse-backup" --apply
       - run: composer install --working-dir=upstream-panel --no-interaction --prefer-dist --no-scripts --no-dev
       - name: Start isolated Redis 8.10.3 Unix socket from Xboard image
         run: bash scripts/ci-redis-socket.sh
       - name: Build the actual Xboard e68fec5 UAT image (PHP 8.2)
-        run: docker build --pull=false -f deploy/xboard-test/Dockerfile -t local/xboard-test-snell-uat:ci .
+        run: docker build --pull=false --build-arg XSE_REVISION="$GITHUB_SHA" -f deploy/xboard-test/Dockerfile -t local/xboard-test-snell-uat:ci .
       - name: Verify the derived image without running the entrypoint
-        run: docker run --rm --network none --entrypoint sh local/xboard-test-snell-uat:ci -ec 'php -v; test -f /www/config/snell-extension.php; test -f /www/public/snell-extension/product.js; test -f /opt/xse-panel-manifest.json'
+        run: docker run --rm --network none --entrypoint sh local/xboard-test-snell-uat:ci -ec 'php -v; test -f /www/config/snell-extension.php; test -f /www/public/snell-extension/product.js; test -f /opt/xse-panel-manifest.json; test -f /opt/xse-compatibility.json'
       - run: php panel/tests/native_receipt_sqlite_test.php upstream-panel
       - run: php panel/tests/native_policy_sqlite_test.php upstream-panel
       - run: php panel/tests/native_billing_db_test.php upstream-panel sqlite

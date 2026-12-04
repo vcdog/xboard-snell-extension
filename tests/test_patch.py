@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Synthetic PHP fixture tests. Exact upstream anchors separately checked through GitHub."""
-import pathlib, subprocess, sys, tempfile, unittest
+import hashlib, json, pathlib, shutil, subprocess, sys, tempfile, unittest
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 FIXTURES={
 'app/Http/Controllers/V1/Client/ClientController.php':'''<?php
@@ -194,9 +194,24 @@ class TestPatch(unittest.TestCase):
         self.tmp=tempfile.TemporaryDirectory();self.root=pathlib.Path(self.tmp.name)/'app';self.root.mkdir();(self.root/'artisan').touch();self.backup=pathlib.Path(self.tmp.name)/'backup'
         for path,s in FIXTURES.items():
             f=self.root/path;f.parent.mkdir(parents=True,exist_ok=True);f.write_text(s)
+        self.panel=pathlib.Path(self.tmp.name)/'test-panel'
+        shutil.copytree(ROOT/'panel',self.panel)
+        registry=self.panel/'adapters/xboard/versions.json'
+        data=json.loads(registry.read_text())
+        self.commit=data['default_commit']
+        entry=data['versions'][self.commit]
+        def blob(b):return hashlib.sha1(f'blob {len(b)}\0'.encode()+b).hexdigest()
+        entry['backend_blobs']={p:blob((self.root/p).read_bytes()) for p in FIXTURES}
+        admin=self.root/'public/assets/admin';admin.mkdir(parents=True)
+        (admin/'manifest.json').write_text('{}')
+        entry['admin_blobs']={'manifest.json':blob(b'{}')}
+        registry.write_text(json.dumps(data))
     def tearDown(self): self.tmp.cleanup()
-    def run_patch(self,mode):
-        return subprocess.run([sys.executable,str(ROOT/'panel/apply.py'),str(self.root),'--backup',str(self.backup),'--allow-non-git',mode],capture_output=True,text=True)
+    def run_patch(self,mode,*extra,commit=None,allow=True):
+        args=[sys.executable,str(self.panel/'apply.py'),str(self.root),'--backup',str(self.backup),mode]
+        if allow:args+=['--allow-non-git']
+        if commit is not False:args+=['--upstream-commit',commit or self.commit]
+        return subprocess.run(args+list(extra),capture_output=True,text=True)
     def test_apply_restore(self):
         r=self.run_patch('--check');self.assertEqual(r.returncode,0,r.stderr);self.assertFalse(self.backup.exists())
         r=self.run_patch('--apply');self.assertEqual(r.returncode,0,r.stderr);self.assertTrue((self.root/'app/SnellExtension/Panel.php').exists());self.assertIn('TYPE_SNELL',(self.root/'app/Models/Server.php').read_text())
@@ -227,4 +242,50 @@ class TestPatch(unittest.TestCase):
         f=self.root/'app/Models/Server.php';f.write_text(f.read_text().replace('TYPE_MIERU','TYPE_CHANGED'));before=f.read_bytes();r=self.run_patch('--apply');self.assertNotEqual(r.returncode,0);self.assertEqual(f.read_bytes(),before);self.assertFalse(self.backup.exists())
     def test_restore_refuses_external_edit(self):
         r=self.run_patch('--apply');self.assertEqual(r.returncode,0,r.stderr);f=self.root/'app/Models/Server.php';f.write_text(f.read_text()+'\n// external edit\n');r=self.run_patch('--restore');self.assertNotEqual(r.returncode,0);self.assertIn('external edit',f.read_text())
+    def test_unknown_and_unidentified_versions_fail_closed(self):
+        for kwargs in ({'commit':'f'*40},{'commit':False},{'allow':False}):
+            r=self.run_patch('--apply',**kwargs)
+            self.assertNotEqual(r.returncode,0,r.stdout)
+            self.assertFalse(self.backup.exists())
+    def test_same_anchor_different_bytes_rejected(self):
+        f=self.root/'app/Models/Server.php';f.write_text(f.read_text()+'\n// drift\n')
+        report=pathlib.Path(self.tmp.name)/'report.json'
+        r=self.run_patch('--check','--report',str(report))
+        self.assertNotEqual(r.returncode,0)
+        self.assertIn('fingerprint mismatch',r.stderr)
+        self.assertEqual(json.loads(report.read_text())['status'],'blocked')
+    def test_frontend_bytes_and_extra_assets_fail_closed(self):
+        f=self.root/'public/assets/admin/manifest.json'
+        f.write_text('{"changed":true}')
+        self.assertNotEqual(self.run_patch('--apply').returncode,0)
+        f.write_text('{}')
+        extra=f.parent/'unexpected.js';extra.write_text('/* extra */')
+        self.assertNotEqual(self.run_patch('--apply').returncode,0)
+        extra.unlink();f.unlink()
+        self.assertNotEqual(self.run_patch('--apply').returncode,0)
+        self.assertFalse(self.backup.exists())
+    def test_report_and_apply_restore_reapply(self):
+        report=pathlib.Path(self.tmp.name)/'report.json'
+        r=self.run_patch('--check','--report',str(report))
+        self.assertEqual(r.returncode,0,r.stderr)
+        result=json.loads(report.read_text())
+        self.assertEqual(result['admin_assets'],'verified')
+        self.assertEqual(result['upstream_commit'],self.commit)
+        self.assertFalse(result['production_ready'])
+        self.assertTrue(any('000020' in p for p in result['migration_files']))
+        self.assertEqual(self.run_patch('--apply').returncode,0)
+        first=json.loads((self.backup/'manifest.json').read_text())
+        self.assertEqual(self.run_patch('--restore').returncode,0)
+        self.backup=self.backup.with_name('second-backup')
+        self.assertEqual(self.run_patch('--apply').returncode,0)
+        second=json.loads((self.backup/'manifest.json').read_text())
+        self.assertEqual(first['files'],second['files'])
+    def test_git_checkout_cannot_bypass_unknown_commit(self):
+        subprocess.run(['git','init','-q',str(self.root)],check=True)
+        subprocess.run(['git','-C',str(self.root),'add','.'],check=True)
+        subprocess.run(['git','-C',str(self.root),'-c','user.name=fixture','-c','user.email=fixture@example.invalid','commit','-qm','fixture'],check=True)
+        r=self.run_patch('--apply')
+        self.assertNotEqual(r.returncode,0)
+        self.assertIn('differs from checkout',r.stderr)
+        self.assertFalse(self.backup.exists())
 if __name__=='__main__': unittest.main(verbosity=2)

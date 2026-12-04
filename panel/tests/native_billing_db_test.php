@@ -760,5 +760,38 @@ $config->set('snell-extension.native_reset_barrier',false);
 $config->set('snell-extension.native_period_fence',false);
 reject(fn()=>grants(11,1),'profile switch with prior fenced node evidence');
 check(DB::table('xse_native_quota_handoffs')->count()===1,'mode rejection preserves handoff history');
+// R4 upgrade: apply the actual additive migration over populated R2 evidence.
+// Reuse the already-tested ledger, grants, receipts and native user counters.
+$binding=require $argv[1].'/database/migrations/2026_12_02_000018_bind_xse_native_machine.php';
+$binding->up();
+DB::table('xse_native_scopes')->where('id',1)->update(['kind'=>'machine','native_machine_id'=>991]);
+$evidence=function(){
+    $out=[];
+    foreach(['xse_native_scopes'=>'id','xse_native_nodes'=>'node_id','xse_native_receipts'=>'id',
+        'xse_native_billing_grants'=>'grant_id','xse_native_quota_reservations'=>'grant_id','v2_user'=>'id'] as $table=>$key){
+        $out[$table]=DB::table($table)->orderBy($key)->get()->map(function($row){
+            $row=(array)$row;unset($row['machine_admission_enabled']);ksort($row);return $row;
+        })->all();
+    }
+    return $out;
+};
+$beforeUpgrade=$evidence();
+$admission=require $argv[1].'/database/migrations/2026_12_04_000020_add_xse_machine_admission.php';
+$admission->up();
+check((bool)DB::table('xse_native_scopes')->where('id',1)->value('machine_admission_enabled')&&
+    $evidence()===$beforeUpgrade,'R4 upgrade preserves prior scope, receipt, grant, reservation and user data');
+DB::table('xse_native_scopes')->where('id',1)->update(['machine_admission_enabled'=>false]);
+$blocked=false;
+try{$admission->down();}
+catch(RuntimeException $e){if(str_contains($e->getMessage(),'Refusing to discard disabled Machine admission state'))$blocked=true;else throw $e;}
+check($blocked&&Schema::hasColumn('xse_native_scopes','machine_admission_enabled')&&$evidence()===$beforeUpgrade,
+    'R4 migration rollback refuses loss of disabled admission evidence');
+// Only a disposable CI fixture may explicitly re-enable to test safe DDL down/up.
+DB::table('xse_native_scopes')->where('id',1)->update(['machine_admission_enabled'=>true]);
+$admission->down();
+check(!Schema::hasColumn('xse_native_scopes','machine_admission_enabled')&&$evidence()===$beforeUpgrade,
+    'R4 supported migration down preserves existing billing evidence');
+$admission->up();
+check($evidence()===$beforeUpgrade,'R4 migration re-apply is data preserving');
 echo "PASS $driver transactional billing suite\n";
 if($driver==='mysql'){echo "PASS actual database version $version\n";}
