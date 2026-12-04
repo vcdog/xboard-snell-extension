@@ -1,0 +1,175 @@
+<?php
+declare(strict_types=1);
+namespace App\SnellExtension;
+
+use Closure;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * R4 Machine administration adapter. Native Machine is the sole host identity.
+ * Scope.enabled is the settlement credential gate, not an admission switch.
+ */
+final class NativeMachineAdmin
+{
+    private const INSTALLER = 'https://raw.githubusercontent.com/vcdog/Xboard-Node/m6.9-uat-r2.5.3/deploy/snell/install-snell.sh';
+
+    private static function gate(): void
+    {
+        NativeProductController::gate();
+        abort_unless(filter_var(config('snell-extension.native_machine_integration',false),FILTER_VALIDATE_BOOLEAN),404);
+    }
+
+    private static function reply(array $data): JsonResponse
+    {
+        return response()->json($data)->header('Cache-Control','no-store, private');
+    }
+
+    private static function machine(int $id,bool $lock=false): object
+    {
+        $q=DB::table('v2_server_machine')->where('id',$id);
+        if($lock)$q->lockForUpdate();
+        $row=$q->first(['id','name','is_active','last_seen_at']);
+        abort_unless($row,404,'Native Machine not found');
+        return $row;
+    }
+
+    private static function scope(int $id,bool $lock=false): ?object
+    {
+        $q=DB::table('xse_native_scopes')->where('native_machine_id',$id);
+        if($lock)$q->lockForUpdate();
+        return $q->first();
+    }
+
+    private static function state(object $machine,?object $scope): array
+    {
+        $active=(bool)$machine->is_active;
+        $last=$scope?(int)$scope->last_seen:0;
+        $enabled=$scope&&(bool)$scope->machine_admission_enabled;
+        $authenticated=$scope&&(bool)$scope->enabled;
+        $state=!$scope?'not_configured':(!$authenticated?'credential_disabled':
+            (!$last?'never_seen':(time()-$last<=60?'online':'offline')));
+        return [
+            'machine_id'=>(int)$machine->id,
+            'machine_active'=>$active,
+            'native_last_seen_at'=>(int)($machine->last_seen_at??0),
+            'snell_enabled'=>$enabled,
+            'admission_available'=>$active&&$enabled&&$authenticated,
+            'scope_id'=>$scope?(int)$scope->id:null,
+            'snell_last_seen_at'=>$last,
+            'snell_runtime_status'=>$state,
+            'installer_url'=>$enabled?self::INSTALLER:null,
+        ];
+    }
+
+    /**
+     * Native save remains unchanged when the optional Snell field is absent.
+     * The explicit opt-in updates the native row and the scope atomically.
+     * Native edit normally returns data:true; opt-in returns structured data.
+     */
+    public static function save(Request $r,Closure $nativeSave): JsonResponse
+    {
+        self::gate();
+        $v=$r->validate(['snell_enabled'=>'required|boolean']);
+        return DB::transaction(function()use($r,$nativeSave,$v){
+            // Lock order matches the existing createScope native Machine path.
+            if($r->filled('id')){
+                $r->validate(['id'=>'required|integer|min:1']);
+                self::machine((int)$r->input('id'),true);
+            }
+            $response=$nativeSave();
+            abort_unless($response instanceof JsonResponse&&$response->isSuccessful(),409,'Native Machine save failed');
+            $body=$response->getData(true);
+            abort_unless(($body['status']??null)==='success',409,'Native Machine save failed');
+            $native=$body['data']??null;
+            $id=$r->filled('id')?(int)$r->input('id'):(int)($native['id']??0);
+            abort_unless($id>0,409,'Native Machine ID unavailable');
+            $result=self::setLocked($id,(bool)$v['snell_enabled']);
+            $body['data']=(is_array($native)?$native:['id'=>$id])+['snell'=>$result];
+            $response->setData($body);
+            return $response->header('Cache-Control','no-store, private');
+        },3);
+    }
+
+    /** The caller holds a transaction; repeat enable does not rotate tokens. */
+    private static function setLocked(int $id,bool $enabled): array
+    {
+        $machine=self::machine($id,true);
+        $scope=self::scope($id,true);
+        $token=null;
+        if($enabled&&!$scope){
+            abort_unless($machine->is_active,409,'Enable native Machine before creating Snell scope');
+            $token=bin2hex(random_bytes(32));
+            DB::table('xse_native_scopes')->insert([
+                'name'=>mb_substr((string)$machine->name,0,100),
+                'kind'=>'machine','native_machine_id'=>$id,
+                'token_hash'=>hash('sha256',$token),'enabled'=>true,
+                'machine_admission_enabled'=>true,'last_seen'=>0,
+            ]);
+        }elseif($scope){
+            abort_if($enabled&&!$scope->enabled,409,'Snell credential disabled; manual recovery required');
+            abort_if($enabled&&!$scope->machine_admission_enabled&&!$machine->is_active,409,'Enable native Machine before enabling Snell');
+            // Do not delete nodes, rotate keys, or revoke settlement credentials.
+            DB::table('xse_native_scopes')->where('id',$scope->id)->update(['machine_admission_enabled'=>$enabled]);
+        }
+        $result=self::state($machine,self::scope($id));
+        if($token!==null)$result['token']=$token;
+        return $result;
+    }
+
+    /** Existing Machine capability management without creating another host. */
+    public function capability(Request $r): JsonResponse
+    {
+        self::gate();
+        $v=$r->validate(['machine_id'=>'required|integer|min:1','snell_enabled'=>'required|boolean']);
+        return DB::transaction(fn()=>self::reply(self::setLocked((int)$v['machine_id'],(bool)$v['snell_enabled'])),3);
+    }
+
+    /** Read-only, secret-free component status and extension-node inventory. */
+    public function status(Request $r): JsonResponse
+    {
+        self::gate();
+        $v=$r->validate(['machine_id'=>'required|integer|min:1']);
+        return DB::transaction(function()use($v){
+            $machine=self::machine((int)$v['machine_id']);
+            $scope=self::scope((int)$machine->id);
+            $result=self::state($machine,$scope);
+            $result['nodes']=[];
+            if($scope){
+                $result['nodes']=DB::table('xse_native_nodes as b')
+                    ->join('v2_server as n','n.id','=','b.node_id')
+                    ->where('b.scope_id',$scope->id)->where('b.product_managed',true)
+                    ->where('b.product_retired_at',0)->where('n.type','snell')
+                    ->orderBy('b.node_id')->limit(NativeProductMachine::MAX_NODES)
+                    ->get(['b.node_id','n.name','n.host','n.server_port','b.enabled','b.product_revision'])
+                    ->map(fn($n)=>[
+                        'id'=>(int)$n->node_id,'name'=>$n->name,'type'=>'snell',
+                        'host'=>$n->host,'port'=>(int)$n->server_port,
+                        'activated'=>(bool)$n->enabled,'revision'=>(int)$n->product_revision,
+                    ])->all();
+            }
+            return self::reply($result);
+        });
+    }
+
+    /**
+     * Only never-used scopes may be rotated in this slice. A used scope can
+     * carry outstanding grants/receipts and needs a drain-aware rotation flow.
+     * The old native Machine token is never read or modified.
+     */
+    public function rotateBootstrapToken(Request $r): JsonResponse
+    {
+        self::gate();
+        $v=$r->validate(['machine_id'=>'required|integer|min:1']);
+        return DB::transaction(function()use($v){
+            $machine=self::machine((int)$v['machine_id'],true);
+            $scope=self::scope((int)$machine->id,true);
+            abort_unless($scope&&$scope->enabled&&$scope->machine_admission_enabled&&$machine->is_active,409,'Enabled Snell Machine required');
+            abort_if((int)$scope->last_seen!==0||DB::table('xse_native_nodes')->where('scope_id',$scope->id)->exists(),409,'Used scope requires drain-aware credential rotation');
+            $token=bin2hex(random_bytes(32));
+            DB::table('xse_native_scopes')->where('id',$scope->id)->update(['token_hash'=>hash('sha256',$token)]);
+            return self::reply(self::state($machine,self::scope((int)$machine->id))+['token'=>$token]);
+        },3);
+    }
+}

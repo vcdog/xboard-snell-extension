@@ -17,9 +17,10 @@ final class NativeProductMachine
         return isset($scope->native_machine_id)?(int)$scope->native_machine_id:null;
     }
 
-    private static function active(object $scope): bool
+    public static function active(object $scope): bool
     {
         return $scope->kind==='machine'&&self::id($scope)!==null&&
+            (bool)($scope->machine_admission_enabled??true)&&
             DB::table('v2_server_machine')->where('id',self::id($scope))->where('is_active',true)->exists();
     }
 

@@ -140,6 +140,14 @@ class ServerService {
     }
 }
 ''',
+'app/Http/Controllers/V2/Admin/Server/MachineController.php':'''<?php
+class MachineController {
+    public function save(Request $request)
+    {
+        return true;
+    }
+}
+''',
 'app/Http/Controllers/V2/Admin/Server/ManageController.php':'''<?php
 class ManageController {function a(){return ServerService::getAllServers()->map(function ($item) {return $item;});}}
 ''',
@@ -195,6 +203,8 @@ class TestPatch(unittest.TestCase):
         self.assertIn("@include('snell-extension.product')",(self.root/'resources/views/admin.blade.php').read_text())
         self.assertTrue((self.root/'resources/views/snell-extension/product.blade.php').is_file())
         self.assertTrue((self.root/'public/snell-extension/product.js').is_file())
+        self.assertIn('NativeMachineAdmin::save',(self.root/'app/Http/Controllers/V2/Admin/Server/MachineController.php').read_text())
+        self.assertIn('/snell/product/machine/status',(self.root/'app/Http/Routes/V2/AdminRoute.php').read_text())
         reset=(self.root/'app/Services/TrafficResetService.php').read_text()
         self.assertIn('NativeResetBarrier::readyLocked',reset)
         self.assertIn('NativeCompatibleReset::refreshLocked',reset)

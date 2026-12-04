@@ -23,8 +23,10 @@ final class NativeWatchState
     public static function inspect(string $hash,int $node): array {
         if(!self::enabled()||!preg_match('/^[a-f0-9]{64}$/D',$hash)||$node<1)
             throw new \DomainException('Watch unavailable');
-        $s=DB::table('xse_native_scopes')->where('token_hash',$hash)->where('enabled',true)->first(['id']);
+        $s=DB::table('xse_native_scopes')->where('token_hash',$hash)->where('enabled',true)->first();
         if(!$s)throw new \DomainException('Watch scope unavailable');
+        if(NativeProductMachine::id($s)!==null&&!NativeProductMachine::active($s))
+            throw new \DomainException('Watch Machine admission unavailable');
         $b=DB::table('xse_native_nodes')->where('scope_id',$s->id)->where('node_id',$node)->where('enabled',true)->first();
         $n=Server::where('type','snell')->find($node);
         if(!$b||!$b->billing_enabled||!$n||$n->show||$n->enabled||$n->machine_id||$n->parent_id||

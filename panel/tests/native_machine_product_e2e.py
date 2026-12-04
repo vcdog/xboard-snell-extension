@@ -134,6 +134,29 @@ node("/billing/reconcile",{"node_ids":[2147483647]},404)
 call(NODE+"/billing/reconcile",secrets.token_hex(32),{"node_ids":[a]},403)
 check(node("/billing/summary",{"node_ids":[a]})["nodes"][0]["upload"]==1,
       "R2.4 real audit never changes native counters")
+# R4: capability admission and settlement authentication are distinct.
+cap="/snell/product/machine/capability"
+detail="/snell/product/machine/status?machine_id="
+status=admin(detail+str(machine))
+check(status["snell_enabled"] and status["scope_id"]==sid and
+      "token" not in status and "token_hash" not in status and
+      [n["id"] for n in status["nodes"]]==[a,b],
+      "R4 native Machine detail returns separate Snell state without credentials")
+call(ADMIN+detail+str(machine),fixture["ordinary_token"],expected=403)
+call(ADMIN+cap,fixture["ordinary_token"],{"machine_id":machine,"snell_enabled":False},403)
+disabled=admin(cap,{"machine_id":machine,"snell_enabled":False})
+check(not disabled["snell_enabled"] and not disabled["admission_available"] and disabled["scope_id"]==sid,
+      "R4 disable preserves scope identity")
+check(node("/inventory")["nodes"]==[],"R4 disabled extension removes admission inventory")
+snapshot(a,409)
+state(a,2,"enable",409)
+check(node("/settle",report)["status"]=="duplicate","R4 disabled extension keeps receipt replay")
+check(admin("/server/machine/nodes?machine_id="+str(machine))["data"]==[],
+      "R4 extension state does not change ordinary Machine dispatcher bindings")
+admin("/snell/product/machine/bootstrap-token",{"machine_id":machine},409)
+enabled=admin(cap,{"machine_id":machine,"snell_enabled":True})
+check(enabled["scope_id"]==sid and "token" not in enabled and node("/inventory")["nodes"]==[a,b],
+      "R4 re-enable reuses existing scope and credential")
 admin("/server/machine/save",{"id":machine,"name":"isolated native Machine CI","is_active":False})
 check(node("/inventory")["nodes"]==[],"disabled native Machine removes admission inventory")
 # A disabled native Machine blocks snapshots with a conflict; its scope
@@ -164,6 +187,33 @@ check(node("/billing/summary",{"node_ids":[a],"month":summary["month"]})["nodes"
       [{"node_id":a,"upload":1,"download":1}],"deleted Machine retains read-only monthly statistics without duplicate debit")
 state(c,2,"stop")
 state(c,3,"retire")
+# R4 atomic native save opt-in; absent field remains the native API contract.
+plain=admin("/server/machine/save",{"name":"R4 ordinary Machine"})["data"]
+check("snell" not in plain and not admin(detail+str(plain["id"]))["snell_enabled"],
+      "R4 default is off and native create contract is preserved")
+bad=admin("/server/machine/save",{"name":"R4 must roll back","is_active":False,"snell_enabled":True},409)
+check(not any(m["name"]=="R4 must roll back" for m in admin("/server/machine/fetch")["data"]),
+      "R4 failed scope creation rolls back native Machine creation")
+fresh=admin("/server/machine/save",{"name":"R4 mixed Machine","snell_enabled":True})["data"]
+fid,fsid,ftoken=fresh["id"],fresh["snell"]["scope_id"],fresh["snell"]["token"]
+check(fresh["snell"]["machine_id"]==fid and ftoken!=fresh["token"],
+      "R4 native create returns separate bootstrap credential")
+check("token" not in admin(detail+str(fid)),"R4 detail never re-displays bootstrap token")
+rot=admin("/snell/product/machine/bootstrap-token",{"machine_id":fid})
+check(rot["scope_id"]==fsid and rot["token"]!=ftoken,"R4 bootstrap rotation preserves scope")
+call(NODE+"/inventory",ftoken,{},403)
+check(call(NODE+"/inventory",rot["token"],{})["nodes"]==[],"R4 rotated credential works")
+admin("/snell/product/machine/bootstrap-token",{"machine_id":fid},409)
+changed=admin("/server/machine/save",{"id":fid,"name":"R4 mixed renamed","snell_enabled":False})["data"]
+check(changed["snell"]["scope_id"]==fsid and not changed["snell"]["snell_enabled"],
+      "R4 native edit atomically updates capability")
+again=admin("/server/machine/save",{"id":fid,"name":"R4 mixed renamed","snell_enabled":True})["data"]
+check(again["snell"]["scope_id"]==fsid and "token" not in again["snell"],
+      "R4 idempotent native edit reuses scope and never returns token")
+check(admin("/server/machine/getToken?id="+str(fid))["data"]["token"]==fresh["token"],
+      "R4 native token unchanged by Snell token rotation")
+admin("/server/machine/drop",{"id":fid})
+admin("/server/machine/drop",{"id":plain["id"]})
 # Verify per-operation and per-scope Redis limiter isolation on a disposable Machine.
 machine2=admin("/server/machine/save",{"name":"isolated rate limit Machine"})["data"]["id"]
 scope2=admin("/snell/product/scope/create",{"name":"rate-limit isolation","kind":"machine","native_machine_id":machine2})

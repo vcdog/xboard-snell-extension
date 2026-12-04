@@ -40,6 +40,17 @@ def patches(root):
             }'''),
         ('            return $server;\n        })->toArray();','            return $server;\n        })->filter(fn($server) => $server !== null)->values()->toArray();'),
         ("        return Server::query()\n            ->when($serverType", "        return Server::query()\n            ->where('type', '!=', 'snell')\n            ->when($serverType")])
+    patch('app/Http/Controllers/V2/Admin/Server/MachineController.php',[
+        ('    public function save(Request $request)\n    {', '''    public function save(Request $request)
+    {
+        if ($request->has('snell_enabled')) {
+            return \\App\\SnellExtension\\NativeMachineAdmin::save($request, fn() => $this->saveNative($request));
+        }
+        return $this->saveNative($request);
+    }
+
+    private function saveNative(Request $request)
+    {''')])
     patch('app/Http/Controllers/V2/Admin/Server/ManageController.php',[
         ('ServerService::getAllServers()->map(function ($item) {', "ServerService::getAllServers()->filter(fn($node) => $node->type !== 'snell')->values()->map(function ($item) {")])
     patch('resources/views/admin.blade.php',[
@@ -50,6 +61,9 @@ def patches(root):
     patch('app/Http/Routes/V2/AdminRoute.php',[
         ('            // Config\n', '''            // Snell native preview: inherited admin auth; no public export or billing.
             $router->get('/snell/product/index', [\\App\\SnellExtension\\NativeProductController::class, 'index']);
+            $router->get('/snell/product/machine/status', [\\App\\SnellExtension\\NativeMachineAdmin::class, 'status']);
+            $router->post('/snell/product/machine/capability', [\\App\\SnellExtension\\NativeMachineAdmin::class, 'capability']);
+            $router->post('/snell/product/machine/bootstrap-token', [\\App\\SnellExtension\\NativeMachineAdmin::class, 'rotateBootstrapToken']);
             $router->get('/snell/product/context', [\\App\\SnellExtension\\NativeProductController::class, 'context']);
             $router->post('/snell/product/scope/create', [\\App\\SnellExtension\\NativeControlController::class, 'productCreateScope']);
             $router->post('/snell/product/create', [\\App\\SnellExtension\\NativeControlController::class, 'productCreate']);
