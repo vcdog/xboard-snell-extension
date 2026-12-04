@@ -850,5 +850,14 @@ $refused=false;try{$shadowMigration->down();}catch(RuntimeException $e){$refused
 check($refused&&Schema::hasTable('xse_shadowtls_transport'),'R5 rollback refuses transport generation loss');
 DB::table('xse_shadowtls_transport')->where('node_id',999)->delete();$shadowMigration->down();$shadowMigration->up();
 check($evidence()===$beforeTransport,'R5 migration rollback and reapply preserve ledger');
+$pubMigration=require $argv[1].'/database/migrations/2026_12_04_000028_create_xse_shadowtls_publications.php';
+$pubMigration->up();
+check(Schema::hasTable('xse_shadowtls_publications')&&$evidence()===$beforeTransport,'R5 publication migration preserves ledger');
+DB::table('xse_shadowtls_publications')->insert(['node_id'=>999,'scope_id'=>999,'enabled'=>false,'sequence'=>1,
+    'transport_generation'=>1,'product_revision'=>1,'runtime_generation'=>0,'operator_id'=>1,'updated_at'=>time()]);
+$blocked=false;try{$pubMigration->down();}catch(RuntimeException $e){$blocked=true;}
+check($blocked&&Schema::hasTable('xse_shadowtls_publications'),'R5 publication rollback preserves decision evidence');
+DB::table('xse_shadowtls_publications')->where('node_id',999)->delete();$pubMigration->down();$pubMigration->up();
+check($evidence()===$beforeTransport,'R5 publication migration reapply preserves ledger');
 echo "PASS $driver transactional billing suite\n";
 if($driver==='mysql'){echo "PASS actual database version $version\n";}

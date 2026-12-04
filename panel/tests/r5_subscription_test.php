@@ -22,3 +22,16 @@ foreach([[8,"example.com\n[Proxy]"],[9,$key],[9,'short'],[4,"x\n[Rule]"],[6,4],[
     try{R5::mihomo(...$args);throw new RuntimeException('invalid fixture accepted');}
     catch(InvalidArgumentException $e){echo "PASS rejected invalid R5 format\n";}
 }
+
+// The actual native formatter must retain the same restrictive fields.
+require __DIR__.'/../files/app/SnellExtension/Format.php';
+$entry=['type'=>'snell','name'=>'R5 local','host'=>'127.0.0.1','port'=>24011,
+    'password'=>str_repeat('ef',32),'protocol_settings'=>['backend'=>'native_shadowtls_lab','version'=>6,'mode'=>'default',
+    'shadow_tls'=>true,'shadow_host'=>'example.com','shadow_password'=>$outer]];
+$m=\App\SnellExtension\Format::mihomo($entry);
+check($m&&$m['udp']===false&&$m['tfo']===false&&$m['reuse']===false&&$m['obfs-opts']['skip-cert-verify']===false,
+    'native lab formatter preserves TCP and certificate safety');
+check(\App\SnellExtension\Format::surge($entry)===null,'unverified Surge runtime is not published');
+foreach(['host'=>'192.0.2.1','password'=>$outer] as $k=>$v){
+    $bad=$entry;$bad[$k]=$v;check(\App\SnellExtension\Format::mihomo($bad)===null,'refuse nonlocal or overlapping credential');
+}

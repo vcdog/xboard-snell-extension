@@ -1,0 +1,77 @@
+name: Snell R5 independent executable candidate
+on:
+  push:
+    branches: ["feature/snell-m69-r5-shadowtls"]
+    paths:
+      - '.github/workflows/snell-r5-candidate.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  node-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: vcdog/Xboard-Node
+          ref: 1f9e8688bb6980f3633f4a6b80ebfbd06596e118
+          fetch-depth: 0
+          path: candidate-node
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: vcdog/sing-box
+          ref: 24451a7a89b60e1bc19a2eb5e3a54b7dbed44b97
+          path: candidate-core
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.11'
+          cache-dependency-path: candidate-node/go.sum
+      - name: Exact node and core revision check
+        run: |
+          test "$(git -C candidate-node rev-parse HEAD)" = "1f9e8688bb6980f3633f4a6b80ebfbd06596e118"
+          test "$(git -C candidate-core rev-parse HEAD)" = "24451a7a89b60e1bc19a2eb5e3a54b7dbed44b97"
+      - name: Independent unit, wire, legacy migration, coexistence and packaging
+        working-directory: candidate-node
+        env:
+          XSE_M6_PACKAGE_DIR: ${{ runner.temp }}/xse-r5-amd64
+          XSE_M6_ARM64_PACKAGE_DIR: ${{ runner.temp }}/xse-r5-arm64
+        run: bash scripts/snell-dev2-node-psk.sh ../candidate-core
+      - name: Verify both binary architectures and candidate provenance (not live UAT or release)
+        run: |
+          set -euo pipefail
+          for arch in amd64 arm64; do
+            cd "$RUNNER_TEMP/xse-r5-$arch"
+            sha256sum -c SHA256SUMS.txt
+            for executable in xboard-node-snell xbctl-snell; do
+              if [ "$arch" = amd64 ]; then readelf -h "$executable" | grep -Eq "Machine:.*X86-64"; else readelf -h "$executable" | grep -Eq "Machine:.*AArch64"; fi
+            done
+            python3 - "$arch" <<'PY'
+          import json,os,sys
+          data={"node":"1f9e8688bb6980f3633f4a6b80ebfbd06596e118","core":"24451a7a89b60e1bc19a2eb5e3a54b7dbed44b97","panel_workflow":os.environ["GITHUB_SHA"],
+                "run_id":int(os.environ["GITHUB_RUN_ID"]),"architecture":"linux-"+sys.argv[1],
+                "production_ready":False,"live_uat_verified":False,"published":False,"full_ci_acceptance_verified":False,"shadowtls_loopback_only":True,"arm64_runtime_verified":False,"test_only_tls_client_overlay_included":False}
+          with open("candidate-provenance.json","w") as f: json.dump(data,f,indent=2)
+          PY
+            sha256sum candidate-provenance.json >> SHA256SUMS.txt
+            sha256sum -c SHA256SUMS.txt
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xboard-node-snell-r5-linux-amd64-unpublished
+          path: ${{ runner.temp }}/xse-r5-amd64
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xboard-node-snell-r5-linux-arm64-unpublished
+          path: ${{ runner.temp }}/xse-r5-arm64
+          if-no-files-found: error
+          retention-days: 14
+      - if: always()
+        run: git -C candidate-node diff --exit-code -- go.mod go.sum

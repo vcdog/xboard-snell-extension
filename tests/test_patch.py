@@ -4,8 +4,11 @@ import hashlib, json, pathlib, shutil, subprocess, sys, tempfile, unittest
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 FIXTURES={
 'app/Http/Controllers/V1/Client/ClientController.php':'''<?php
-class ClientController {function a($request,$user,$protocolInstance) {
+class ClientController {function a($request,$user,$protocolInstance,$servers = null) {
+        if ($servers === null) {
             $servers = ServerService::getAvailableServers($user);
+        }
+        $serversFiltered = $this->addPrefixToServerName($serversFiltered);
         return $protocolInstance->handle();
 }}
 ''',

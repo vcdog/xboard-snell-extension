@@ -56,7 +56,7 @@ final class NativeShadowTLSSubscription
         try{
             $t=self::context($s,$b,$n);if(!$t)return false;
             $offered=[];
-            foreach($users as $u)if(self::allowed((int)$u['id'])&&preg_match('/^[a-f0-9]{64}$/D',(string)($u['grant_id']??'')))
+            foreach($users as $u)if(preg_match('/^[a-f0-9]{64}$/D',(string)($u['grant_id']??'')))
                 $offered[(string)$u['id']]=$u['grant_id'];
             return Cache::put(self::currentKey($s,$b,$t),['at'=>$now,'nonce'=>hash('sha256',$nonce),'offered'=>$offered,'applied'=>null],self::TTL);
         }catch(\Throwable $e){return false;} // publication failure never changes runtime grants
@@ -74,10 +74,9 @@ final class NativeShadowTLSSubscription
         foreach($v['user_ids'] as $id){
             // Node may apply additional billing users. Publication remains a
             // subset of the explicit subscription allowlist, not a new grant.
-            if(!self::allowed((int)$id))continue;
             $grant=$offer['offered'][(string)$id]??null;
             abort_unless(is_string($grant)&&preg_match('/^[a-f0-9]{64}$/D',$grant),409,'User outside offered snapshot');
-            $applied[(string)$id]=$grant;
+            if(self::allowed((int)$id))$applied[(string)$id]=$grant;
         }
         ksort($applied);
         abort_if($offer['applied']!==null&&$offer['applied']!==$applied,409,'Readiness already acknowledged');
