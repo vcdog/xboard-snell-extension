@@ -1,0 +1,144 @@
+name: Snell R5 managed ShadowTLS and real billing
+on:
+  push:
+    branches: ["feature/snell-m69-r5-shadowtls"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  laravel-mariadb-http:
+    name: Laravel MariaDB HTTP (MariaDB 10.7.3 + Redis 8.10.3 Unix Socket)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      mysql:
+        image: mariadb:10.7.3
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-not-production
+          MYSQL_DATABASE: xse_http_ci
+          MYSQL_USER: xse_ci
+          MYSQL_PASSWORD: ci-http-not-production
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      XSE_HTTP_CI: '1'
+      XSE_BILLING_MODE: 'strict'
+      APP_ENV: testing
+      APP_DEBUG: 'false'
+      APP_URL: http://127.0.0.1:18080
+      INSTALLED: 'true'
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: '3306'
+      DB_DATABASE: xse_http_ci
+      DB_USERNAME: xse_ci
+      DB_PASSWORD: ci-http-not-production
+      REDIS_CLIENT: phpredis
+      REDIS_PREFIX: xse-http-ci-
+      CACHE_DRIVER: redis
+      CACHE_PREFIX: xse-http-ci
+      QUEUE_CONNECTION: sync
+      XSE_NATIVE_PREVIEW: 'true'
+      XSE_NATIVE_BILLING_PREVIEW: 'true'
+      XSE_NATIVE_BILLING_USERS: '1,2'
+      XSE_NATIVE_BILLING_ISOLATION: 'true'
+      XSE_NATIVE_HISTORICAL_REVIEW: 'true'
+      XSE_NATIVE_PERIOD_FENCE: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: cedar2025/Xboard
+          ref: e68fec50ef48d86f7666c5ff5e758f2a6e9fa313
+          path: upstream-panel
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: vcdog/Xboard-Node
+          ref: 361d677e642a0e8c2bc04a5c2a0ab2ba7bcdf2d7
+          path: upstream-node
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: vcdog/sing-box
+          ref: e385bded539bed2c9a31edee785606630a52954c
+          path: upstream-core
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.11'
+          cache-dependency-path: upstream-node/go.sum
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, redis, mbstring, curl, xml, zip, intl, pcntl, posix, sockets, gd, bcmath
+          tools: composer:v2
+      - name: Start isolated Redis 8.10.3 Unix socket from Xboard image
+        run: bash scripts/ci-redis-socket.sh
+      - run: php panel/tests/native_http_fixture.php preflight
+      - run: python3 panel/apply.py upstream-panel --backup "$RUNNER_TEMP/xse-backup" --apply
+      - run: composer install --working-dir=upstream-panel --no-interaction --prefer-dist --no-scripts --no-dev
+      - name: Actual Laravel migrations and isolated HTTP fixture
+        run: |
+          echo "APP_KEY=$(php -r 'echo "base64:".base64_encode(random_bytes(32));')" >> "$GITHUB_ENV"
+      - working-directory: upstream-panel
+        run: php artisan migrate --force
+      - name: Actual VLESS and ShadowTLS-Snell share native quota and devices
+        shell: bash
+        env:
+          XSE_BILLING_MODE: 'native_compatible'
+          XSE_NATIVE_PERIOD_FENCE: 'false'
+          XSE_NATIVE_BILLING_USERS: '11'
+          XSE_NATIVE_DEVICES: 'true'
+          XSE_COMPAT_HTTP_CI: '1'
+          XSE_R5_SHADOWTLS_CI: '1'
+          APP_URL: http://127.0.0.1:18086
+        run: |
+          set -euo pipefail
+          php panel/tests/native_http_fixture.php seed-compat-wire upstream-panel "$RUNNER_TEMP/xse-compat-wire.json"
+          (cd upstream-panel && exec php artisan serve --host=127.0.0.1 --port=18086 --no-reload) > "$RUNNER_TEMP/xse-compat-wire.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; rm -f "$RUNNER_TEMP/xse-compat-wire.json"' EXIT
+          for attempt in $(seq 1 30); do
+            if (echo > /dev/tcp/127.0.0.1/18086) 2>/dev/null; then break; fi
+            if ! kill -0 "$pid" 2>/dev/null; then echo "Laravel mixed fixture failed to start"; exit 1; fi
+            sleep 1
+          done
+          (cd upstream-node && XSE_HTTP_FIXTURE="$RUNNER_TEMP/xse-compat-wire.json" bash scripts/snell-dev2-node-psk.sh ../upstream-core)
+          php panel/tests/native_http_fixture.php verify-compat-wire upstream-panel "$RUNNER_TEMP/xse-compat-wire.json"
+  managed-transport:
+    name: Single-listener transport and lifecycle
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: vcdog/sing-box
+          ref: e385bded539bed2c9a31edee785606630a52954c
+          path: r5-core
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.11'
+          cache-dependency-path: r5-core/go.sum
+      - name: Frozen baseline and managed transport tests
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/r5-managed-core"
+          git -C r5-core archive HEAD | tar -x -C "$RUNNER_TEMP/r5-managed-core"
+          cp tests/protocol_r5/r5_managed_transport_test.go "$RUNNER_TEMP/r5-managed-core/protocol/snell/"
+          cd "$RUNNER_TEMP/r5-managed-core"
+          bash scripts/snell-dev2-prepare-psk.sh
+          source="$(go mod download -json github.com/sagernet/sing-shadowtls@v0.2.1-0.20250503051639-fcd445d33c11 | python3 -c 'import json,sys; d=json.load(sys.stdin); assert not d.get("Error"),d.get("Error"); print(d["Dir"])')"
+          python3 "$GITHUB_WORKSPACE/tests/protocol_r5/prepare_shadowtls.py" "$source"
+          go mod edit -replace="github.com/sagernet/sing-shadowtls=$PWD/.snell-compat/sing-shadowtls"
+          go test -mod=mod -tags=xboard_snell_preview -race -count=1 -timeout=120s -v -run '^(TestR5ManagedShadowTLS|TestShadowTLSPreviewValidation|TestNativeRegistryAndRevocation)$' ./protocol/snell
+          go test -mod=mod -tags=xboard_snell_preview -run '^$' ./include ./adapter/... ./protocol/shadowtls ./protocol/anytls ./protocol/shadowsocks ./protocol/trojan
