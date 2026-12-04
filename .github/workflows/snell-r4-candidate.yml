@@ -1,0 +1,72 @@
+name: Snell R4 independent executable candidate
+on:
+  push:
+    branches: ["feature/snell-m69-r4-native-integration"]
+    paths:
+      - '.github/workflows/snell-r4-candidate.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  node-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: vcdog/Xboard-Node
+          ref: 2efa368285f8df1207e495c89fa7ad97bfb65be8
+          fetch-depth: 0
+          path: candidate-node
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: vcdog/sing-box
+          ref: 7c011db9784758099c8ad24f2d728a2b11fc7088
+          path: candidate-core
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.11'
+          cache-dependency-path: candidate-node/go.sum
+      - name: Exact node and core revision check
+        run: |
+          test "$(git -C candidate-node rev-parse HEAD)" = "2efa368285f8df1207e495c89fa7ad97bfb65be8"
+          test "$(git -C candidate-core rev-parse HEAD)" = "7c011db9784758099c8ad24f2d728a2b11fc7088"
+      - name: Independent unit, wire, legacy migration, coexistence and packaging
+        working-directory: candidate-node
+        env:
+          XSE_M6_PACKAGE_DIR: ${{ runner.temp }}/xse-r4-amd64
+          XSE_M6_ARM64_PACKAGE_DIR: ${{ runner.temp }}/xse-r4-arm64
+        run: bash scripts/snell-dev2-node-psk.sh ../candidate-core
+      - name: Candidate provenance (not live UAT or release)
+        run: |
+          set -euo pipefail
+          for arch in amd64 arm64; do
+            cd "$RUNNER_TEMP/xse-r4-$arch"
+            sha256sum -c SHA256SUMS.txt
+            python3 - "$arch" <<'PY'
+          import json,os,sys
+          data={"node":"2efa368285f8df1207e495c89fa7ad97bfb65be8","core":"7c011db9784758099c8ad24f2d728a2b11fc7088","panel_workflow":os.environ["GITHUB_SHA"],
+                "run_id":int(os.environ["GITHUB_RUN_ID"]),"architecture":"linux-"+sys.argv[1],
+                "production_ready":False,"live_uat_verified":False,"published":False}
+          with open("candidate-provenance.json","w") as f: json.dump(data,f,indent=2)
+          PY
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xboard-node-snell-r4-linux-amd64-unpublished
+          path: ${{ runner.temp }}/xse-r4-amd64
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xboard-node-snell-r4-linux-arm64-unpublished
+          path: ${{ runner.temp }}/xse-r4-arm64
+          if-no-files-found: error
+          retention-days: 14
+      - if: always()
+        run: git -C candidate-node diff --exit-code -- go.mod go.sum

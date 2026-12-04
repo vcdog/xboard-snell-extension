@@ -1,0 +1,52 @@
+name: Snell R5 isolated protocol research
+on:
+  push:
+    branches: ["feature/snell-m69-r4-native-integration"]
+    paths:
+      - 'tests/protocol_r5/**'
+      - '.github/workflows/snell-r5-protocol-probe.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  protocol-boundaries:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: vcdog/sing-box
+          ref: 7c011db9784758099c8ad24f2d728a2b11fc7088
+          path: research-core
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.11'
+          cache-dependency-path: research-core/go.sum
+      - name: Prepare exact disposable core
+        run: |
+          set -euo pipefail
+          test "$(git -C research-core rev-parse HEAD)" = "7c011db9784758099c8ad24f2d728a2b11fc7088"
+          mkdir "$RUNNER_TEMP/r5-core"
+          git -C research-core archive HEAD | tar -x -C "$RUNNER_TEMP/r5-core"
+          cp tests/protocol_r5/r5_transport_probe_test.go "$RUNNER_TEMP/r5-core/protocol/snell/"
+          cd "$RUNNER_TEMP/r5-core"
+          bash scripts/snell-dev2-prepare-psk.sh
+      - name: ShadowTLS real loopback wrapper and inner authorization
+        run: |
+          cd "$RUNNER_TEMP/r5-core"
+          go test -mod=mod -tags=xboard_snell_preview -count=1 -timeout=120s -v -run '^TestR5ShadowTLSV3IndependentInnerAuthorization$' ./protocol/snell
+      - name: Verified external Mihomo client
+        if: always()
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --location --retry 2 --output mihomo-r5.gz https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-linux-amd64-v1-v1.19.34.gz
+          echo '0c07340a01408d033dda4088ea2a4c1e4d82aeed7b2f84f7c046e93b6ff3290c  mihomo-r5.gz' | sha256sum -c -
+          gzip -dc mihomo-r5.gz > mihomo-r5
+          chmod 0755 mihomo-r5
+          cd "$RUNNER_TEMP/r5-core"
+          XB_MIHOMO_BINARY="$RUNNER_TEMP/mihomo-r5" go test -mod=mod -tags=xboard_snell_preview -count=1 -timeout=120s -v -run '^TestR5ExternalV4ClientAgainstManagedV5$' ./protocol/snell
