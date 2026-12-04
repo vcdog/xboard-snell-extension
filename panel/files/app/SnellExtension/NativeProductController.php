@@ -275,7 +275,8 @@ final class NativeProductController
         },3);
     }
 
-    private static function stateLocked(object $s,object $b,Server $n,string $action): array {
+    /** Internal transition; caller must hold the Scope, binding and node locks. */
+    public static function stateLocked(object $s,object $b,Server $n,string $action): array {
             $change=['product_revision'=>(int)$b->product_revision+1];
             if($action==='enable'){
                 abort_if(NativeProductPolicy::capped($n),409,'Node lifetime traffic limit reached');

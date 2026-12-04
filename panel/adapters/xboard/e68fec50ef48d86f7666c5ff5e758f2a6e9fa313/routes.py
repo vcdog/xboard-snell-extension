@@ -12,6 +12,7 @@ def apply(patch):
             $router->post('/snell/product/maintenance/begin', [\\App\\SnellExtension\\NativeMaintenance::class, 'begin']);
             $router->get('/snell/product/maintenance/status', [\\App\\SnellExtension\\NativeMaintenance::class, 'status']);
             $router->post('/snell/product/maintenance/finish', [\\App\\SnellExtension\\NativeMaintenance::class, 'finish']);
+            $router->post('/snell/product/maintenance/cancel', [\\App\\SnellExtension\\NativeMaintenance::class, 'cancel']);
             $router->get('/snell/product/context', [\\App\\SnellExtension\\NativeProductController::class, 'context']);
             $router->post('/snell/product/scope/create', [\\App\\SnellExtension\\NativeControlController::class, 'productCreateScope']);
             $router->post('/snell/product/create', [\\App\\SnellExtension\\NativeControlController::class, 'productCreate']);

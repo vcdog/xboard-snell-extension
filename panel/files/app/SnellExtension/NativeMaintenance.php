@@ -50,7 +50,7 @@ final class NativeMaintenance
     private static function ids(object $op): array {
         return json_decode($op->node_ids,true,512,JSON_THROW_ON_ERROR);
     }
-    private static function view(object $op): array {
+    public static function view(object $op): array {
         return ['id'=>(int)$op->id,'scope_id'=>(int)$op->scope_id,'action'=>$op->action,'state'=>$op->state,
             'node_ids'=>self::ids($op),'source_node_id'=>$op->source_node_id===null?null:(int)$op->source_node_id,
             'target_node_id'=>$op->target_node_id===null?null:(int)$op->target_node_id,
@@ -148,9 +148,19 @@ final class NativeMaintenance
             abort_unless($u===(int)$n->u&&$d===(int)$n->d,409,'Lifetime node counter does not match audited ledger');
         }
     }
+    public function cancel(Request $r) {
+        self::gate();$v=$r->validate(['scope_id'=>'required|integer|min:1','id'=>'required|integer|min:1']);
+        return DB::transaction(function()use($v){
+            $s=self::scope((int)$v['scope_id']);$op=self::pending((int)$s->id,true);
+            abort_unless($op&&(int)$op->id===(int)$v['id']&&in_array($op->state,['draining','ready'],true)&&!$s->machine_admission_enabled,409,'Maintenance cannot be cancelled after rotation');
+            DB::table('xse_native_scopes')->where('id',$s->id)->update(['machine_admission_enabled'=>(bool)$op->resume_admission]);
+            DB::table('xse_native_maintenance')->where('id',$op->id)->update(['state'=>'cancelled','finished_at'=>time()]);
+            return self::reply(['id'=>(int)$op->id,'state'=>'cancelled']);
+        },3);
+    }
     public function finish(Request $r) {
         self::gate();
-        $v=$r->validate(['scope_id'=>'required|integer|min:1','id'=>'required|integer|min:1']);
+        $v=$r->validate(['scope_id'=>'required|integer|min:1','id'=>'required|integer|min:1','reissue'=>'sometimes|boolean','activate_target'=>'sometimes|boolean']);
         return DB::transaction(function()use($v){
             $sid=(int)$v['scope_id'];
             // Discover target scope, then acquire stable ordered scope locks.
@@ -161,6 +171,12 @@ final class NativeMaintenance
             $s=$scopes[$sid];$op=self::pending($sid,true);
             abort_unless($op&&(int)$op->id===(int)$v['id']&&!$s->machine_admission_enabled,409,'Maintenance changed');
             if($op->state==='rotated'){
+                if(!empty($v['reissue'])){
+                    abort_unless($op->action==='rotate'&&(int)$op->new_token_seen_at===0,409,'New credential already authenticated');
+                    $token=bin2hex(random_bytes(32));
+                    DB::table('xse_native_scopes')->where('id',$sid)->update(['token_hash'=>hash('sha256',$token)]);
+                    return self::reply(['id'=>(int)$op->id,'state'=>'rotated','token'=>$token,'scope_id'=>$sid]);
+                }
                 abort_unless($op->action==='rotate'&&(int)$op->new_token_seen_at>0,409,'Install new credential and wait for authenticated confirmation');
                 $machine=DB::table('v2_server_machine')->where('id',NativeProductMachine::id($s))->first();
                 abort_unless($machine&&$machine->is_active,409,'Native Machine disabled');
@@ -187,8 +203,12 @@ final class NativeMaintenance
                 DB::table('xse_native_scopes')->where('id',$sid)->update(['machine_admission_enabled'=>(bool)$op->resume_admission]);
             }
             $q->update(['enabled'=>false,'product_retired_at'=>time(),'product_revision'=>DB::raw('product_revision + 1')]+NativeProductIngress::clearPublication());
+            $activated=false;
+            if($op->action==='migrate'&&!empty($v['activate_target'])){
+                NativeProductController::stateLocked($scopes[(int)$op->target_scope_id],$target,$n,'enable');$activated=true;
+            }
             DB::table('xse_native_maintenance')->where('id',$op->id)->update(['state'=>'completed','finished_at'=>time()]);
-            return self::reply(['id'=>(int)$op->id,'state'=>'completed','target_node_id'=>$op->target_node_id===null?null:(int)$op->target_node_id]);
+            return self::reply(['id'=>(int)$op->id,'state'=>'completed','target_node_id'=>$op->target_node_id===null?null:(int)$op->target_node_id,'target_activated'=>$activated]);
         },3);
     }
 }

@@ -405,9 +405,35 @@ rotated=admin(maint+"/finish",finish)
 check(rotated["state"]=="rotated" and rotated["token"]!=dst["snell"]["token"],"R4 used token rotates only after complete proof and audit")
 call(NODE+"/inventory",dst["snell"]["token"],{},403)
 admin(maint+"/finish",finish,409)
+admin(maint+"/cancel",finish,409)
+reissued=admin(maint+"/finish",dict(finish,reissue=True))
+call(NODE+"/inventory",rotated["token"],{},403)
+rotated=reissued
 call(NODE+"/maintenance/check",rotated["token"],{})
+admin(maint+"/finish",dict(finish,reissue=True),409)
 check(admin(maint+"/finish",finish)["state"]=="completed","R4 rotation resumes only after new credential confirmation")
 check(call(NODE+"/settle",rotated["token"],preport)["status"]=="duplicate","R4 rotated credential retains same settlement identity and replay")
+# Real HTTP migration and whole-Snell retirement, synthetic authenticated proof.
+mp=admin("/snell/product/create",dict(policy_payload,scope_id=ss,code="r4-move-source",name="R4 migration source",host="move-source.example.invalid",port=48207,transfer_enable="0"))["node_id"]
+admin("/snell/product/state",{"scope_id":ss,"node_id":mp,"revision":1,"action":"enable"})
+target=admin(copy_path,{"source_scope_id":ss,"source_node_id":mp,"source_revision":2,"scope_id":ts,"name":"R4 migration target","host":"move-target.example.invalid","port":48208})["node_id"]
+mpayload={"scope_id":ss,"action":"migrate","source_node_id":mp,"source_revision":2,"target_scope_id":ts,"target_node_id":target,"target_revision":1}
+m=admin(maint+"/begin",mpayload)
+admin(maint+"/cancel",{"scope_id":ss,"id":m["id"]})
+check(lookup(mp)["state"]=="enabled","R4 cancellation restores source without retiring nodes")
+m=admin(maint+"/begin",mpayload)
+def confirm_maintenance(scope_token):
+    ch=call(NODE+"/maintenance/check",scope_token,{})
+    assert ch["challenge"]
+    return call(NODE+"/maintenance/ack",scope_token,{"challenge":ch["challenge"],"nodes":[{"node_id":n,"pending_reports":0,"blocked_grants":0,"capture_sequence":1,"digest":"b"*64} for n in ch["node_ids"]]})
+confirm_maintenance(src["snell"]["token"])
+done=admin(maint+"/finish",{"scope_id":ss,"id":m["id"],"activate_target":True})
+check(done["target_activated"] and lookup(mp)["state"]=="retired" and lookup(target)["state"]=="enabled","R4 audited source retirement and target activation are atomic")
+ret=admin(maint+"/begin",{"scope_id":ts,"action":"retire"})
+confirm_maintenance(rotated["token"])
+admin(maint+"/finish",{"scope_id":ts,"id":ret["id"]})
+check(lookup(target)["state"]=="retired" and call(NODE+"/inventory",rotated["token"],{})["nodes"]==[] and
+      call(NODE+"/settle",rotated["token"],preport)["status"]=="duplicate","R4 component retirement retains historical receipts and admission off")
 # Verify per-operation and per-scope Redis limiter isolation on a disposable Machine.
 machine2=admin("/server/machine/save",{"name":"isolated rate limit Machine"})["data"]["id"]
 scope2=admin("/snell/product/scope/create",{"name":"rate-limit isolation","kind":"machine","native_machine_id":machine2})

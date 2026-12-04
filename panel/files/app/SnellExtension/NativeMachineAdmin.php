@@ -240,6 +240,9 @@ final class NativeMachineAdmin
             $result=self::state($machine,$scope);
             $result['bootstrap_rotation_available']=$scope&&$result['admission_available']&&
                 (int)$scope->last_seen===0&&!DB::table('xse_native_nodes')->where('scope_id',$scope->id)->exists();
+            $op=$scope?NativeMaintenance::pending((int)$scope->id):null;
+            $result['maintenance']=$op?NativeMaintenance::view($op):null;
+            if($op)$result['bootstrap_rotation_available']=false;
             $result['nodes']=[];
             if($scope){
                 $result['nodes']=DB::table('xse_native_nodes as b')
