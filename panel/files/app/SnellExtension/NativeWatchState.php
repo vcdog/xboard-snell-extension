@@ -60,6 +60,9 @@ final class NativeWatchState
             $b->endpoint_hash,$b->derivation_key_enc,$nodeGeneration,$strict,$policy['policy_hash']??null,
             $strict&&NativePeriodFence::enabled(),$strict&&NativeResetBarrier::enabled(),$strict&&NativeQuotaReservation::enabled(),
             (string)config('snell-extension.native_quota_users',''),$users->all(),$native->all(),$generation,$targets];
-        return ['scope_id'=>(int)$s->id,'node_id'=>$node,'fingerprint'=>hash('sha256',json_encode($body,JSON_THROW_ON_ERROR))];
+        return ['scope_id'=>(int)$s->id,'node_id'=>$node,'fingerprint'=>hash('sha256',json_encode($body,JSON_THROW_ON_ERROR)),
+            'runtime_allowed'=>!$strict&&(bool)($b->product_managed??false)&&!(bool)($b->product_retired_at??false)&&
+                NativeProductMachine::id($s)!==null&&filter_var(config('snell-extension.native_product_admin',false),FILTER_VALIDATE_BOOLEAN),
+            'runtime_generation'=>(int)($s->runtime_generation??0),'runtime_revision'=>(int)($b->product_revision??0)];
     }
 }

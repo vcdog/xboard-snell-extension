@@ -71,10 +71,17 @@
         if(age<86400)return Math.floor(age/3600)+'h';
         return Math.floor(age/86400)+'d';
     }
+    function snellHostLoad(sample){
+        if(!sample||number(sample.observed_at)===null)return null;
+        return {cpu:number(sample.cpu_basis_points)===null?null:sample.cpu_basis_points/100,
+            mem:{used:sample.mem_used,total:sample.mem_total},disk:{used:sample.disk_used,total:sample.disk_total},
+            updated_at:sample.observed_at};
+    }
     function machineView(m,s,now=Date.now()/1000){
         const mid=positive(m.id);
         if(!s||positive(s.machine_id)!==mid)throw Error('服务器目录身份不一致，请刷新');
-        const active=!!m.is_active,load=loadMetrics(m.load_status);
+        const active=!!m.is_active,snellLoad=snellHostLoad(s.snell_load),useSnell=!nativeFresh(m.load_status?.updated_at,now)&&snellLoad&&nativeFresh(snellLoad.updated_at,now);
+        const load=loadMetrics(useSnell?snellLoad:m.load_status);
         const nativeOnline=active&&nativeFresh(m.last_seen_at,now);
         const snellOnline=active&&s.admission_available===true&&s.snell_runtime_status==='online'&&number(s.snell_last_seen_at)>0&&now-Number(s.snell_last_seen_at)>=-5&&now-Number(s.snell_last_seen_at)<=60;
         const last=Math.max(number(m.last_seen_at)??0,number(s.snell_last_seen_at)??0);
@@ -83,7 +90,7 @@
         if(nativeCount===null||extensionCount===null||!Number.isSafeInteger(nativeCount)||!Number.isSafeInteger(extensionCount))throw Error('节点统计格式无效');
         const high=state==='online'&&nativeFresh(load.updated,now)&&[load.cpu,load.mem,load.disk].some(v=>v!==null&&v>=80);
         return {id:mid,name:String(m.name??''),notes:String(m.notes??''),state,nativeOnline,snellOnline,snellEnabled:s.snell_enabled===true,scope:s.scope_id,
-            last,load,high,nativeCount,extensionCount,count:nativeCount+extensionCount,machine:m};
+            last,load,high,loadSource:useSnell?'snell':'native',snellLoad:s.snell_load??null,nativeCount,extensionCount,count:nativeCount+extensionCount,machine:m};
     }
     function summary(rows){return {total:rows.length,online:rows.filter(r=>r.state==='online').length,offline:rows.filter(r=>r.state!=='online').length,high:rows.filter(r=>r.high).length,nodes:rows.reduce((sum,r)=>sum+r.count,0)};}
     function filterMachines(rows,query){
@@ -132,7 +139,7 @@
         editing=null;editInitial=null;form.reset();$('editor').hidden=true;
     }
     function resetDetail(){
-        selected=null;detailState=null;clearSecret();$('maintenance').hidden=true;$('nodes').replaceChildren();$('detail').hidden=true;
+        selected=null;detailState=null;clearSecret();$('maintenance').hidden=true;$('snell-load-card').hidden=true;$('nodes').replaceChildren();$('detail').hidden=true;
         $('bootstrap').disabled=true;$('native-command').disabled=true;$('view-native-token').disabled=true;$('reset-native-token').disabled=true;
         $('associate-box').hidden=true;$('associate-select').replaceChildren();candidates=[];
         $('history-chart').replaceChildren();$('history-status').textContent='';$('history-legend').hidden=true;historyHours=6;
@@ -282,7 +289,8 @@
             else {for(const [key,value] of [['CPU',r.load.cpu],['MEM',r.load.mem]]){
                 detailLine(load,key+' '+(value===null?'—':Math.round(value)+'%'));
                 if(value!==null){const bar=document.createElement('progress');bar.max=100;bar.value=value;bar.className='xsem-list-bar';load.append(bar);}
-            }detailLine(load,'DISK '+r.load.diskText);}
+            }detailLine(load,'DISK '+r.load.diskText);detailLine(load,r.loadSource==='snell'?'主机采样：Snell':'主机采样：原生');}
+            if(r.snellLoad)detailLine(load,'Snell RSS '+(r.snellLoad.component_rss_bytes===null?'—':bytes(r.snellLoad.component_rss_bytes))+' · 子进程 '+r.snellLoad.child_processes);
             const nodes=cell(tr,r.count);detailLine(nodes,r.count?'已承载节点':'暂无承载');if(r.extensionCount)detailLine(nodes,'原生 '+r.nativeCount+' · Snell '+r.extensionCount);
             action(nodes,'服务器详情',()=>showDetail(r.id));
             const heartbeat=cell(tr,relative(r.last));if(r.last)heartbeat.title=date(r.last);
@@ -346,7 +354,8 @@
         $('detail-state').title='原生心跳: '+(view.nativeOnline?'在线':'离线')+' · Snell 心跳: '+(view.snellOnline?'在线':'离线/未启用');
         $('detail-state').textContent='服务器 '+(s.machine_active?'启用':'禁用')+' · Snell 扩展 '+(s.snell_enabled?'启用':'关闭');
         $('native-state').textContent='最后心跳：'+date(view.last)+' · 原生心跳：'+date(s.native_last_seen_at)+' · 节点数：'+nodes.length;
-        $('notes').textContent=m.notes?'备注：'+m.notes:'';renderLoad(m.load_status,online);
+        $('notes').textContent=m.notes?'备注：'+m.notes:'';renderLoad(view.loadSource==='snell'?snellHostLoad(s.snell_load):m.load_status,view.loadSource==='snell'?view.snellOnline:online);
+        $('load-freshness').textContent+=' · 来源：'+(view.loadSource==='snell'?'Snell 主机采样':'原生主机采样');renderSnellLoad(s);
         const state={not_configured:'未配置',credential_disabled:'认证已禁用',never_seen:'尚未连接',online:'心跳在线',offline:'心跳离线'};
         $('snell-state').textContent=(state[s.snell_runtime_status]??'未知')+' · 最近心跳：'+date(s.snell_last_seen_at);
         $('scope').textContent='Scope：'+(s.scope_id??'未创建')+' · 接入：'+(s.admission_available?'允许':'关闭');
@@ -357,7 +366,7 @@
         for(const n of nodes){
             const tr=document.createElement('tr');for(const v of ['#'+n.id+' '+n.name,n.type,n.address])cell(tr,v);if(n.extension){
                     detailLine(tr.children[0],n.runtime?n.runtime.online_users+' 位在线 · '+n.runtime.connections+' 个连接':'在线会话：未获得有效上报');
-                    if(n.runtime?.metrics)detailLine(tr.children[0],'活跃 IP 用户 '+n.runtime.metrics.active_users+' / 授权 '+n.runtime.metrics.total_users+' · 内核 '+(n.runtime.metrics.kernel_status?'运行':'未监听'));
+                    if(n.runtime?.metrics)detailLine(tr.children[0],'活跃 IP 用户 '+n.runtime.metrics.active_users+' / 授权 '+n.runtime.metrics.total_users+' · 内核 '+(n.runtime.metrics.kernel_status?'运行':'未监听')+' · '+(n.runtime.transport==='websocket'?'WS':'HTTP'));
                 }
             const td=document.createElement('td'),toggle=document.createElement('input');toggle.type='checkbox';toggle.setAttribute('role','switch');
             toggle.setAttribute('aria-label','激活节点 '+n.name);toggle.checked=n.activated;toggle.disabled=n.extension&&(!!s.maintenance||!n.activated&&!s.admission_available);
@@ -367,6 +376,13 @@
             tr.append(ops);$('nodes').append(tr);
         }
         $('detail').hidden=false;
+    }
+    function renderSnellLoad(s){
+        $('snell-load-card').hidden=s.scope_id==null;
+        const v=s.snell_load,host=snellHostLoad(v);
+        $('snell-host').textContent=host?'主机 CPU '+(host.cpu===null?'—':host.cpu.toFixed(2)+'%')+' · MEM '+bytes(v.mem_used)+' / '+bytes(v.mem_total)+' · 状态文件系统 '+bytes(v.disk_used)+' / '+bytes(v.disk_total):'暂无有效 Snell 主机负载上报';
+        $('snell-component').textContent=v?'Snell 组件 CPU '+(v.component_cpu_basis_points===null?'—':(v.component_cpu_basis_points/100).toFixed(2)+'%')+' · RSS '+(v.component_rss_bytes===null?'—':bytes(v.component_rss_bytes))+' · 子进程 '+v.child_processes:'组件负载未知';
+        $('snell-load-freshness').textContent=v?'采样 '+date(v.observed_at)+' · 上报周期 '+v.report_interval+'s':'';
     }
     function renderMaintenance(s){
         const op=s.maintenance??null;$('maintenance').hidden=s.scope_id==null;

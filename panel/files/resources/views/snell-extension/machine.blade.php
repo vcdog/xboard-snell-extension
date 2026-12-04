@@ -53,7 +53,7 @@
         <div class="xsem-metric"><span>内存</span><output id="xsem-mem">—</output><progress id="xsem-mem-bar" max="100" value="0" hidden></progress></div>
         <div class="xsem-metric"><span>磁盘</span><output id="xsem-disk">—</output><progress id="xsem-disk-bar" max="100" value="0" hidden></progress></div>
         <div class="xsem-metric"><span>网络速率</span><output id="xsem-net">—</output></div>
-        <small id="xsem-load-freshness"></small><small>原生 Machine 主机指标，不重复叠加 Snell 负载。</small>
+        <small id="xsem-load-freshness"></small><small>原生 Machine 主机指标；原生进程专属 CPU/RSS 未由上游提供。</small>
       </article>
     </div>
     <article class="xsem-card"><h4>服务器 Token</h4><p>此 Token 用于 xboard-node 向面板认证，请妥善保管。</p>
@@ -62,6 +62,11 @@
     </article>
     <article class="xsem-card"><h4>安装 xboard-node</h4><p>在目标服务器执行安装命令，以 Machine Mode 接入当前服务器。</p><button id="xsem-native-command" type="button">获取原生安装命令</button>
       <div id="xsem-native-secret" hidden><label>安装命令<textarea id="xsem-native-value" rows="3" readonly spellcheck="false" autocomplete="off"></textarea></label><button id="xsem-native-copy" type="button">复制原生命令</button></div>
+    </article>
+    <article class="xsem-card" id="xsem-snell-load-card" hidden>
+      <h4>Snell 监督进程负载</h4>
+      <p id="xsem-snell-host"></p><p id="xsem-snell-component"></p><small id="xsem-snell-load-freshness"></small>
+      <small>主机 CPU/内存只选一个来源，不叠加；Snell RSS 为监督进程与子进程 RSS 之和（共享页可能重复）。磁盘为 Snell 状态目录所在文件系统，并非单进程磁盘占用。</small>
     </article>
     <article class="xsem-card"><div class="xsem-head"><h4>安装 xboard-node-snell</h4><span id="xsem-scope" class="xsem-chip"></span></div><p id="xsem-snell-state"></p><p>独立 Scope 认证，不影响原生 Token。</p>
       <button id="xsem-bootstrap" type="button" disabled>重置未使用的 Snell Token</button><small>首次启用或未使用凭证可直接重置；已使用凭证请走下方排空维护。</small>

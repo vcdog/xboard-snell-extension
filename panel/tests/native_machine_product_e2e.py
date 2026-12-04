@@ -3,6 +3,10 @@
 import json
 import os
 import secrets
+import socket
+import base64
+import struct
+import time
 import subprocess
 import sys
 import urllib.error
@@ -119,6 +123,56 @@ reply=node("/runtime/report",v2)
 check(reply["metrics_version"]==2 and 10<=reply["report_interval"]<=600 and reply["cache_ttl"]==max(300,reply["report_interval"]*3),"R4 native cadence and cache policy")
 observed=next(n["runtime"] for n in admin("/snell/product/index?limit=100")["nodes"] if n["node_id"]==a)
 check(observed["metrics"]==m and observed["online_users"]==2 and observed["connections"]==3,"R4 native metrics preserve IP users versus actual sessions and authorization")
+load={"cpu_basis_points":1250,"mem_used":1024,"mem_total":2048,"disk_used":4096,"disk_total":8192,
+      "component_cpu_basis_points":None,"component_rss_bytes":512,"child_processes":2}
+node("/machine/runtime",{"machine_id":machine+1,"runtime":load},403)
+node("/machine/runtime",{"machine_id":machine,"runtime":dict(load,mem_used=2049)},422)
+check(node("/machine/runtime",{"machine_id":machine,"runtime":load})["machine_id"]==machine,"R4 independent supervisor load accepted")
+ls=admin("/snell/product/machine/status?machine_id="+str(machine))["snell_load"]
+check(ls["cpu_basis_points"]==1250 and ls["component_cpu_basis_points"] is None and ls["component_rss_bytes"]==512,"R4 host and component CPU/RSS remain distinct")
+# Actual loopback Workerman WS, TLS termination is tested by the Go client
+# fixture. Standard-library masked frames avoid installing another package.
+def ws_open(query):
+    sock=socket.create_connection(("127.0.0.1",18089),timeout=3)
+    file=sock.makefile("rb")
+    key=base64.b64encode(secrets.token_bytes(16)).decode()
+    sock.sendall(("GET /api/v2/server/snell/native/watch?"+query+" HTTP/1.1\r\nHost: 127.0.0.1:18089\r\n"
+        "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: "+key+"\r\nAuthorization: Bearer "+token+"\r\n\r\n").encode())
+    status=file.readline();assert b"101" in status,status
+    while True:
+        line=file.readline()
+        if line in (b"",b"\r\n"):break
+    return sock,file
+def ws_read(file):
+    raw=file.read(2)
+    if len(raw)!=2:return None
+    op=raw[0]&15;n=raw[1]&127
+    if n==126:n=struct.unpack("!H",file.read(2))[0]
+    if n==127:n=struct.unpack("!Q",file.read(8))[0]
+    body=file.read(n)
+    return json.loads(body) if op==1 else None
+def ws_send(sock,obj):
+    payload=json.dumps(obj,separators=(",",":")).encode()
+    mask=secrets.token_bytes(4);n=len(payload)
+    header=bytes([0x81,0x80|n]) if n<126 else bytes([0x81,0xfe])+struct.pack("!H",n)
+    sock.sendall(header+mask+bytes(v^mask[i%4] for i,v in enumerate(payload)))
+sock,reader=ws_open("node_id="+str(a)+"&runtime=2")
+try:
+    check(ws_read(reader)["event"]=="ready","R4 actual Workerman v2 status handshake")
+    ws_send(sock,{"event":"node.status","data":dict(v2,online_users=1,connections=2,metrics=dict(m,active_connections=2))})
+    deadline=time.monotonic()+5
+    while True:
+        s=next(n["runtime"] for n in admin("/snell/product/index?limit=100")["nodes"] if n["node_id"]==a)
+        if s and s.get("transport")=="websocket":break
+        if time.monotonic()>deadline:raise AssertionError("Workerman runtime cache did not update")
+        time.sleep(.1)
+    check(s["online_users"]==1 and s["connections"]==2,"R4 WebSocket reaches same guarded runtime cache")
+    ws_send(sock,{"event":"node.status","data":dict(v2,node_id=b)})
+    while ws_read(reader) is not None:pass
+    check(next(n["runtime"] for n in admin("/snell/product/index?limit=100")["nodes"] if n["node_id"]==b) is None,"R4 WS foreign node cannot write metrics")
+finally:reader.close();sock.close()
+node("/runtime/report",v2)
+
 check(next(s for s in admin("/snell/product/context?kind=scope")["items"] if s["id"]==sid)["last_seen"]==before_runtime,"telemetry does not renew Scope heartbeat")
 subprocess.run(["php","panel/tests/native_http_fixture.php","verify-runtime","upstream-panel",str(path)],
     env=dict(os.environ,XSE_RUNTIME_TEST_NODE_ID=str(a)),check=True)
@@ -244,6 +298,7 @@ check(enabled["scope_id"]==sid and "token" not in enabled and node("/inventory")
       "R4 re-enable reuses existing scope and credential")
 check(next(n["runtime"] for n in admin("/snell/product/index?limit=100")["nodes"] if n["node_id"]==a) is None,
       "R4 re-enable cannot resurrect pre-disable telemetry")
+check(admin(detail+str(machine))["snell_load"] is None,"R4 generation fences old host observations too")
 node("/runtime/report",v2)
 node("/runtime/report",dict(v2,node_id=b))
 check(next(n["runtime"] for n in admin("/snell/product/index?limit=100")["nodes"] if n["node_id"]==b) is not None,"native Machine transition test starts with actual cached observation")

@@ -175,6 +175,7 @@ async function main(){
         assert.equal(await page.locator('#xsem-sid').textContent(),'SID:7');
         assert.equal(await page.locator('#xsem-cpu').textContent(),'0.0%');
         assert.match(await page.locator('#xsem-mem').textContent(),/256.00 MB/);
+        assert.match(await page.locator('#xsem-snell-host').textContent(),/暂无有效/);
         assert.match(await page.locator('#xsem-net').textContent(),/1.00 KB\/s/);
         assert.equal(await page.locator('#xsem-history-chart svg').count(),1);
         await page.locator('#xsem-history-ranges button[data-hours="24"]').click();

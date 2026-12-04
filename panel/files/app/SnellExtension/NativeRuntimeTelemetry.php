@@ -7,6 +7,7 @@ use App\Services\ServerService;
 use App\Utils\CacheKey;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 
 /** Observations only: never extend a grant, debit traffic or renew a Scope. */
 final class NativeRuntimeTelemetry
@@ -43,12 +44,52 @@ final class NativeRuntimeTelemetry
             ->where('product_retired_at',0)->pluck('node_id');
         foreach($nodes as $id)self::forgetNative((int)$id);
     }
-    public static function record(object $scope,Server $node,int $revision,int $users,int $connections,?array $metrics): array
+    /** Same authority for HTTP and opt-in WSS. Caller holds scope row lock. */
+    public static function acceptLocked(object $s,int $node,int $users,int $connections,?array $metrics,string $transport,?array $watch=null): array
+    {
+        abort_unless(NativeProductMachine::active($s),409,'Machine admission unavailable');
+        $b=DB::table('xse_native_nodes')->where('scope_id',$s->id)->where('node_id',$node)
+            ->where('product_managed',true)->where('enabled',true)->where('product_retired_at',0)->first();
+        abort_unless($b,404);
+        $n=Server::where('type','snell')->find($b->node_id);
+        abort_unless($n&&!$n->show&&!$n->enabled&&!$n->machine_id&&!$n->parent_id&&($n->protocol_settings['backend']??'')==='native_preview',409);
+        NativeProductMachine::assertPort($s,(int)$n->server_port,(int)$n->id);
+        abort_if(NativeProductPolicy::capped($n),409,'Node admission limit reached');
+        if($watch!==null){
+            abort_unless((int)$s->id===$watch['scope_id']&&(int)$s->runtime_generation===$watch['runtime_generation']&&
+                (int)$b->product_revision===$watch['runtime_revision']&&$watch['runtime_allowed'],409,'Watch generation changed');
+        }
+        return self::record($s,$n,(int)$b->product_revision,$users,$connections,$metrics,$transport);
+    }
+
+    /** Only negotiated node.status frames, no control/traffic/user commands. */
+    public static function watchReport(string $hash,int $node,array $watch,mixed $v): void
+    {
+        abort_unless(NativeWatchState::enabled()&&!NativeBillingMode::assertConfiguration()&&
+            is_array($v)&&count($v)===5&&($v['node_id']??null)===$node&&($v['metrics_version']??null)===2&&
+            is_int($v['online_users']??null)&&is_int($v['connections']??null)&&is_array($v['metrics']??null),422,'Invalid status frame');
+        $u=$v['online_users'];$c=$v['connections'];$m=$v['metrics'];
+        abort_unless(count($m)===4&&is_int($m['active_users']??null)&&is_int($m['active_connections']??null)&&
+            is_int($m['total_users']??null)&&is_bool($m['kernel_status']??null)&&$u>=0&&$u<=2000&&$c>=$u&&$c<=1000000&&
+            $m['active_users']>=0&&$m['active_users']<=$u&&$m['active_connections']===$c&&
+            $m['total_users']>=0&&$m['total_users']<=2000&&($m['kernel_status']||($c===0&&$m['total_users']===0)),422,'Invalid status metrics');
+        DB::transaction(function()use($hash,$node,$watch,$u,$c,$m){
+            $s=DB::table('xse_native_scopes')->where('token_hash',$hash)->where('enabled',true)->lockForUpdate()->first();
+            abort_unless($s,403);
+            // Independently bounded: 6 expected frames/minute/node, never
+            // consume the inventory, authorization, HTTP or billing bucket.
+            $key='snell-native:scope:'.(int)$s->id.':ws-runtime:'.$node;
+            abort_if(RateLimiter::tooManyAttempts($key,8),429,'Status rate limit');
+            RateLimiter::hit($key,60);
+            self::acceptLocked($s,$node,$u,$c,$m,'websocket',$watch);
+        },1);
+    }
+    public static function record(object $scope,Server $node,int $revision,int $users,int $connections,?array $metrics,string $transport='http'): array
     {
         $now=time();$interval=self::interval();
         $ttl=$metrics===null?self::LEGACY_TTL:self::ttl($interval);
         $v=['online_users'=>$users,'connections'=>$connections,'observed_at'=>$now,'metrics'=>$metrics,
-            'report_interval'=>$metrics===null?15:$interval,'cache_ttl'=>$ttl];
+            'report_interval'=>$metrics===null?15:$interval,'cache_ttl'=>$ttl,'transport'=>$transport];
         // Write the canonical native Metrics cache only for a complete v2
         // observation. No call to processTraffic or processAlive here.
         // DeviceState continues through the separate grant-checked adapter.

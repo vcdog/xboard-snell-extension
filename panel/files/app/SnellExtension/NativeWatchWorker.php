@@ -8,7 +8,8 @@ use Workerman\Timer;
 use Workerman\Worker;
 
 /**
- * Separate loopback-only, notification-only WS worker. Never joins the
+ * Separate loopback-only WS worker. Legacy mode is notification-only;
+ * explicitly negotiated runtime v2 accepts diagnostic status only. Never joins the
  * ordinary NodeRegistry, accepts a global server token or exposes a user
  * credential. An external TLS reverse proxy must route the exact path.
  */
@@ -37,17 +38,28 @@ final class NativeWatchWorker
             Timer::del($this->timers[$id]);unset($this->timers[$id]);
             try{
                 if(!$req instanceof Request||$req->path()!=='/api/v2/server/snell/native/watch'||
-                    !preg_match('/^node_id=([1-9][0-9]{0,17})$/D',$req->queryString(),$m)||
+                    !preg_match('/^node_id=([1-9][0-9]{0,17})(&runtime=2)?$/D',$req->queryString(),$m)||
                     !preg_match('/^Bearer ([a-f0-9]{64})$/D',(string)$req->header('authorization',''),$auth))
                     throw new \DomainException('Invalid watch handshake');
                 $hash=hash('sha256',$auth[1]);$node=(int)$m[1];
                 $state=NativeWatchState::inspect($hash,$node);
+                $runtime=isset($m[2]);
+                if($runtime&&!$state['runtime_allowed'])throw new \DomainException('Runtime watch unavailable');
                 $c->maxPackageSize=1024;
-                $this->clients[$id]=['conn'=>$c,'hash'=>$hash,'node'=>$node,'state'=>$state,'heartbeat'=>time(),'native_at'=>0.0];
+                $this->clients[$id]=['conn'=>$c,'hash'=>$hash,'node'=>$node,'state'=>$state,'heartbeat'=>time(),'native_at'=>0.0,'runtime'=>$runtime];
                 $this->send($c,'ready',$state);
             }catch(\Throwable $e){$c->close();}
         };
-        $w->onMessage=fn(TcpConnection $c,$data)=>$c->close(); // no client commands
+        $w->onMessage=function(TcpConnection $c,$data){
+            $watch=$this->clients[spl_object_id($c)]??null;
+            try{
+                if(!$watch||!$watch['runtime']||!is_string($data)||strlen($data)>1024)throw new \DomainException('Unexpected watch frame');
+                $frame=json_decode($data,true,16,JSON_THROW_ON_ERROR);
+                if(!is_array($frame)||count($frame)!==2||($frame['event']??null)!=='node.status'||!array_key_exists('data',$frame))
+                    throw new \DomainException('Unexpected watch event');
+                NativeRuntimeTelemetry::watchReport($watch['hash'],$watch['node'],$watch['state'],$frame['data']);
+            }catch(\Throwable $e){$c->close();}
+        };
         $w->onBufferFull=fn(TcpConnection $c)=>$c->close();
         $w->onClose=function(TcpConnection $c){
             $id=spl_object_id($c);
@@ -99,7 +111,9 @@ final class NativeWatchWorker
             if($nativeOnly&&$now-$watch['native_at']<1){$deferred[$watch['node']]=true;continue;}
             try{
                 $state=NativeWatchState::inspect($watch['hash'],$watch['node']);
-                if($state['scope_id']!==$watch['state']['scope_id'])throw new \DomainException('Scope changed');
+                if($state['scope_id']!==$watch['state']['scope_id']||($watch['runtime']&&
+                    (!$state['runtime_allowed']||$state['runtime_generation']!==$watch['state']['runtime_generation']||
+                     $state['runtime_revision']!==$watch['state']['runtime_revision'])))throw new \DomainException('Scope changed');
                 $changed=!hash_equals($watch['state']['fingerprint'],$state['fingerprint']);
                 if($nativeOnly||$changed||time()-$watch['heartbeat']>=5){
                     $this->send($c,$nativeOnly?'native.changed':($changed?'changed':'heartbeat'),$state);

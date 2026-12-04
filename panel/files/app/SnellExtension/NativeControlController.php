@@ -310,6 +310,20 @@ final class NativeControlController
         },3);
     }
     /** Bounded diagnostic sample: does not renew heartbeat, grants or settlement. */
+    public function machineRuntime(Request $r)
+    {
+        self::gate();abort_if(strlen($r->getContent())>4096,413);
+        $v=$r->validate(['machine_id'=>'required|integer|min:1','runtime'=>'required|array']);
+        $m=NativeMachineRuntime::validate($v['runtime']);
+        return DB::transaction(function()use($r,$v,$m){
+            $s=self::scope($r,'machine-runtime',12);
+            abort_unless($s->kind==='machine'&&NativeProductMachine::id($s)===(int)$v['machine_id']&&
+                DB::table('v2_server_machine')->where('id',$v['machine_id'])->exists(),403,'Machine identity mismatch');
+            // A paused supervisor is allowed to show diagnostic load; it
+            // cannot issue grants, renew a lease or alter native host stats.
+            return self::reply(NativeMachineRuntime::record($s,$m));
+        },1);
+    }
     public function runtimeReport(Request $r)
     {
         self::gate();
@@ -333,17 +347,9 @@ final class NativeControlController
         }
         return DB::transaction(function()use($r,$v,$users,$connections,$metrics){
             $s=self::scope($r,'runtime-telemetry',120);
-            abort_unless(NativeProductMachine::active($s),409,'Machine admission unavailable');
-            $b=DB::table('xse_native_nodes')->where('scope_id',$s->id)->where('node_id',$v['node_id'])
-                ->where('product_managed',true)->where('enabled',true)->where('product_retired_at',0)->first();
-            abort_unless($b,404);
-            $n=Server::where('type','snell')->find($b->node_id);
-            abort_unless($n&&!$n->show&&!$n->enabled&&!$n->machine_id&&!$n->parent_id&&($n->protocol_settings['backend']??'')==='native_preview',409);
-            NativeProductMachine::assertPort($s,(int)$n->server_port,(int)$n->id);
-            abort_if(NativeProductPolicy::capped($n),409,'Node admission limit reached');
-            $sample=NativeRuntimeTelemetry::record($s,$n,(int)$b->product_revision,$users,$connections,$metrics);
+            $sample=NativeRuntimeTelemetry::acceptLocked($s,(int)$v['node_id'],$users,$connections,$metrics,'http');
             // Keep the old strict Go decoder compatible: opt-in only.
-            return self::reply(['node_id'=>(int)$b->node_id,'observed_at'=>$sample['observed_at']]+
+            return self::reply(['node_id'=>(int)$v['node_id'],'observed_at'=>$sample['observed_at']]+
                 ($metrics===null?[]:['metrics_version'=>2,'report_interval'=>$sample['report_interval'],'cache_ttl'=>$sample['cache_ttl']]));
         },3);
     }

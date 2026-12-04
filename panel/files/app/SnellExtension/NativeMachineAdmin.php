@@ -61,6 +61,7 @@ final class NativeMachineAdmin
             'scope_id'=>$scope?(int)$scope->id:null,
             'snell_last_seen_at'=>$last,
             'snell_runtime_status'=>$state,
+            'snell_load'=>NativeMachineRuntime::read($scope),
             'installer_url'=>$enabled?self::INSTALLER:null,
         ];
     }
@@ -223,7 +224,7 @@ final class NativeMachineAdmin
                 ->leftJoin('xse_native_scopes as s','s.native_machine_id','=','m.id')
                 ->where('m.id','>',(int)($v['after']??0))->orderBy('m.id')->limit($limit+1)
                 ->get(['m.id','m.is_active','m.last_seen_at','s.id as scope_id','s.enabled as scope_enabled',
-                    's.machine_admission_enabled','s.last_seen']);
+                    's.machine_admission_enabled','s.last_seen','s.runtime_generation']);
             $more=$rows->count()>$limit;$rows=$rows->take($limit)->values();
             $ids=$rows->pluck('scope_id')->filter()->values()->all();
             $counts=[];$allCounts=[];
@@ -237,7 +238,7 @@ final class NativeMachineAdmin
             }
             $items=$rows->map(function($row)use($counts,$allCounts){
                 $scope=$row->scope_id===null?null:(object)['id'=>$row->scope_id,'enabled'=>$row->scope_enabled,
-                    'machine_admission_enabled'=>$row->machine_admission_enabled,'last_seen'=>$row->last_seen];
+                    'machine_admission_enabled'=>$row->machine_admission_enabled,'last_seen'=>$row->last_seen,'runtime_generation'=>$row->runtime_generation];
                 $result=self::state($row,$scope);
                 $result['snell_nodes_count']=$scope?(int)($counts[$scope->id]??0):0;
                 $result['unused_scope']=$scope===null||((int)$scope->last_seen===0&&(int)($allCounts[$scope->id]??0)===0);
