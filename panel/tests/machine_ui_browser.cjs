@@ -40,7 +40,7 @@ function nativeResult(data){return {status:'success',data};}
 async function main(){
     const browser=await chromium.launch({headless:true});
     try{
-        const page=await browser.newPage();
+        const page=await browser.newPage({viewport:{width:1440,height:1080},deviceScaleFactor:1});
         const errors=[];
         page.on('pageerror',error=>errors.push(error.message));
         page.on('dialog',d=>d.accept());
@@ -119,6 +119,16 @@ async function main(){
         assert.equal(await page.locator('#xse-product-open').isVisible(),false);
         await row('Existing').getByRole('button',{name:'详情'}).click();
         await waitText('xsem-nodes','VLESS fixture');await waitText('xsem-nodes','Snell fixture');await idle();
+        // Capture only synthetic detail, before any credential retrieval.
+        const evidenceDir=process.env.XSE_UI_SCREENSHOT_DIR;
+        if(evidenceDir){
+            fs.mkdirSync(evidenceDir,{recursive:true});
+            await page.locator('#xse-machine-preview').evaluate(d=>{d.scrollTop=0;});
+            await page.screenshot({path:path.join(evidenceDir,'machine-detail-top.png')});
+            await page.locator('#xse-machine-preview').evaluate(d=>{d.scrollTop=d.scrollHeight;});
+            await page.screenshot({path:path.join(evidenceDir,'machine-detail-bottom.png')});
+            await page.locator('#xse-machine-preview').evaluate(d=>{d.scrollTop=0;});
+        }
         assert.equal(await page.locator('#xsem-sid').textContent(),'SID:7');
         assert.equal(await page.locator('#xsem-cpu').textContent(),'0.0%');
         assert.match(await page.locator('#xsem-mem').textContent(),/256.00 MB/);

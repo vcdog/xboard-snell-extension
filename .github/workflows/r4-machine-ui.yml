@@ -24,4 +24,11 @@ jobs:
       - name: Run real Chromium with intercepted synthetic API
         run: |
           export NODE_PATH="$RUNNER_TEMP/xse-machine-ui/node_modules"
+          export XSE_UI_SCREENSHOT_DIR="$RUNNER_TEMP/xse-machine-ui-evidence"
           node panel/tests/machine_ui_browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: r4-machine-detail-visual-evidence
+          path: ${{ runner.temp }}/xse-machine-ui-evidence/*.png
+          if-no-files-found: error
