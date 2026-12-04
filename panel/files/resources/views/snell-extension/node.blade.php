@@ -9,12 +9,20 @@
       <label><span>类型</span><select id="xsen-type" aria-label="类型"></select></label>
       <label><span>服务器</span><select id="xsen-machine" aria-label="服务器"></select></label>
       <label><span>权限组</span><select id="xsen-group" aria-label="权限组"></select></label>
-      <button id="xsen-refresh" type="button">刷新</button><a href="#/server/manage?xse-native=1">原生批量操作 / 编辑排序 ↗</a>
+      <button id="xsen-refresh" type="button">刷新</button>
+      <select id="xsen-batch" aria-label="批量操作"><option value="">操作</option><option value="show">显示所选原生节点</option><option value="hide">隐藏所选原生节点</option></select><button id="xsen-batch-run" type="button">执行</button>
+      <button id="xsen-sort-edit" type="button">编辑排序</button><a href="#/server/manage?xse-native=1">更多原生操作 ↗</a>
     </div>
     <div class="xsen-scroll"><table><thead><tr><th><input id="xsen-all" type="checkbox" aria-label="选择当前页全部"></th><th><button type="button" id="xsen-sort-id">节点ID ↕</button></th><th>显隐</th><th>节点</th><th>部署方式</th><th>地址</th><th>在线人数</th><th>倍率</th><th>权限组</th><th>流量使用</th><th>操作</th></tr></thead><tbody id="xsen-rows"></tbody></table></div>
     <footer class="xsen-toolbar xsen-footer"><span id="xsen-count"></span><label>每页显示<select id="xsen-size"><option>10</option><option>20</option><option selected>50</option><option>100</option><option>500</option></select></label><span id="xsen-page"></span><button id="xsen-first" type="button" aria-label="跳转到第一页">«</button><button id="xsen-prev" type="button" aria-label="上一页">‹</button><button id="xsen-next" type="button" aria-label="下一页">›</button><button id="xsen-last" type="button" aria-label="跳转到最后一页">»</button></footer>
-    <small>UAT 统一节点预览：原生节点的完整编辑、复制、批量操作及排序仍由原生页面处理；Snell 操作使用独立生命周期接口。</small>
+    <small>原生节点支持显隐及批量显隐；Snell 订阅发布与接入启停独立。混合批量操作禁止；完整原生编辑、复制、删除及流量重置仍使用原生页面。</small>
   </div>
+  <section id="xsen-order-editor" hidden>
+    <div class="xsen-head"><h3>编辑排序</h3><button id="xsen-order-cancel" type="button">取消</button></div>
+    <p>调整全部未退役节点的统一顺序，不受当前筛选和分页影响；只修改展示排序，不改变显隐、接入或计费。</p>
+    <div class="xsen-scroll"><table><thead><tr><th>顺序</th><th>节点</th><th>类型</th><th>操作</th></tr></thead><tbody id="xsen-order-rows"></tbody></table></div>
+    <div class="xsen-actions"><button id="xsen-order-save" type="button" class="xsen-primary">保存排序</button></div>
+  </section>
   <section id="xsen-editor" hidden>
     <div class="xsen-head"><h3 id="xsen-editor-title">添加节点</h3><button id="xsen-cancel" type="button">取消</button></div>
     <form id="xsen-form" autocomplete="off">

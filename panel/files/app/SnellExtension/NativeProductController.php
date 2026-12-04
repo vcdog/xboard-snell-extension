@@ -87,6 +87,49 @@ final class NativeProductController
         return self::reply(['nodes'=>$rows,'next_after'=>$more?end($rows)['node_id']:null]);
     }
 
+    /**
+     * Reorder the visible native + managed non-retired catalog as one unit.
+     * Expected identity/type/sort/revision snapshots reject stale admin views.
+     * No changes to activation, subscription visibility, authorization or accounting.
+     */
+    public function sortCatalog(Request $r) {
+        self::gate();
+        abort_unless(filter_var(config('snell-extension.native_machine_integration',false),FILTER_VALIDATE_BOOLEAN),404);
+        $v=$r->validate([
+            'nodes'=>'required|array|min:1|max:1000',
+            'nodes.*.id'=>'required|integer|min:1|distinct',
+            'nodes.*.type'=>'required|string|max:32',
+            'nodes.*.sort'=>'present|nullable|integer',
+            'nodes.*.revision'=>'present|nullable|integer|min:1',
+        ]);
+        return DB::transaction(function()use($v){
+            // Lifecycle code locks binding before server. Do not acquire Scope
+            // locks after server locks; this operation only writes sort.
+            $bindings=DB::table('xse_native_nodes')->where('product_managed',true)
+                ->where('product_retired_at',0)->orderBy('node_id')->lockForUpdate()
+                ->get(['node_id','product_revision'])->keyBy('node_id');
+            $rows=DB::table('v2_server')->where(function($q)use($bindings){
+                $q->where('type','!=','snell')->orWhere(function($q)use($bindings){
+                    $q->where('type','snell')->whereIn('id',$bindings->keys()->all());
+                });
+            })->orderBy('id')->lockForUpdate()->get(['id','type','sort'])->keyBy('id');
+            abort_unless($rows->count()===count($v['nodes']),409,'Node catalog changed; refresh before sorting');
+            foreach($v['nodes'] as $entry){
+                $row=$rows->get((int)$entry['id']);
+                abort_unless($row&&$row->type===$entry['type'],409,'Node catalog identity changed');
+                $binding=$bindings->get((int)$entry['id']);
+                $revision=$row->type==='snell'?(int)$binding->product_revision:null;
+                $sort=$row->sort===null?null:(int)$row->sort;
+                abort_unless($sort===($entry['sort']===null?null:(int)$entry['sort'])&&
+                    $revision===($entry['revision']===null?null:(int)$entry['revision']),409,'Stale node catalog');
+            }
+            // Position only; do not touch retired or legacy extension nodes.
+            foreach(array_values($v['nodes']) as $i=>$entry)
+                DB::table('v2_server')->where('id',(int)$entry['id'])->update(['sort'=>$i+1]);
+            return self::reply(['updated'=>count($v['nodes'])]);
+        },3);
+    }
+
     private static function locked(array $v): array {
         $s=DB::table('xse_native_scopes')->where('id',$v['scope_id'])->lockForUpdate()->first();
         abort_unless($s&&($s->kind==='node'||($s->kind==='machine'&&NativeProductMachine::id($s)!==null)),404);

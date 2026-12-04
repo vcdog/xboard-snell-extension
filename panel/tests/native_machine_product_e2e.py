@@ -96,6 +96,27 @@ check(inv["nodes"]==[a,b] and inv["scope_id"]==sid and inv["kind"]=="machine" an
 g=snapshot(a)["users"]
 check(len(g)==1 and g[0]["id"]==14,"native group and synthetic billing allowlist retained")
 check(snapshot(b)["version"]==5,"independent node configuration")
+sort_path="/snell/product/sort"
+native_rows=admin("/server/manage/getNodes")["data"]
+ext_rows=admin("/snell/product/index?limit=100")["nodes"]
+before={row["node_id"]:(row["revision"],row["state"],row["published"],row["traffic_upload"],row["traffic_download"]) for row in ext_rows}
+order=[{"id":row["id"],"type":row["type"],"sort":row.get("sort"),"revision":None} for row in native_rows]
+order += [{"id":row["node_id"],"type":"snell","sort":row.get("sort"),"revision":row["revision"]} for row in ext_rows if row["state"]!="retired"]
+order.sort(key=lambda row:row["id"],reverse=True)
+call(ADMIN+sort_path,fixture["ordinary_token"],{"nodes":order},403)
+admin(sort_path,{"nodes":order[:-1]},409)
+wrong=[dict(row) for row in order]
+wrong[0]["type"]="wrong"
+admin(sort_path,{"nodes":wrong},409)
+check(admin(sort_path,{"nodes":order})["updated"]==len(order),"R4 mixed catalog sort is atomic")
+admin(sort_path,{"nodes":order},409)
+after_rows=admin("/snell/product/index?limit=100")["nodes"]
+check(all(row["sort"]==next(i+1 for i,entry in enumerate(order) if entry["id"]==row["node_id"])
+          for row in after_rows if row["state"]!="retired") and
+      before=={row["node_id"]:(row["revision"],row["state"],row["published"],row["traffic_upload"],row["traffic_download"]) for row in after_rows},
+      "R4 sorting preserves revision, visibility, lifecycle and traffic counters")
+admin("/server/manage/update",{"id":a,"show":1},422)
+admin("/server/manage/batchUpdate",{"ids":[a],"show":1},422)
 check(all(n["native_machine_id"]==machine for n in admin("/snell/product/index")["nodes"] if n["node_id"] in (a,b)),
       "admin inventory identifies native Machine")
 node_row=next(n for n in admin("/snell/product/index")["nodes"] if n["node_id"]==a)

@@ -13,6 +13,7 @@ def apply(patch):
             $router->post('/snell/product/create', [\\App\\SnellExtension\\NativeControlController::class, 'productCreate']);
             $router->post('/snell/product/edit', [\\App\\SnellExtension\\NativeProductController::class, 'editDraft']);
             $router->post('/snell/product/state', [\\App\\SnellExtension\\NativeProductController::class, 'state']);
+            $router->post('/snell/product/sort', [\\App\\SnellExtension\\NativeProductController::class, 'sortCatalog']);
             $router->post('/snell/product/publication', [\\App\\SnellExtension\\NativeProductController::class, 'publication']);
             $router->get('/snell/native/index', [\\App\\SnellExtension\\NativeControlController::class, 'index']);
             $router->post('/snell/native/scope/create', [\\App\\SnellExtension\\NativeControlController::class, 'createScope']);

@@ -23,3 +23,12 @@ test('creation requires existing active Machine, enabled Scope and admission',()
     assert.equal(ui.eligible([{...scope,machine_admission_enabled:false}],m).length,0);
     assert.equal(ui.eligible([scope],[{id:2,is_active:false}]).length,0);
 });
+
+test('sort snapshot covers all live nodes, preserves original values, rejects mixed native batch',()=>{
+    const native={id:37,type:'vless',sort:null,extension:false},snell={id:50,type:'snell',sort:2,extension:true,product:{revision:3,state:'enabled'}};
+    const retired={id:51,type:'snell',sort:4,extension:true,product:{revision:4,state:'retired'}};
+    const rows=[native,snell,retired],snapshot=ui.orderSnapshot(rows);
+    assert.deepEqual(snapshot,[{id:37,type:'vless',sort:null,revision:null},{id:50,type:'snell',sort:2,revision:3}]);
+    assert.deepEqual(ui.moveOrder(snapshot,1,-1).map(n=>n.id),[50,37]);assert.equal(snapshot[0].id,37);
+    assert.deepEqual(ui.nativeSelection(rows,new Set([37])),[37]);assert.throws(()=>ui.nativeSelection(rows,new Set([37,50])));
+});

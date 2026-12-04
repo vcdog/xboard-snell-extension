@@ -133,7 +133,7 @@ async function main(){
             await page.screenshot({path:path.join(process.env.XSE_UI_SCREENSHOT_DIR,'machine-management.png')});
         }
         assert.equal(await page.locator('#xse-product-open').isVisible(),false);
-        await row('Existing').getByRole('button',{name:'详情'}).click();
+        await row('Existing').getByRole('button',{name:'详情',exact:true}).click();
         await waitText('xsem-nodes','VLESS fixture');await waitText('xsem-nodes','Snell fixture');await idle();
         // Capture only synthetic detail, before any credential retrieval.
         const evidenceDir=process.env.XSE_UI_SCREENSHOT_DIR;
@@ -213,7 +213,7 @@ async function main(){
         await page.evaluate(()=>{location.hash='#/server/machine';});
         await waitText('xsem-list','Existing');await idle();
         rejectAuth=true;
-        await row('Existing').getByRole('button',{name:'详情'}).click();
+        await row('Existing').getByRole('button',{name:'详情',exact:true}).click();
         await waitText('xsem-notice','权限不足');await idle();
         assert.equal(await page.locator('#xsem-list tr').count(),0);
         assert.equal(await page.locator('#xsem-secrets').isVisible(),false);

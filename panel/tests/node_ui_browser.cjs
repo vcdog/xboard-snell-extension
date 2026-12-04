@@ -31,6 +31,17 @@ async function main(){
             if(api==='/server/machine/fetch'){await send({status:'success',data:machines});return;}
             if(api==='/snell/product/index'){await send({nodes:snell,next_after:null});return;}
             if(api==='/snell/product/context'){await send({items:url.searchParams.get('kind')==='group'?groups:scopes,next_after:null});return;}
+            if(api==='/server/manage/update'||api==='/server/manage/batchUpdate'){
+                const ids=body.ids??[body.id];
+                if(ids.some(id=>!native.some(n=>n.id===id))){await send({},422);return;}
+                for(const n of native.filter(n=>ids.includes(n.id)))n.show=!!body.show;
+                await send({status:'success',data:true});return;
+            }
+            if(api==='/snell/product/sort'){
+                const all=[...native.map(n=>({id:n.id,type:n.type,sort:n.sort,revision:null,ref:n})),...snell.filter(n=>n.state!=='retired').map(n=>({id:n.node_id,type:'snell',sort:n.sort,revision:n.revision,ref:n}))];
+                if(body.nodes.length!==all.length||body.nodes.some(e=>!all.some(n=>n.id===e.id&&n.type===e.type&&n.sort===e.sort&&n.revision===e.revision))){await send({},409);return;}
+                body.nodes.forEach((n,i)=>{all.find(x=>x.id===n.id).ref.sort=i+1;});await send({updated:all.length});return;
+            }
             if(api==='/snell/product/create'){
                 if(body.scope_id!==9){await send({},409);return;}
                 snell.push({...body,node_id:51,native_machine_id:2,public_port:String(body.port),state:'draft',revision:1,published:false,machine_admission_enabled:true,traffic_upload:'0',traffic_download:'0',sort:4});
@@ -59,6 +70,20 @@ async function main(){
             fs.mkdirSync(process.env.XSE_UI_SCREENSHOT_DIR,{recursive:true});
             await page.screenshot({path:path.join(process.env.XSE_UI_SCREENSHOT_DIR,'node-management.png')});
         }
+        await page.getByRole('switch',{name:'显示节点 Native VLESS'}).click();await wait('xsen-notice','节点显隐已更新');await idle();
+        assert.equal(native[0].show,false);assert.equal(snell[0].published,false);
+        await page.getByRole('checkbox',{name:'选择节点 37',exact:true}).check();
+        await page.getByRole('checkbox',{name:'选择节点 50',exact:true}).check();
+        await page.locator('#xsen-batch').selectOption('show');await page.locator('#xsen-batch-run').click();await wait('xsen-notice','纯原生节点');await idle();
+        assert.equal(calls.filter(c=>c.api==='/server/manage/batchUpdate').length,0);
+        await page.getByRole('checkbox',{name:'选择节点 50',exact:true}).uncheck();
+        await page.getByRole('checkbox',{name:'选择节点 38',exact:true}).check();
+        await page.locator('#xsen-batch-run').click();await wait('xsen-notice','批量显隐已更新');await idle();
+        assert.equal(native.every(n=>n.show),true);
+        await page.locator('#xsen-sort-edit').click();await page.locator('#xsen-order-editor').waitFor({state:'visible'});await idle();
+        await page.locator('#xsen-order-rows tr').filter({hasText:'Existing Snell'}).getByRole('button',{name:'上移'}).click();
+        await page.locator('#xsen-order-save').click();await wait('xsen-notice','排序已保存');await idle();
+        assert.equal(snell[0].sort,2);assert.equal(native[1].sort,3);
         await page.locator('#xsen-type').selectOption('snell');assert.equal(await page.locator('#xsen-rows tr').count(),1);
         await page.locator('#xsen-all').check();await wait('xsen-count','已选择 1 项');
         await page.locator('#xsen-type').selectOption('');await page.locator('#xsen-machine').selectOption('independent');
@@ -83,7 +108,7 @@ async function main(){
         await row('Renamed Snell fixture').getByRole('button',{name:'停止'}).click();await wait('xsen-notice','节点配置已更新');await idle();
         await row('Renamed Snell fixture').getByRole('button',{name:'退役'}).click();await wait('xsen-notice','节点配置已更新');await idle();
         assert.equal(snell.at(-1).state,'retired');
-        assert.ok(calls.filter(c=>c.body!==null).every(c=>c.api.startsWith('/snell/product/')));
+        assert.ok(calls.filter(c=>c.body!==null&&!c.api.startsWith('/snell/product/')).every(c=>['/server/manage/update','/server/manage/batchUpdate'].includes(c.api)&&(c.body.ids??[c.body.id]).every(id=>native.some(n=>n.id===id))));
         reject=true;await page.locator('#xsen-refresh').click();await wait('xsen-notice','权限不足');await idle();
         assert.equal(await page.locator('#xsen-rows tr').count(),0);
         await page.locator('#xsen-native').click();await page.locator('#xse-node-preview').waitFor({state:'hidden'});
