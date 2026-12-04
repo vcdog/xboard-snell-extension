@@ -26,3 +26,11 @@ Native node operations use existing authenticated Manage APIs and re-read curren
 The Chromium workflow captures synthetic top/bottom detail screenshots before credential retrieval and uploads them only on successful test completion (`r4-machine-detail-visual-evidence`). These are actual browser renders of the owned preview, not live UAT screenshots or the upstream React screen.
 
 See [R4.5 node-management UI reference and shared creation entry](DEV2-M6.9-R4-NODE-UI-PREVIEW.md). The Machine detail now links to the same opt-in node workspace with the selected SID when available; otherwise the original route remains.
+
+## Authenticated server-list comparison, 2026-12-04
+
+Both original UAT tabs were read in the connected browser. At that moment the original server page showed eight Machines, zero online, eight offline/unreachable, zero high-load and eight associated nodes; node management showed 33 nodes. The server list includes five summary cards, search, state/node filters, name/status/load/node-count/heartbeat/actions columns, SID and notes, CPU/MEM/DISK, heartbeat age and load-report age, details/edit/delete, and page-size/page-jump/navigation. No live mutation or credential retrieval was performed.
+
+The source-owned preview now restores the summary and table features. Its paginated admin-only Machine catalog supplements the existing native fetch with independent Scope state and non-retired managed Snell counts; no credential or installer field is returned. The single host identity is counted once, native and Snell node counts are added without double-counting. A configured and admission-enabled Snell heartbeat can mark a Machine online even if the native runtime is offline. Native heartbeat <=120s and fresh host metric >=80% are explicit preview conventions, not confirmed proprietary React constants; stale data never triggers high load. This does not infer listener health or Snell-only host resource metrics.
+
+Search, filters, sort, paging and details/edit are implemented; deletion links to the original page for an unbound Machine, and the preview disables its delete link for a bound Scope. Safe full Machine deletion/retirement, native selection/bulk parity and real pixel-level comparison remain open. The original native path remains available. The Chromium artifact gains `machine-management.png` using synthetic records only.

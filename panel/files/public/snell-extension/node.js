@@ -101,7 +101,7 @@
             const m=machines.find(m=>Number(m.id)===n.machine);
             const deployment=cell(tr,n.machine===null?'独立部署':m?.name??('SID:'+n.machine+'（记录不存在）'));
             if(n.extension){secondary(deployment,'xboard-node-snell');secondary(deployment,n.product.machine_admission_enabled===false?'接入关闭':'Scope '+n.product.scope_id);}
-            else if(n.machine!==null){secondary(deployment,m?.is_active?'原生 Machine':'服务器不可用');}
+            else if(n.machine!==null){const age=Date.now()/1000-Number(m?.last_seen_at||0);secondary(deployment,!m||!m.is_active?'服务器不可用':Number(m.last_seen_at)>0&&age>=-5&&age<=120?'服务器在线':Number(m.last_seen_at)>0?'服务器离线':'从未上报');}
             const address=cell(tr,n.host+':'+n.port);secondary(address,'(内部端口 '+n.internal+')');
             cell(tr,n.online===null?'—':n.online);cell(tr,n.rate?Number(n.rate).toFixed(2)+' x':'—');
             const group=cell(tr,'');for(const gid of n.groups)chip(group,groups.find(g=>Number(g.id)===gid)?.name??('#'+gid));

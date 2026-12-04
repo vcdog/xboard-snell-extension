@@ -49,3 +49,18 @@ test('history ordered and bounded with missing samples preserved',()=>{
     const rows=ui.historySeries([{recorded_at:9000,cpu:2,mem_total:0,mem_used:0},{recorded_at:9500,cpu:null},{recorded_at:100,cpu:9}],1,10000);
     assert.equal(rows.length,2);assert.equal(rows[0].mem,null);assert.equal(rows[1].cpu,null);assert.throws(()=>ui.historySeries([],48,10000));
 });
+
+test('one physical Machine with two runtimes is counted once; native-offline Snell-online remains online',()=>{
+    const now=10000,m={id:7,name:'fixture',is_active:true,last_seen_at:9000,servers_count:1,load_status:{cpu:90,updated_at:9000}};
+    const s={machine_id:7,scope_id:17,admission_available:true,snell_enabled:true,snell_runtime_status:'online',snell_last_seen_at:9990,snell_nodes_count:2};
+    const view=ui.machineView(m,s,now);
+    assert.equal(view.state,'online');assert.equal(view.nativeOnline,false);assert.equal(view.snellOnline,true);assert.equal(view.count,3);assert.equal(view.high,false);
+    assert.deepEqual(ui.summary([view]),{total:1,online:1,offline:0,high:0,nodes:3});
+    assert.equal(ui.machineView({...m,last_seen_at:9995,load_status:{cpu:80,updated_at:9995}},s,now).high,true);
+    assert.equal(ui.machineView({...m,is_active:false},s,now).state,'disabled');
+    assert.equal(ui.machineView({...m,last_seen_at:0},{...s,snell_last_seen_at:0,admission_available:false,snell_runtime_status:'never_seen'},now).state,'never');
+    assert.equal(ui.filterMachines([view],{nodes:'snell',search:'fixture'}).length,1);
+    assert.equal(ui.filterMachines([view],{state:'offline'}).length,0);
+    assert.equal(ui.relative(100,100+3*86400),'3d');
+    assert.throws(()=>ui.machineView(m,{...s,machine_id:8},now));
+});

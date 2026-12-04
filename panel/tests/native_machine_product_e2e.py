@@ -146,11 +146,22 @@ check(status["snell_enabled"] and status["scope_id"]==sid and
       [n["id"] for n in status["nodes"]]==[a,b],
       "R4 native Machine detail returns separate Snell state without credentials")
 call(ADMIN+detail+str(machine),fixture["ordinary_token"],expected=403)
+catalog_path="/snell/product/machine/catalog"
+call(ADMIN+catalog_path,fixture["ordinary_token"],expected=403)
+catalog=admin(catalog_path+"?after="+str(machine-1)+"&limit=1")
+entry=catalog["items"][0]
+check(entry["machine_id"]==machine and entry["scope_id"]==sid and entry["snell_nodes_count"]==2 and
+      "token" not in entry and "token_hash" not in entry and "installer_url" not in entry,
+      "R4 Machine catalog counts active and draft extension nodes without credential fields")
+admin(catalog_path+"?limit=101",expected=422)
 call(ADMIN+cap,fixture["ordinary_token"],{"machine_id":machine,"snell_enabled":False},403)
 disabled=admin(cap,{"machine_id":machine,"snell_enabled":False})
 check(not disabled["snell_enabled"] and not disabled["admission_available"] and disabled["scope_id"]==sid,
       "R4 disable preserves scope identity")
 check(node("/inventory")["nodes"]==[],"R4 disabled extension removes admission inventory")
+entry=admin(catalog_path+"?after="+str(machine-1)+"&limit=1")["items"][0]
+check(not entry["snell_enabled"] and entry["snell_nodes_count"]==2,
+      "R4 catalog preserves associated nodes after disabling admission")
 check(next(s for s in admin("/snell/product/context?kind=scope")["items"] if s["id"]==sid)["machine_admission_enabled"] is False,
       "R4 compatibility UI sees disabled admission separately from credential")
 snapshot(a,409)

@@ -63,7 +63,11 @@ async function main(){
             calls.push({api,body});
             const send=(data,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
             if(req.headers().authorization!==TOKEN||rejectAuth){await send({},403);return;}
-            if(api==='/server/machine/fetch'){await send(nativeResult([...machines.values()]));return;}
+            if(api==='/server/machine/fetch'){await send(nativeResult([...machines.values()].map(m=>({...m,servers_count:[...nativeNodes.values()].filter(n=>n.machine_id===m.id).length}))));return;}
+            if(api==='/snell/product/machine/catalog'){
+                const items=[...machines.values()].filter(m=>m.id>Number(url.searchParams.get('after'))).map(m=>({...states.get(m.id),snell_nodes_count:states.get(m.id)?.nodes.length??0}));
+                await send({items,next_after:null});return;
+            }
             if(api==='/server/machine/save'){
                 const id=body.id??nextId++,prior=states.get(id);
                 const m={id,name:body.name,notes:body.notes,is_active:body.is_active,servers_count:machines.get(id)?.servers_count??0,last_seen_at:0};
@@ -116,6 +120,18 @@ async function main(){
         await page.goto(ORIGIN+'/admin#/server/machine');
         await page.locator('#xse-machine-preview').waitFor({state:'visible'});
         await waitText('xsem-list','Existing');await idle();
+        assert.equal(await page.locator('#xsem-total').textContent(),'1');
+        assert.equal(await page.locator('#xsem-total-nodes').textContent(),'2');
+        assert.equal(await row('Existing').locator('td').nth(3).textContent().then(s=>s.includes('原生 1 · Snell 1')),true);
+        await page.locator('#xsem-filter-nodes').selectOption('empty');assert.equal(await page.locator('#xsem-list tr').count(),0);
+        await page.locator('#xsem-filter-nodes').selectOption('snell');assert.equal(await page.locator('#xsem-list tr').count(),1);
+        await page.locator('#xsem-filter-nodes').selectOption('');
+        await page.locator('#xsem-search').fill('missing fixture');assert.equal(await page.locator('#xsem-list tr').count(),0);
+        await page.locator('#xsem-search').fill('');
+        if(process.env.XSE_UI_SCREENSHOT_DIR){
+            fs.mkdirSync(process.env.XSE_UI_SCREENSHOT_DIR,{recursive:true});
+            await page.screenshot({path:path.join(process.env.XSE_UI_SCREENSHOT_DIR,'machine-management.png')});
+        }
         assert.equal(await page.locator('#xse-product-open').isVisible(),false);
         await row('Existing').getByRole('button',{name:'详情'}).click();
         await waitText('xsem-nodes','VLESS fixture');await waitText('xsem-nodes','Snell fixture');await idle();

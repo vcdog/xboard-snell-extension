@@ -126,6 +126,43 @@ final class NativeMachineAdmin
         return DB::transaction(fn()=>self::reply(self::setLocked((int)$v['machine_id'],(bool)$v['snell_enabled'])),3);
     }
 
+    /**
+     * Bounded Machine catalog supplement for the native fetch list.
+     * Never return credentials or count Snell nodes as native dispatcher nodes.
+     * One page query and one grouped count query, not one request per Machine.
+     */
+    public function catalog(Request $r): JsonResponse
+    {
+        self::gate();
+        $v=$r->validate(['after'=>'sometimes|integer|min:0','limit'=>'sometimes|integer|between:1,100']);
+        $limit=(int)($v['limit']??100);
+        return DB::transaction(function()use($v,$limit){
+            $rows=DB::table('v2_server_machine as m')
+                ->leftJoin('xse_native_scopes as s','s.native_machine_id','=','m.id')
+                ->where('m.id','>',(int)($v['after']??0))->orderBy('m.id')->limit($limit+1)
+                ->get(['m.id','m.is_active','m.last_seen_at','s.id as scope_id','s.enabled as scope_enabled',
+                    's.machine_admission_enabled','s.last_seen']);
+            $more=$rows->count()>$limit;$rows=$rows->take($limit)->values();
+            $ids=$rows->pluck('scope_id')->filter()->values()->all();
+            $counts=[];
+            if($ids){
+                $counts=DB::table('xse_native_nodes as b')->join('v2_server as n','n.id','=','b.node_id')
+                    ->whereIn('b.scope_id',$ids)->where('b.product_managed',true)->where('b.product_retired_at',0)
+                    ->where('n.type','snell')->groupBy('b.scope_id')
+                    ->selectRaw('b.scope_id, COUNT(*) as node_count')->pluck('node_count','scope_id')->all();
+            }
+            $items=$rows->map(function($row)use($counts){
+                $scope=$row->scope_id===null?null:(object)['id'=>$row->scope_id,'enabled'=>$row->scope_enabled,
+                    'machine_admission_enabled'=>$row->machine_admission_enabled,'last_seen'=>$row->last_seen];
+                $result=self::state($row,$scope);
+                $result['snell_nodes_count']=$scope?(int)($counts[$scope->id]??0):0;
+                unset($result['installer_url']);
+                return $result;
+            })->all();
+            return self::reply(['items'=>$items,'next_after'=>$more?end($items)['machine_id']:null]);
+        });
+    }
+
     /** Read-only, secret-free component status and extension-node inventory. */
     public function status(Request $r): JsonResponse
     {

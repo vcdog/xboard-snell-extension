@@ -2,17 +2,29 @@
 <link rel="stylesheet" href="/snell-extension/machine.css">
 <dialog id="xse-machine-preview" class="xse-machine" data-admin-base="/api/v2/{{ $secure_path }}">
   <header class="xsem-head">
-    <div><h2>服务器管理</h2><p>原生 Machine · Snell 扩展 · UAT 适配预览</p></div>
+    <div><h2>服务器管理</h2><p>用于查看服务器健康、负载与承载节点，并从运维视角快捷发起节点操作。</p></div>
     <a id="xsem-native" href="#/server/machine?xse-native=1">返回原生服务器管理</a>
   </header>
   <p id="xsem-notice" role="status" aria-live="polite"></p>
-  <section class="xsem-toolbar">
-    <button id="xsem-add" type="button">添加服务器</button>
-    <button id="xsem-refresh" type="button">刷新</button>
-    <span id="xsem-count"></span>
-  </section>
-  <div class="xsem-scroll">
-    <table><thead><tr><th>ID</th><th>服务器名称</th><th>启用</th><th>原生节点数</th><th>最近原生心跳</th><th>操作</th></tr></thead><tbody id="xsem-list"></tbody></table>
+  <div id="xsem-list-view">
+    <div class="xsem-summary">
+      <article><span>服务器总数</span><strong id="xsem-total">—</strong></article>
+      <article><span>在线服务器</span><strong id="xsem-online-count">—</strong></article>
+      <article><span>离线/失联</span><strong id="xsem-offline-count">—</strong></article>
+      <article><span>高负载</span><strong id="xsem-high-count">—</strong></article>
+      <article><span>节点数</span><strong id="xsem-total-nodes">—</strong></article>
+    </div>
+    <div class="xsem-toolbar xsem-list-toolbar">
+      <input id="xsem-search" aria-label="搜索服务器" placeholder="搜索服务器名称、SID 或备注">
+      <select id="xsem-filter-state" aria-label="状态"><option value="">状态</option><option value="online">在线</option><option value="offline">离线</option><option value="never">从未上报</option><option value="disabled">禁用</option><option value="high">高负载</option></select>
+      <select id="xsem-filter-nodes" aria-label="节点"><option value="">节点</option><option value="with">已承载</option><option value="empty">暂无承载</option><option value="snell">含 Snell 节点</option></select>
+      <button id="xsem-add" type="button">＋ 添加服务器</button><button id="xsem-refresh" type="button">刷新</button>
+    </div>
+    <div class="xsem-inline"><span class="xsem-chip" id="xsem-summary-online"></span><span class="xsem-chip" id="xsem-summary-high"></span></div>
+    <p class="xsem-list-help">适合集中查看服务器在线情况、承载节点数量与资源压力。任一已启用运行组件心跳在线即为在线；高负载暂按新鲜原生 CPU / 内存 / 磁盘任一项 ≥80% 判定。</p>
+    <div class="xsem-scroll xsem-list-table"><table><thead><tr><th><button type="button" data-sort="name">服务器名称 ↕</button></th><th><button type="button" data-sort="state">状态 ↕</button></th><th>负载</th><th>节点数</th><th><button type="button" data-sort="heartbeat">最后心跳 ↕</button></th><th>操作</th></tr></thead><tbody id="xsem-list"></tbody></table></div>
+    <div class="xsem-inline xsem-footer"><span id="xsem-count"></span><label>每页显示 <select id="xsem-size"><option selected>10</option><option>20</option><option>50</option><option>100</option><option>500</option></select></label><span>第</span><input id="xsem-page-input" type="number" min="1" value="1" aria-label="跳转页码"><span id="xsem-page"></span><button id="xsem-first" type="button" aria-label="跳转到第一页">«</button><button id="xsem-prev" type="button" aria-label="上一页">‹</button><button id="xsem-next" type="button" aria-label="下一页">›</button><button id="xsem-last" type="button" aria-label="跳转到最后一页">»</button></div>
+    <small>服务器总数按唯一 Machine 统计，不因 Snell Scope 增加。负载仅取主机原生采样，缺失数据不按 0 处理。原生删除请使用原生入口；绑定 Snell 的服务器需先完成安全退役。</small>
   </div>
   <section id="xsem-editor" hidden>
     <h3 id="xsem-editor-title">新建服务器</h3>
