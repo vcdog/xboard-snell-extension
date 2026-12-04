@@ -487,6 +487,40 @@ check(lookup(pn)["limit_reached"] and pn not in call(NODE+"/inventory",dst["snel
 check(call(NODE+"/snapshot",dst["snell"]["token"],{"node_id":pn,"nonce":secrets.token_hex(16),"billing":True})["users"]==[],"R4 capped snapshot revokes authorization")
 check(call(NODE+"/settle",dst["snell"]["token"],preport)["status"]=="duplicate","R4 capped node retains receipt replay")
 admin("/snell/product/edit",dict(policy_payload,node_id=pn,revision=2,transfer_enable="0"),409)
+# R4.8 used-node policy is never changed until the same Machine-wide
+# drain proof + full ledger audit succeeds. Cap increase restores admission.
+maint="/snell/product/maintenance"
+change={"scope_id":ts,"action":"policy","source_node_id":pn,"source_revision":2,"rate":"3.00",
+        "rate_time_enable":False,"rate_time_ranges":[],"transfer_enable":"0"}
+call(ADMIN+maint+"/begin",fixture["ordinary_token"],change,403)
+admin(maint+"/begin",dict(change,source_revision=99),409)
+admin(maint+"/begin",dict(change,rate="1.001"),422)
+op=admin(maint+"/begin",change)
+check(op["policy_before"]["rate"]=="1.00" and op["policy_after"]["rate"]=="3.00" and lookup(pn)["rate"]=="1.00",
+      "R4.8 proposal does not alter current policy")
+admin(maint+"/finish",{"scope_id":ts,"id":op["id"]},409)
+admin(maint+"/cancel",{"scope_id":ts,"id":op["id"]})
+check(lookup(pn)["rate"]=="1.00" and lookup(pn)["limit_reached"],"R4.8 cancellation preserves policy and counters")
+def apply_policy(payload):
+    op=admin(maint+"/begin",payload)
+    ch=call(NODE+"/maintenance/check",dst["snell"]["token"],{})
+    call(NODE+"/maintenance/ack",dst["snell"]["token"],{"challenge":ch["challenge"],"nodes":[
+        {"node_id":n,"pending_reports":0,"blocked_grants":0,"capture_sequence":1,"digest":"c"*64} for n in ch["node_ids"]]})
+    return admin(maint+"/finish",{"scope_id":ts,"id":op["id"]})
+result=apply_policy(change)
+check(result["policy_generation"]==1 and result["revision"]==3 and not result["limit_reached"] and lookup(pn)["traffic_upload"]=="1",
+      "R4.8 audited policy change preserves lifetime bytes")
+new_snapshot=call(NODE+"/snapshot",dst["snell"]["token"],{"node_id":pn,"nonce":secrets.token_hex(16),"billing":True})
+check(new_snapshot["users"][0]["grant_id"]!=psnap["users"][0]["grant_id"],"R4.8 new billing generation issues new grant")
+check(call(NODE+"/settle",dst["snell"]["token"],preport)["status"]=="duplicate","R4.8 old receipt replay remains idempotent")
+new_report=dict(preport,report_id=secrets.token_hex(16),grants={"14":new_snapshot["users"][0]["grant_id"]})
+check(call(NODE+"/settle",dst["snell"]["token"],new_report)["charged"],"R4.8 new grant charged at new policy")
+# Return to the exact old rate schedule but leave cap unlimited.
+restored=apply_policy(dict(change,source_revision=3,rate="1.00",rate_time_enable=True,rate_time_ranges=policy_payload["rate_time_ranges"]))
+again=call(NODE+"/snapshot",dst["snell"]["token"],{"node_id":pn,"nonce":secrets.token_hex(16),"billing":True})
+check(restored["policy_generation"]==2 and again["users"][0]["grant_id"] not in (psnap["users"][0]["grant_id"],new_snapshot["users"][0]["grant_id"]),
+      "R4.8 returning to historical rate never resurrects historical grant")
+check(call(NODE+"/settle",dst["snell"]["token"],preport)["status"]=="duplicate","R4.8 all historical receipts remain replayable")
 # R4.6 used Machine maintenance barrier, using synthetic trusted runtime proof.
 maint="/snell/product/maintenance"
 mop=admin(maint+"/begin",{"scope_id":ts,"action":"rotate"})
@@ -494,7 +528,7 @@ check(mop["state"]=="draining" and pn in mop["node_ids"],"R4 used scope drain st
 finish={"scope_id":ts,"id":mop["id"]}
 admin(maint+"/finish",finish,409)
 admin(cap,{"machine_id":dst["id"],"snell_enabled":True},409)
-admin("/snell/product/state",{"scope_id":ts,"node_id":pn,"revision":2,"action":"enable"},409)
+admin("/snell/product/state",{"scope_id":ts,"node_id":pn,"revision":4,"action":"enable"},409)
 check(call(NODE+"/inventory",dst["snell"]["token"],{})["nodes"]==[],"R4 maintenance fences admission")
 challenge=call(NODE+"/maintenance/check",dst["snell"]["token"],{})
 check(challenge["node_ids"]==mop["node_ids"] and challenge["challenge"],"R4 authenticated drain challenge")
@@ -534,6 +568,10 @@ confirm_maintenance(rotated["token"])
 admin(maint+"/finish",{"scope_id":ts,"id":ret["id"]})
 check(lookup(target)["state"]=="retired" and call(NODE+"/inventory",rotated["token"],{})["nodes"]==[] and
       call(NODE+"/settle",rotated["token"],preport)["status"]=="duplicate","R4 component retirement retains historical receipts and admission off")
+late=dict(preport,report_id=secrets.token_hex(16))
+late_result=call(NODE+"/settle",rotated["token"],late)
+check(late_result["status"]=="isolated" and late_result["isolated_users"]==[14] and not late_result["charged"],
+      "R4.8 late historical generation cannot be silently charged even after reverting rate")
 # Verify per-operation and per-scope Redis limiter isolation on a disposable Machine.
 machine2=admin("/server/machine/save",{"name":"isolated rate limit Machine"})["data"]["id"]
 scope2=admin("/snell/product/scope/create",{"name":"rate-limit isolation","kind":"machine","native_machine_id":machine2})

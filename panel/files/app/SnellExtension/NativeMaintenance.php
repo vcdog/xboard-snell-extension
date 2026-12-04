@@ -55,7 +55,9 @@ final class NativeMaintenance
             'node_ids'=>self::ids($op),'source_node_id'=>$op->source_node_id===null?null:(int)$op->source_node_id,
             'target_node_id'=>$op->target_node_id===null?null:(int)$op->target_node_id,
             'ack_at'=>(int)$op->ack_at,'proof_fresh'=>(int)$op->ack_at>0&&time()-(int)$op->ack_at<=self::PROOF_TTL,
-            'new_token_seen_at'=>(int)$op->new_token_seen_at];
+            'new_token_seen_at'=>(int)$op->new_token_seen_at]+
+            ($op->action==='policy'?['source_revision'=>(int)$op->source_revision,'policy_before'=>json_decode($op->policy_before,true,512,JSON_THROW_ON_ERROR),
+                'policy_after'=>json_decode($op->policy_after,true,512,JSON_THROW_ON_ERROR)]:[]);
     }
     private static function target(object $s,int $id,int $revision): array {
         abort_unless(NativeProductMachine::active($s),409,'Target Machine is not admitting');
@@ -73,12 +75,13 @@ final class NativeMaintenance
     }
     public function begin(Request $r) {
         self::gate();
-        $v=$r->validate(['scope_id'=>'required|integer|min:1','action'=>'required|in:rotate,retire,migrate',
-            'source_node_id'=>'required_if:action,migrate|integer|min:1','source_revision'=>'required_if:action,migrate|integer|min:1',
+        $v=$r->validate(['scope_id'=>'required|integer|min:1','action'=>'required|in:rotate,retire,migrate,policy',
+            'source_node_id'=>'required_if:action,migrate,policy|integer|min:1','source_revision'=>'required_if:action,migrate,policy|integer|min:1',
             'target_scope_id'=>'required_if:action,migrate|integer|min:1','target_node_id'=>'required_if:action,migrate|integer|min:1',
             'target_revision'=>'required_if:action,migrate|integer|min:1']);
+        $proposal=$v['action']==='policy'?NativeUsedPolicy::validate($r):null;
         $operator=(int)Auth::id();abort_unless($operator>0,403);
-        return DB::transaction(function()use($v,$operator){
+        return DB::transaction(function()use($v,$operator,$proposal){
             $sid=(int)$v['scope_id'];$migration=$v['action']==='migrate';
             $ids=[$sid];if($migration){abort_if((int)$v['target_scope_id']===$sid,422,'Different target Machine required');$ids[]=(int)$v['target_scope_id'];}
             sort($ids,SORT_NUMERIC);$scopes=[];foreach($ids as $id)$scopes[$id]=self::scope($id);
@@ -89,7 +92,16 @@ final class NativeMaintenance
                     (int)$b->product_revision===(int)$v['source_revision'],409,'Source used node changed');
                 self::target($scopes[(int)$v['target_scope_id']],(int)$v['target_node_id'],(int)$v['target_revision']);
             }
-            $id=DB::table('xse_native_maintenance')->insertGetId(['scope_id'=>$sid,'challenge'=>bin2hex(random_bytes(16)),
+            $policyFields=[];
+            if($proposal!==null){
+                [$b,$n]=NativeUsedPolicy::locked($s,(int)$v['source_node_id'],(int)$v['source_revision']);
+                $before=NativeUsedPolicy::current($n);
+                NativeUsedPolicy::candidate($b,$n,$proposal);
+                abort_if($before===$proposal,422,'No billing policy change');
+                $policyFields=['source_node_id'=>(int)$n->id,'source_revision'=>(int)$b->product_revision,
+                    'policy_before'=>json_encode($before,JSON_THROW_ON_ERROR),'policy_after'=>json_encode($proposal,JSON_THROW_ON_ERROR)];
+            }
+            $id=DB::table('xse_native_maintenance')->insertGetId($policyFields+['scope_id'=>$sid,'challenge'=>bin2hex(random_bytes(16)),
                 'action'=>$v['action'],'state'=>'draining','node_ids'=>json_encode($used,JSON_THROW_ON_ERROR),
                 'source_node_id'=>$migration?(int)$v['source_node_id']:null,'target_scope_id'=>$migration?(int)$v['target_scope_id']:null,
                 'target_node_id'=>$migration?(int)$v['target_node_id']:null,'target_revision'=>$migration?(int)$v['target_revision']:null,
@@ -188,6 +200,7 @@ final class NativeMaintenance
             abort_unless($op->state==='ready'&&time()-(int)$op->ack_at<=self::PROOF_TTL&&(int)$op->ack_at>0&&
                 self::nodes($s)===self::ids($op),409,'Fresh complete node drain proof required');
             self::audit($s,self::ids($op));
+            if($op->action==='policy')return self::reply(NativeUsedPolicy::finish($s,$op));
             if($op->action==='rotate'){
                 $token=bin2hex(random_bytes(32));
                 DB::table('xse_native_scopes')->where('id',$sid)->update(['token_hash'=>hash('sha256',$token)]);

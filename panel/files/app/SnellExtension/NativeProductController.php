@@ -70,7 +70,7 @@ final class NativeProductController
             ->join('v2_server as n','n.id','=','b.node_id')->where('b.product_managed',true)
             ->where('n.type','snell')->where('b.node_id','>',(int)($v['after']??0))->orderBy('b.node_id')->limit($limit+1)
             ->get(['b.node_id','b.scope_id','b.enabled','b.billing_enabled','b.product_revision','b.product_activated_at',
-                'b.product_retired_at','b.product_ingress','b.product_publish','b.product_ready_at','s.enabled as scope_enabled','s.last_seen','s.runtime_generation','s.native_machine_id','n.name','n.host','n.server_port','n.group_ids',
+                'b.policy_generation','b.product_retired_at','b.product_ingress','b.product_publish','b.product_ready_at','s.enabled as scope_enabled','s.last_seen','s.runtime_generation','s.native_machine_id','n.name','n.host','n.server_port','n.group_ids',
                 'n.rate','n.protocol_settings','n.port as public_port','n.sort','n.u','n.d','n.tags','n.code','n.transfer_enable','n.rate_time_enable','n.rate_time_ranges','s.machine_admission_enabled',
                 'm.is_active as native_machine_active','ur.sequence as usage_sequence','ur.baseline_upload','ur.baseline_download','ur.recorded_at as usage_reset_at']);
         $more=$rows->count()>$limit;
@@ -88,7 +88,7 @@ final class NativeProductController
                 'code'=>$row->code,'transfer_enable'=>(string)($row->transfer_enable??0),'limit_reached'=>NativeProductPolicy::capped($row),
                 'rate_time_enable'=>(bool)$row->rate_time_enable,'rate_time_ranges'=>json_decode($row->rate_time_ranges??'[]',true,512,JSON_THROW_ON_ERROR)??[],
                 'version'=>(int)$settings['version'],'mode'=>(string)$settings['mode'],
-                'revision'=>(int)$row->product_revision,'state'=>$row->product_retired_at?'retired':($row->enabled?'enabled':($row->product_activated_at?'stopped':'draft')),
+                'revision'=>(int)$row->product_revision,'policy_generation'=>(int)$row->policy_generation,'state'=>$row->product_retired_at?'retired':($row->enabled?'enabled':($row->product_activated_at?'stopped':'draft')),
                 'scope_enabled'=>(bool)$row->scope_enabled,'last_snapshot_at'=>(int)$row->last_seen,
                 'runtime'=>NativeRuntimeTelemetry::read((int)$row->scope_id,(int)$row->node_id,(int)$row->product_revision,(int)$row->runtime_generation,
                     (bool)$row->enabled&&!(bool)$row->product_retired_at&&(bool)$row->scope_enabled&&(bool)$row->machine_admission_enabled&&(bool)$row->native_machine_active&&!NativeProductPolicy::capped($row)),

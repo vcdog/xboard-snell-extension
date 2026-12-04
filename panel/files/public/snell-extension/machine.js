@@ -391,9 +391,13 @@
         $('maint-cancel').hidden=!op||op.state==='rotated';
         $('maint-reissue').hidden=!op||op.state!=='rotated'||!!op.new_token_seen_at;
         $('maint-finish').disabled=!op||!(op.state==='ready'&&op.proof_fresh||op.state==='rotated'&&op.new_token_seen_at);
-        $('maint-finish').textContent=op?.action==='migrate'?'确认迁移并激活目标':op?.state==='rotated'?'恢复原接入状态':'完成维护';
+        $('maint-finish').textContent=op?.action==='policy'?'确认应用新计费策略':op?.action==='migrate'?'确认迁移并激活目标':op?.state==='rotated'?'恢复原接入状态':'完成维护';
         $('maintenance-state').textContent=!op?'无待处理任务':({draining:'等待节点排空',ready:op.proof_fresh?'节点证据就绪':'证据过期，等待重新确认',rotated:'等待新 Token 认证'}[op.state]??op.state);
         $('maintenance-note').textContent=op?'任务 #'+op.id+' · '+op.action+' · 历史账本 '+op.node_ids.length+' 个'+(op.target_node_id?' · 目标节点 #'+op.target_node_id:''):'安全维护在真实节点确认与面板账单审计通过后才允许完成。';
+        if(op?.action==='policy'&&op.policy_before&&op.policy_after){
+            const describe=p=>'倍率 '+p.rate+' / 流量上限 '+p.transfer_enable+' 字节 / 分时 '+(p.rate_time_enable?p.rate_time_ranges.map(r=>r.start+'-'+r.end+':'+r.rate).join('，'):'关闭');
+            $('maintenance-note').textContent+=' · 节点 #'+op.source_node_id+'；原策略：'+describe(op.policy_before)+'；新策略：'+describe(op.policy_after);
+        }
     }
     async function beginMaintenance(action){
         if(!detailState?.scope_id||detailState.maintenance)throw Error('请刷新维护状态');
@@ -404,7 +408,7 @@
     async function finishMaintenance(reissue=false){
         const s=detailState,op=s?.maintenance;
         if(!op||!selected)throw Error('请刷新维护任务');
-        if(!window.confirm(reissue?'补发将使刚签发但未认证的 Token 失效，继续？':op.action==='migrate'?'确认旧节点账本排空后退役并激活目标？':'确认完成维护？'))return;
+        if(!window.confirm(reissue?'补发将使刚签发但未认证的 Token 失效，继续？':op.action==='migrate'?'确认旧节点账本排空后退役并激活目标？':op.action==='policy'?'确认账本审计通过后应用新倍率/流量上限并恢复原接入？':'确认完成维护？'))return;
         const mid=selected,hours=historyHours;
         const r=await request('/snell/product/maintenance/finish',{scope_id:positive(s.scope_id),id:positive(op.id),reissue,activate_target:op.action==='migrate'});
         if(r.state==='rotated'){

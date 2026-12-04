@@ -65,7 +65,7 @@
     const dialog=document.getElementById('xse-node-preview');
     if(!dialog||location.origin!==ORIGIN)return;
     const $=n=>document.getElementById('xsen-'+n),form=$('form');
-    let epoch=0,abort=null,busy=false,rows=[],machines=[],groups=[],scopes=[],page=1,sort=0,selection=new Set(),editing=null,copying=null,relocating=false,metadata=null,migrating=null,order=[];
+    let epoch=0,abort=null,busy=false,rows=[],machines=[],groups=[],scopes=[],page=1,sort=0,selection=new Set(),editing=null,copying=null,relocating=false,metadata=null,migrating=null,policyEditing=null,order=[];
     const live=()=>dialog.open&&parseRoute(location.origin,location.hash)!==null;
     const notice=s=>{$('notice').textContent=s;};
     async function request(route,data){
@@ -159,6 +159,7 @@
                 const p=n.product;
                 if(p.state==='draft')button(actions,'编辑',()=>openEditor(n));
                 if(p.state!=='retired')button(actions,'名称及标签',()=>openMetadata(n));
+                if(n.machine!==null&&!p.ingress_preview&&['enabled','stopped'].includes(p.state))button(actions,'安全计费变更',()=>openPolicy(n));
                 if(p.state!=='retired'&&Number.isSafeInteger(p.usage_reset_sequence)&&!n.usage?.conflict)button(actions,'重置统计',()=>resetUsage(n));
                 if(n.machine!==null&&!p.ingress_preview&&p.state!=='retired'){
                     button(actions,'复制',()=>openCopy(n,false));
@@ -177,7 +178,7 @@
         const {result,shown}=selectedRows();$('count').textContent='已选择 '+selection.size+' 项，共 '+result.length+' 项';
         $('all').checked=shown.length>0&&shown.every(n=>selection.has(n.id));$('all').indeterminate=shown.some(n=>selection.has(n.id))&&!$('all').checked;
     }
-    function resetEditor(){closeMetadata();closeMigration();editing=null;copying=null;relocating=false;form.reset();$('editor').hidden=true;$('list').hidden=false;$('copy-note').hidden=true;}
+    function resetEditor(){closeMetadata();closeMigration();closePolicy();editing=null;copying=null;relocating=false;form.reset();$('editor').hidden=true;$('list').hidden=false;$('copy-note').hidden=true;}
     function closeOrder(){order=[];$('order-editor').hidden=true;$('order-rows').replaceChildren();$('list').hidden=false;}
     function renderOrder(){
         const body=$('order-rows');body.replaceChildren();
@@ -269,6 +270,23 @@
             target_scope_id:id(target.product.scope_id),target_node_id:target.id,target_revision:id(target.product.revision)});
         closeMigration();$('list').hidden=false;await refresh();notice('迁移维护已启动，请在源服务器详情中查看并完成');
     }));
+    function closePolicy(){policyEditing=null;$('policy-form').reset();$('policy-editor').hidden=true;}
+    function openPolicy(n){
+        resetEditor();closeOrder();policyEditing=n.product;
+        const e=$('policy-form').elements,p=policyEditing;
+        $('policy-node').textContent='#'+n.id+' '+n.name;
+        e.rate.value=p.rate;e.transfer_enable.value=p.transfer_enable??'0';e.rate_time_enable.checked=!!p.rate_time_enable;
+        e.rate_time_ranges.value=(p.rate_time_ranges??[]).map(r=>r.start+'-'+r.end+','+r.rate).join('\n');
+        $('list').hidden=true;$('policy-editor').hidden=false;
+    }
+    $('policy-cancel').addEventListener('click',()=>{if(!busy){closePolicy();$('list').hidden=false;}});
+    $('policy-form').addEventListener('submit',e=>{e.preventDefault();task(async()=>{
+        const p=policyEditing;if(!p)throw Error('请重新选择节点');
+        const fields=$('policy-form').elements,proposal=readBillingFields(fields);
+        if(!window.confirm('将暂停本机全部 Snell 节点。只有账本排空及审计通过后才会应用新计费参数，原生节点不受影响。'))return;
+        await product('/maintenance/begin',{scope_id:id(p.scope_id),source_node_id:id(p.node_id),source_revision:id(p.revision),action:'policy',rate:fields.rate.value,...proposal});
+        closePolicy();$('list').hidden=false;await refresh();notice('计费变更维护已启动，请在服务器详情确认审计后应用');
+    });});
     function closeMetadata(){
         metadata=null;$('meta-form').reset();$('meta-editor').hidden=true;
     }
@@ -313,8 +331,8 @@
         form.elements.rate_time_enable.checked=!!p.rate_time_enable;
         form.elements.rate_time_ranges.value=(p.rate_time_ranges??[]).map(r=>r.start+'-'+r.end+','+r.rate).join('\n');
     }
-    function advanced(){
-        const e=form.elements,enabled=e.rate_time_enable.checked;
+    function readBillingFields(e){
+        const enabled=e.rate_time_enable.checked;
         const ranges=e.rate_time_ranges.value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean).map(s=>{
             const m=s.match(/^(\d{2}:\d{2})-(\d{2}:\d{2}),(\d{1,3}(?:\.\d{1,2})?)$/);
             if(!m)throw Error('分时倍率格式错误，请使用 HH:MM-HH:MM,倍率');
@@ -322,8 +340,9 @@
         });
         if(!/^\d+$/.test(e.transfer_enable.value)||BigInt(e.transfer_enable.value)>9223372036854775807n)throw Error('流量上限字节数无效');
         if(enabled&&!ranges.length||!enabled&&ranges.length)throw Error('请核对分时倍率开关及时间段');
-        return {code:e.code.value.trim()||null,transfer_enable:e.transfer_enable.value,rate_time_enable:enabled,rate_time_ranges:ranges};
+        return {transfer_enable:e.transfer_enable.value,rate_time_enable:enabled,rate_time_ranges:ranges};
     }
+    function advanced(){return {code:form.elements.code.value.trim()||null,...readBillingFields(form.elements)};}
     async function openCopy(n,move){
         if(!n.extension||n.machine===null||n.product.ingress_preview||n.product.state==='retired'||move&&n.product.state!=='draft')throw Error('节点不支持此操作');
         await openEditor(null,n.machine);

@@ -806,5 +806,17 @@ try{$usage->down();}
 catch(RuntimeException $e){if(str_contains($e->getMessage(),'Refusing to discard node usage reset audit evidence'))$blocked=true;else throw $e;}
 check($blocked&&Schema::hasTable('xse_native_usage_resets')&&$evidence()===$beforeUpgrade&&
     DB::table('v2_server')->where('id',11)->first(['u','d'])==$counterBefore,'R4 usage reset audit survives rollback refusal; billing unchanged');
+// Additive policy generation migration against populated multi-engine ledger.
+$maintenance=require $argv[1].'/database/migrations/2026_12_04_000022_create_xse_native_maintenance.php';
+$maintenance->up();
+$policyMigration=require $argv[1].'/database/migrations/2026_12_04_000024_add_xse_billing_policy_generation.php';
+$policyMigration->up();
+check((int)DB::table('xse_native_nodes')->where('node_id',11)->value('policy_generation')===0&&
+    !DB::table('xse_native_billing_grants')->where('policy_generation','!=',0)->exists(),'R4.8 existing grants default to original generation');
+$policyMigration->down();$policyMigration->up();
+DB::table('xse_native_nodes')->where('node_id',11)->update(['policy_generation'=>1]);
+$blocked=false;
+try{$policyMigration->down();}catch(RuntimeException $e){if(str_contains($e->getMessage(),'Refusing to discard billing policy generation'))$blocked=true;else throw $e;}
+check($blocked&&Schema::hasColumn('xse_native_billing_grants','policy_generation'),'R4.8 rollback refuses loss of policy generation');
 echo "PASS $driver transactional billing suite\n";
 if($driver==='mysql'){echo "PASS actual database version $version\n";}

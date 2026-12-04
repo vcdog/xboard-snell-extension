@@ -29,6 +29,17 @@
     <label>目标草稿<select id="xsen-migrate-target"></select></label>
     <button id="xsen-migrate-begin" type="button" class="xsen-primary">启动迁移维护</button>
   </section>
+  <section id="xsen-policy-editor" hidden>
+    <div class="xsen-head"><h3>已使用节点安全计费变更</h3><button id="xsen-policy-cancel" type="button">取消</button></div>
+    <p id="xsen-policy-node"></p><p>变更将暂停该 Machine 的全部 Snell 节点。旧账单及历史 Grant 保留；必须等待真实节点排空并在服务器详情确认，才应用新策略。</p>
+    <form id="xsen-policy-form" autocomplete="off">
+      <label>固定倍率<input name="rate" type="number" min="0.01" max="100" step="0.01" required></label>
+      <label>累计流量上限（字节，0 为不限）<input name="transfer_enable" type="text" inputmode="numeric" pattern="[0-9]+" required></label>
+      <label><input name="rate_time_enable" type="checkbox">启用分时倍率</label>
+      <label>分时倍率（每行 HH:MM-HH:MM,倍率）<textarea name="rate_time_ranges" rows="4"></textarea></label>
+      <button type="submit" class="xsen-primary">申请排空及计费变更</button>
+    </form>
+  </section>
   <section id="xsen-meta-editor" hidden>
     <div class="xsen-head"><h3>编辑节点名称及标签</h3><button id="xsen-meta-cancel" type="button">取消</button></div>
     <p>仅修改展示信息，不改变接入、权限组、倍率、协议、端口或计费。使用流量插件的已激活节点需额外审核。</p>

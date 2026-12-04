@@ -63,6 +63,11 @@ final class NativeBilling
         self::requireStatPrecision($policy['rate_units']);
         return $policy;
     }
+    /** Preflight every configured schedule rate, not only the current minute. */
+    public static function validateUsedPolicy(object $binding,Server $node,array $ranges): void {
+        self::requireGate($binding,$node);
+        foreach($ranges as $r)self::requireStatPrecision(self::rateUnits((string)$r['rate']));
+    }
     private static function requireStatPrecision(int $units): void {
         if(DB::connection()->getDriverName()==='mysql'&&$units%100!==0){
             // Older deployed DECIMAL columns may silently round server_rate.
@@ -79,6 +84,7 @@ final class NativeBilling
         return NativeBillingMode::compatibleUserLocked((int)$u->id)
             &&(int)$g->user_id===(int)$u->id&&(int)$g->node_id===(int)$n->id
             &&$g->user_generation===null&&$g->node_generation===null
+            &&(int)($g->policy_generation??0)===(int)(DB::table('xse_native_nodes')->where('node_id',$n->id)->first()->policy_generation??0)
             &&($g->settlement_policy_hash??null)===$policy['policy_hash']
             &&(int)$g->rate_units===$policy['base_units']
             &&is_string($g->period_hash)&&hash_equals($g->period_hash,self::period($u));
@@ -126,6 +132,8 @@ final class NativeBilling
             $identity=['v2',(int)$binding->scope_id,(int)$binding->node_id,$uid,$period,$units];
             if($fence){$identity[0]='v3';$identity[]=$userGeneration;$identity[]=$nodeGeneration;}
             elseif($policy['policy_hash']!==null){$identity[0]='v4';$identity[]=$policy['policy_hash'];}
+            $policyGeneration=(int)($binding->policy_generation??0);
+            if($policyGeneration>0){$identity[0]='v5';$identity[]=$policyGeneration;}
             $id=hash('sha256',implode(':',$identity));
             $reserved=$strict&&NativeQuotaReservation::requiredLocked($uid);
             if($reserved!==$reservationCapable)continue; // dedicated quota-only contract
@@ -134,7 +142,8 @@ final class NativeBilling
                 if(DB::table('xse_native_billing_grants')->where('node_id',$binding->node_id)->count()>=100000)throw new \OverflowException('Grant capacity exhausted');
                 DB::table('xse_native_billing_grants')->insert(['grant_id'=>$id,'scope_id'=>$binding->scope_id,'node_id'=>$binding->node_id,
                     'user_id'=>$uid,'epoch_hash'=>$epoch,'period_hash'=>$period,'rate_units'=>$units,'created_at'=>time(),
-                    'user_generation'=>$userGeneration,'node_generation'=>$nodeGeneration,'settlement_policy_hash'=>$policy['policy_hash']]);
+                    'user_generation'=>$userGeneration,'node_generation'=>$nodeGeneration,'settlement_policy_hash'=>$policy['policy_hash']]+
+                    ($policyGeneration>0?['policy_generation'=>$policyGeneration]:[]));
             }
             if($reserved){
                 $g=DB::table('xse_native_billing_grants')->where('grant_id',$id)->lockForUpdate()->first();
@@ -235,7 +244,8 @@ final class NativeBilling
             if(!$fence&&($userGeneration!==null||$gUser!==null||$gNode!==null))
                 throw new \DomainException('Cannot disable an active period fence');
             $wrongGeneration=$fence&&($gUser===null||$gNode===null||$userGeneration!==$gUser||$nodeGeneration!==$gNode);
-            $conflict=$staged||$wrongGeneration||!$u||(int)$g->rate_units!==$policy['base_units']||
+            $conflict=$staged||$wrongGeneration||!$u||(int)($g->policy_generation??0)!==(int)($b->policy_generation??0)||
+                (int)$g->rate_units!==$policy['base_units']||
                 ($g->settlement_policy_hash??null)!==$policy['policy_hash']||
                 !(($g->period_hash??null)!==null?hash_equals($g->period_hash,self::period($u)):hash_equals($g->epoch_hash,self::epoch($u)));
             if($conflict){
