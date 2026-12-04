@@ -45,7 +45,7 @@
       <small id="xsem-add-node-note">新增节点暂返回原生页面，请选择当前 SID 的服务器。</small>
     </article>
     <div class="xsem-load-grid">
-      <article class="xsem-card"><div class="xsem-head"><h4>负载趋势</h4><div class="xsem-inline" id="xsem-history-ranges" aria-label="负载趋势时间范围"><button type="button" data-hours="1" aria-pressed="false">1h</button><button type="button" data-hours="6" aria-pressed="true">6h</button><button type="button" data-hours="12" aria-pressed="false">12h</button><button type="button" data-hours="24" aria-pressed="false">24h</button></div></div>
+      <article class="xsem-card"><div class="xsem-head"><h4>原生主机负载趋势</h4><div class="xsem-inline" id="xsem-history-ranges" aria-label="负载趋势时间范围"><button type="button" data-hours="1" aria-pressed="false">1h</button><button type="button" data-hours="6" aria-pressed="true">6h</button><button type="button" data-hours="12" aria-pressed="false">12h</button><button type="button" data-hours="24" aria-pressed="false">24h</button></div></div>
         <p id="xsem-history-status" role="status"></p><div id="xsem-history-chart" class="xsem-chart"></div><small id="xsem-history-legend" hidden>CPU（蓝） · 内存（绿） · 磁盘（橙） · 占用率 %</small>
       </article>
       <article class="xsem-card"><h4>负载</h4>
@@ -66,6 +66,13 @@
     <article class="xsem-card" id="xsem-snell-load-card" hidden>
       <h4>Snell 监督进程负载</h4>
       <p id="xsem-snell-host"></p><p id="xsem-snell-component"></p><small id="xsem-snell-load-freshness"></small>
+      <p id="xsem-snell-history-status" role="status"></p>
+      <div class="xsem-load-grid">
+        <div><h4>Snell 主机历史</h4><div id="xsem-snell-host-chart" class="xsem-chart"></div><small>CPU（蓝） · 内存（绿） · 状态文件系统（橙）</small></div>
+        <div><h4>Snell 组件 CPU 历史</h4><div id="xsem-snell-cpu-chart" class="xsem-chart"></div><small>占整机 CPU 容量 %</small></div>
+        <div><h4>Snell 组件 RSS 历史</h4><div id="xsem-snell-rss-chart" class="xsem-chart"></div><small>监督进程及子进程 RSS 合计（MiB）</small></div>
+      </div>
+      <small>历史范围与上方 1h / 6h / 12h / 24h 一致。每分钟保留最后一次有效采样，跨维护代际和采样中断不连线。</small>
       <small>主机 CPU/内存只选一个来源，不叠加；Snell RSS 为监督进程与子进程 RSS 之和（共享页可能重复）。磁盘为 Snell 状态目录所在文件系统，并非单进程磁盘占用。</small>
     </article>
     <article class="xsem-card"><div class="xsem-head"><h4>安装 xboard-node-snell</h4><span id="xsem-scope" class="xsem-chip"></span></div><p id="xsem-snell-state"></p><p>独立 Scope 认证，不影响原生 Token。</p>

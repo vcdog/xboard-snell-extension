@@ -61,6 +61,20 @@
             .filter(r=>r.time!==null&&r.time>=start&&r.time<=now+5).sort((a,b)=>a.time-b.time)
             .map(r=>({...r,x:Math.max(0,Math.min(1,(r.time-start)/(hours*3600))),cpu:r.cpu===null?null:Math.min(100,r.cpu)}));
     }
+    function snellHistorySeries(data,machine,hours){
+        if(!data||positive(data.machine_id)!==machine||data.range_hours!==hours||data.retention_hours!==24||
+            data.resolution_seconds!==60||!Number.isSafeInteger(data.server_now)||data.server_now<=0||
+            !Array.isArray(data.samples)||data.samples.length>1440)throw Error('Snell 历史格式无效');
+        const start=data.server_now-hours*3600;
+        const bp=v=>Number.isInteger(v)&&v>=0&&v<=10000?v/100:null;
+        return data.samples.map(r=>({time:number(r.recorded_at),cpu:bp(r.cpu_basis_points),mem:percent(r.mem_used,r.mem_total),
+            disk:percent(r.disk_used,r.disk_total),component:bp(r.component_cpu_basis_points),
+            rss:number(r.component_rss_bytes)===null?null:r.component_rss_bytes/1048576,
+            generation:number(r.runtime_generation),interval:number(r.report_interval)}))
+            .filter(r=>r.time!==null&&r.time>start&&r.time<=data.server_now)
+            .sort((a,b)=>a.time-b.time)
+            .map(r=>({...r,x:(r.time-start)/(hours*3600)}));
+    }
     // Preview conventions, not assertions about unpublished React thresholds.
     const nativeFresh=(timestamp,now)=>number(timestamp)>0&&now-Number(timestamp)>=-5&&now-Number(timestamp)<=120;
     function relative(timestamp,now=Date.now()/1000){
@@ -115,7 +129,7 @@
         }
         return out;
     }
-    if(typeof module!=='undefined'&&module.exports){module.exports={isPreview,positive,basePath,adminToken,nativeCommand,snellCommand,mergeNodes,loadMetrics,historySeries,machineView,summary,filterMachines,relative};return;}
+    if(typeof module!=='undefined'&&module.exports){module.exports={isPreview,positive,basePath,adminToken,nativeCommand,snellCommand,mergeNodes,loadMetrics,historySeries,snellHistorySeries,machineView,summary,filterMachines,relative};return;}
     const dialog=document.getElementById('xse-machine-preview');
     if(!dialog||location.origin!==ORIGIN)return;
     const $=name=>document.getElementById('xsem-'+name);
@@ -142,7 +156,7 @@
         selected=null;detailState=null;clearSecret();$('maintenance').hidden=true;$('snell-load-card').hidden=true;$('nodes').replaceChildren();$('detail').hidden=true;
         $('bootstrap').disabled=true;$('native-command').disabled=true;$('view-native-token').disabled=true;$('reset-native-token').disabled=true;
         $('associate-box').hidden=true;$('associate-select').replaceChildren();candidates=[];
-        $('history-chart').replaceChildren();$('history-status').textContent='';$('history-legend').hidden=true;historyHours=6;
+        $('history-chart').replaceChildren();$('history-status').textContent='';$('history-legend').hidden=true;clearSnellHistory('');historyHours=6;
     }
     function disconnect(){
         epoch++;controller?.abort();controller=null;busy=false;dialog.removeAttribute('aria-busy');
@@ -198,30 +212,57 @@
         $('net').textContent=v.netText;$('cpu-badge').textContent=v.cpu===null?'CPU —':'CPU '+v.cpu.toFixed(1)+'%';
         $('load-freshness').textContent=v.updated?'最近采样：'+date(v.updated)+(online?'':'（历史采样，当前离线）'):'暂无负载数据';
     }
-    function drawHistory(rows,hours){
-        const points=historySeries(rows,hours),target=$('history-chart');
-        target.replaceChildren();$('history-legend').hidden=true;
-        if(!points.length||!points.some(p=>['cpu','mem','disk'].some(k=>p[k]!==null))){$('history-status').textContent='暂无历史负载数据';return;}
-        $('history-status').textContent=points.length+' 个采样点 · 最近 '+hours+' 小时';
+    function drawGraph(target,points,hours,series,max,unit,label,gap){
+        target.replaceChildren();
+        if(!points.some(p=>series.some(([k])=>p[k]!==null)))return false;
         const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
-        svg.setAttribute('viewBox','0 0 560 190');svg.setAttribute('role','img');svg.setAttribute('aria-label','CPU、内存和磁盘占用率历史');
+        svg.setAttribute('viewBox','0 0 560 190');svg.setAttribute('role','img');svg.setAttribute('aria-label',label);
         const el=(name,attrs,label)=>{const e=document.createElementNS(ns,name);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(label!==undefined)e.textContent=label;svg.append(e);};
-        for(const v of [0,25,50,75,100]){const y=158-v*1.42;el('line',{x1:39,x2:548,y1:y,y2:y,stroke:'currentColor','stroke-opacity':.15});el('text',{x:32,y:y+4,'text-anchor':'end',fill:'currentColor','font-size':10},v+'%');}
-        for(const [key,color] of [['cpu','#2563eb'],['mem','#0d9488'],['disk','#d97706']]){
+        for(const fraction of [0,.25,.5,.75,1]){const y=158-fraction*142,v=max*fraction;
+            el('line',{x1:48,x2:548,y1:y,y2:y,stroke:'currentColor','stroke-opacity':.15});
+            el('text',{x:43,y:y+4,'text-anchor':'end',fill:'currentColor','font-size':10},Number(v.toFixed(2))+unit);}
+        for(const [key,color] of series){
             let seg=[],previous=null;
             const flush=()=>{if(seg.length>1)el('polyline',{points:seg.join(' '),fill:'none',stroke:color,'stroke-width':1.8});else if(seg.length===1){const [cx,cy]=seg[0].split(',');el('circle',{cx,cy,r:2.5,fill:color});}seg=[];};
-            for(const p of points){if(p[key]===null||(previous!==null&&p.time-previous>Math.max(300,hours*120)))flush();if(p[key]!==null)seg.push((39+p.x*509)+','+(158-p[key]*1.42));previous=p.time;}flush();
+            for(const p of points){if(p[key]===null||(previous&&gap(previous,p)))flush();if(p[key]!==null)seg.push((48+p.x*500)+','+(158-p[key]/max*142));previous=p;}flush();
         }
-        el('text',{x:39,y:178,fill:'currentColor','font-size':10},'-'+hours+'h');el('text',{x:548,y:178,'text-anchor':'end',fill:'currentColor','font-size':10},'现在');
-        target.append(svg);$('history-legend').hidden=false;
+        el('text',{x:48,y:178,fill:'currentColor','font-size':10},'-'+hours+'h');el('text',{x:548,y:178,'text-anchor':'end',fill:'currentColor','font-size':10},'现在');
+        target.append(svg);return true;
+    }
+    const hostSeries=[['cpu','#2563eb'],['mem','#0d9488'],['disk','#d97706']];
+    function drawHistory(rows,hours){
+        const points=historySeries(rows,hours);
+        const ok=drawGraph($('history-chart'),points,hours,hostSeries,100,'%','原生 CPU、内存和磁盘占用率历史',(a,b)=>b.time-a.time>Math.max(300,hours*120));
+        $('history-legend').hidden=!ok;$('history-status').textContent=ok?points.length+' 个采样点 · 最近 '+hours+' 小时':'暂无历史负载数据';
+    }
+    function clearSnellHistory(message){
+        for(const id of ['snell-host-chart','snell-cpu-chart','snell-rss-chart'])$(id).replaceChildren();
+        $('snell-history-status').textContent=message;
+    }
+    function drawSnellHistory(data,machine,hours){
+        const points=snellHistorySeries(data,machine,hours);
+        clearSnellHistory(points.length?points.length+' 个采样点 · 最近 '+hours+' 小时':'暂无 Snell 历史负载数据');
+        // Do not interpolate over a missed report or a maintenance epoch.
+        const gap=(a,b)=>a.generation!==b.generation||b.time-a.time>Math.max(120,(a.interval??60)*2,(b.interval??60)*2);
+        drawGraph($('snell-host-chart'),points,hours,hostSeries,100,'%','Snell 主机历史',gap);
+        drawGraph($('snell-cpu-chart'),points,hours,[['component','#2563eb']],100,'%','Snell 组件 CPU 历史',gap);
+        const peak=Math.max(1,...points.map(p=>p.rss??0)),max=Math.ceil(peak/Math.pow(10,Math.floor(Math.log10(peak))))*Math.pow(10,Math.floor(Math.log10(peak)));
+        drawGraph($('snell-rss-chart'),points,hours,[['rss','#0d9488']],max,'','Snell 组件 RSS 历史（MiB）',gap);
     }
     async function loadHistory(hours=historyHours){
         if(!selected||![1,6,12,24].includes(hours))return;
+        const machine=selected,current=epoch;
         historyHours=hours;
         for(const b of $('history-ranges').querySelectorAll('button'))b.setAttribute('aria-pressed',String(Number(b.dataset.hours)===hours));
         $('history-chart').replaceChildren();$('history-legend').hidden=true;$('history-status').textContent='正在读取历史负载…';
-        try{const rows=await native('history?machine_id='+selected+'&range_hours='+hours+'&limit=1440');if(selected&&live())drawHistory(rows,hours);}
-        catch(e){if(!selected||!live())throw e;$('history-status').textContent='负载历史读取失败，请重试';}
+        clearSnellHistory(detailState?.scope_id?'正在读取 Snell 历史负载…':'');
+        const valid=()=>selected===machine&&epoch===current&&live()&&historyHours===hours;
+        await Promise.all([
+            (async()=>{try{const rows=await native('history?machine_id='+machine+'&range_hours='+hours+'&limit=1440');if(valid())drawHistory(rows,hours);}
+            catch(e){if(valid())$('history-status').textContent='负载历史读取失败，请重试';}})(),
+            (async()=>{if(!detailState?.scope_id)return;try{const r=await snell('history?machine_id='+machine+'&range_hours='+hours);if(valid())drawSnellHistory(r,machine,hours);}
+            catch(e){if(valid())clearSnellHistory('Snell 历史读取失败，请重试');}})()
+        ]);
     }
     async function reloadDetail(){const id=selected,hours=historyHours;if(!id)return;await refresh();await showDetail(id,null,hours);}
     async function nodeMutation(n,detach=false){
@@ -382,7 +423,7 @@
         const v=s.snell_load,host=snellHostLoad(v);
         $('snell-host').textContent=host?'主机 CPU '+(host.cpu===null?'—':host.cpu.toFixed(2)+'%')+' · MEM '+bytes(v.mem_used)+' / '+bytes(v.mem_total)+' · 状态文件系统 '+bytes(v.disk_used)+' / '+bytes(v.disk_total):'暂无有效 Snell 主机负载上报';
         $('snell-component').textContent=v?'Snell 组件 CPU '+(v.component_cpu_basis_points===null?'—':(v.component_cpu_basis_points/100).toFixed(2)+'%')+' · RSS '+(v.component_rss_bytes===null?'—':bytes(v.component_rss_bytes))+' · 子进程 '+v.child_processes:'组件负载未知';
-        $('snell-load-freshness').textContent=v?'采样 '+date(v.observed_at)+' · 上报周期 '+v.report_interval+'s':'';
+        $('snell-load-freshness').textContent=v?'采样 '+date(v.observed_at)+' · 上报周期 '+v.report_interval+'s'+(v.history_available===false?' · 历史写入失败':''):'';
     }
     function renderMaintenance(s){
         const op=s.maintenance??null;$('maintenance').hidden=s.scope_id==null;

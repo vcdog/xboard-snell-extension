@@ -64,3 +64,14 @@ test('one physical Machine with two runtimes is counted once; native-offline Sne
     assert.equal(ui.relative(100,100+3*86400),'3d');
     assert.throws(()=>ui.machineView(m,{...s,machine_id:8},now));
 });
+
+test('Snell history preserves measured zero, missing CPU, generation and server-clock range',()=>{
+    const data={machine_id:7,range_hours:1,server_now:10000,resolution_seconds:60,retention_hours:24,samples:[
+        {recorded_at:9000,runtime_generation:1,report_interval:60,cpu_basis_points:null,component_cpu_basis_points:0,component_rss_bytes:1048576},
+        {recorded_at:9500,runtime_generation:2,report_interval:60,cpu_basis_points:0,component_cpu_basis_points:125,component_rss_bytes:0},
+        {recorded_at:10001,runtime_generation:2,cpu_basis_points:12}]};
+    const p=ui.snellHistorySeries(data,7,1);
+    assert.equal(p.length,2);assert.equal(p[0].cpu,null);assert.equal(p[0].component,0);
+    assert.equal(p[0].rss,1);assert.equal(p[1].cpu,0);assert.equal(p[1].generation,2);assert.equal(p[1].rss,0);
+    assert.throws(()=>ui.snellHistorySeries(data,8,1));
+});

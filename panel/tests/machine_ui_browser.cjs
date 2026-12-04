@@ -87,6 +87,11 @@ async function main(){
                 const id=Number(url.searchParams.get('machine_id'));
                 await send(nativeResult([...nativeNodes.values()].filter(n=>n.machine_id===id)));return;
             }
+            if(api==='/snell/product/machine/history'){
+                const now=Math.floor(Date.now()/1000),hours=Number(url.searchParams.get('range_hours')),id=Number(url.searchParams.get('machine_id'));
+                const sample={recorded_at:now-120,runtime_generation:0,report_interval:60,cpu_basis_points:1250,mem_total:1024,mem_used:256,disk_total:4096,disk_used:1024,component_cpu_basis_points:null,component_rss_bytes:32*1024**2,child_processes:1};
+                await send({machine_id:id,range_hours:hours,server_now:now,retention_hours:24,resolution_seconds:60,samples:hours===24?[]:[sample,{...sample,recorded_at:now-60,runtime_generation:1,component_cpu_basis_points:0}]});return;
+            }
             if(api==='/server/machine/history'){
                 const now=Math.floor(Date.now()/1000);
                 await send(nativeResult(url.searchParams.get('range_hours')==='24'?[]:[{recorded_at:now-120,cpu:10,mem_total:1024,mem_used:256,disk_total:4096,disk_used:1024},{recorded_at:now-60,cpu:20,mem_total:1024,mem_used:512,disk_total:4096,disk_used:1536}]));return;
@@ -176,6 +181,10 @@ async function main(){
         assert.equal(await page.locator('#xsem-cpu').textContent(),'0.0%');
         assert.match(await page.locator('#xsem-mem').textContent(),/256.00 MB/);
         assert.match(await page.locator('#xsem-snell-host').textContent(),/暂无有效/);
+        assert.equal(await page.locator('#xsem-snell-host-chart svg').count(),1);
+        assert.equal(await page.locator('#xsem-snell-rss-chart svg').count(),1);
+        assert.equal(await page.locator('#xsem-snell-cpu-chart svg circle').count(),1);
+        assert.equal(await page.locator('#xsem-snell-host-chart svg polyline').count(),0);
         const now=Math.floor(Date.now()/1000);
         states.get(7).snell_load={cpu_basis_points:1250,mem_used:512*1024**2,mem_total:1024**3,disk_used:2*1024**3,disk_total:12*1024**3,
             component_cpu_basis_points:null,component_rss_bytes:32*1024**2,child_processes:1,observed_at:now,report_interval:60,cache_ttl:300};
@@ -196,6 +205,7 @@ async function main(){
         await page.locator('#xsem-history-ranges button[data-hours="24"]').click();
         await waitText('xsem-history-status','暂无历史负载数据');await idle();
         assert.equal(await page.locator('#xsem-history-chart svg').count(),0);
+        assert.equal(await page.locator('#xsem-snell-host-chart svg').count(),0);
         await page.locator('#xsem-history-ranges button[data-hours="1"]').click();await idle();
         assert.equal(await page.locator('#xsem-history-chart svg').count(),1);
         await page.locator('#xsem-view-native-token').click();await page.locator('#xsem-native-token-box').waitFor({state:'visible'});await idle();

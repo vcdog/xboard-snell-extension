@@ -818,5 +818,25 @@ DB::table('xse_native_nodes')->where('node_id',11)->update(['policy_generation'=
 $blocked=false;
 try{$policyMigration->down();}catch(RuntimeException $e){if(str_contains($e->getMessage(),'Refusing to discard billing policy generation'))$blocked=true;else throw $e;}
 check($blocked&&Schema::hasColumn('xse_native_billing_grants','policy_generation'),'R4.8 rollback refuses loss of policy generation');
+// Minute ring is independent from billing data, bounded across time and
+// Scope, with nullable CPU and monotonic sample replacement.
+$hm=require $argv[1].'/database/migrations/2026_12_04_000025_create_xse_machine_load_history.php';$hm->up();
+$hist=\App\SnellExtension\NativeMachineHistory::class;
+$s1=(object)['id'=>1,'runtime_generation'=>0];$s2=(object)['id'=>2,'runtime_generation'=>3];
+$m=['cpu_basis_points'=>null,'mem_used'=>1,'mem_total'=>2,'disk_used'=>3,'disk_total'=>4,'component_cpu_basis_points'=>0,'component_rss_bytes'=>512,'child_processes'=>1];
+$at=intdiv(time(),60)*60;
+$historyBefore=DB::table('xse_native_receipts')->count();
+DB::transaction(function()use($hist,$s1,$s2,$m,$at){
+    $hist::record($s1,$m,$at,60);$hist::record($s1,array_replace($m,['component_cpu_basis_points'=>25]),$at+1,60);
+    $hist::record($s1,$m,$at,60); // older same slot ignored
+    $hist::record($s2,$m,$at,60);
+    $hist::record($s1,$m,$at+86400,60); // wraps old minute
+});
+check(DB::table('xse_machine_load_history')->count()===2&&count($hist::read(2,1,$at+2))===1&&
+    !$hist::read(1,24,$at+2)&&count($hist::read(1,24,$at+86400))===1,'R4.7 independent bounded history ring and scope/time isolation');
+$v=$hist::read(2,1,$at+2)[0];
+check($v['runtime_generation']===3&&$v['cpu_basis_points']===null&&$v['component_cpu_basis_points']===0&&
+    DB::table('xse_native_receipts')->count()===$historyBefore,'R4.7 nullable load history does not alter ledger');
+$hm->down();$hm->up();
 echo "PASS $driver transactional billing suite\n";
 if($driver==='mysql'){echo "PASS actual database version $version\n";}

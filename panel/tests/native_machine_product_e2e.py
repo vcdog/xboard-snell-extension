@@ -130,6 +130,16 @@ node("/machine/runtime",{"machine_id":machine,"runtime":dict(load,mem_used=2049)
 check(node("/machine/runtime",{"machine_id":machine,"runtime":load})["machine_id"]==machine,"R4 independent supervisor load accepted")
 ls=admin("/snell/product/machine/status?machine_id="+str(machine))["snell_load"]
 check(ls["cpu_basis_points"]==1250 and ls["component_cpu_basis_points"] is None and ls["component_rss_bytes"]==512,"R4 host and component CPU/RSS remain distinct")
+history_route="/snell/product/machine/history?machine_id="+str(machine)+"&range_hours="
+call(ADMIN+history_route+"6",fixture["ordinary_token"],expected=403)
+admin(history_route+"48",expected=422)
+hist=admin(history_route+"6")
+check(hist["machine_id"]==machine and hist["resolution_seconds"]==60 and hist["retention_hours"]==24 and
+    len(hist["samples"])==1 and hist["samples"][0]["component_cpu_basis_points"] is None and
+    hist["samples"][0]["component_rss_bytes"]==512,"R4.7 durable independent Machine history")
+node("/machine/runtime",{"machine_id":machine,"runtime":dict(load,component_cpu_basis_points=0)})
+h=admin(history_route+"1")["samples"]
+check(1<=len(h)<=2 and h[-1]["component_cpu_basis_points"]==0,"R4.7 measured zero distinct from unknown CPU in history")
 # Actual loopback Workerman WS, TLS termination is tested by the Go client
 # fixture. Standard-library masked frames avoid installing another package.
 def ws_open(query):
@@ -299,6 +309,7 @@ check(enabled["scope_id"]==sid and "token" not in enabled and node("/inventory")
 check(next(n["runtime"] for n in admin("/snell/product/index?limit=100")["nodes"] if n["node_id"]==a) is None,
       "R4 re-enable cannot resurrect pre-disable telemetry")
 check(admin(detail+str(machine))["snell_load"] is None,"R4 generation fences old host observations too")
+check(admin(history_route+"24")["samples"],"R4.7 maintenance preserves historical samples without resurrecting latest load")
 node("/runtime/report",v2)
 node("/runtime/report",dict(v2,node_id=b))
 check(next(n["runtime"] for n in admin("/snell/product/index?limit=100")["nodes"] if n["node_id"]==b) is not None,"native Machine transition test starts with actual cached observation")

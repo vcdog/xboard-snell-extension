@@ -5,6 +5,7 @@ def apply(patch):
         ('            // Config\n', '''            // Snell native preview: inherited admin auth; no public export or billing.
             $router->get('/snell/product/index', [\\App\\SnellExtension\\NativeProductController::class, 'index']);
             $router->get('/snell/product/machine/status', [\\App\\SnellExtension\\NativeMachineAdmin::class, 'status']);
+            $router->get('/snell/product/machine/history', [\\App\\SnellExtension\\NativeMachineAdmin::class, 'history']);
             $router->get('/snell/product/machine/catalog', [\\App\\SnellExtension\\NativeMachineAdmin::class, 'catalog']);
             $router->post('/snell/product/machine/link-native', [\\App\\SnellExtension\\NativeMachineAdmin::class, 'linkNative']);
             $router->post('/snell/product/machine/capability', [\\App\\SnellExtension\\NativeMachineAdmin::class, 'capability']);

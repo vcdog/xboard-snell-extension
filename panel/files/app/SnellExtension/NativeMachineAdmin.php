@@ -249,6 +249,18 @@ final class NativeMachineAdmin
         });
     }
 
+    /** Historical observations are independent of current admission and credentials. */
+    public function history(Request $r): JsonResponse
+    {
+        self::gate();
+        $v=$r->validate(['machine_id'=>'required|integer|min:1','range_hours'=>'required|integer|in:1,6,12,24']);
+        $machine=self::machine((int)$v['machine_id']);$scope=self::scope((int)$machine->id);
+        $now=time();$hours=(int)$v['range_hours'];
+        return self::reply(['machine_id'=>(int)$machine->id,'range_hours'=>$hours,'server_now'=>$now,
+            'retention_hours'=>24,'resolution_seconds'=>60,
+            'samples'=>$scope?NativeMachineHistory::read((int)$scope->id,$hours,$now):[]]);
+    }
+
     /** Read-only, secret-free component status and extension-node inventory. */
     public function status(Request $r): JsonResponse
     {
