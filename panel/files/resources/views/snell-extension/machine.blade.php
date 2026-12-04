@@ -24,7 +24,7 @@
     <p class="xsem-list-help">适合集中查看服务器在线情况、承载节点数量与资源压力。任一已启用运行组件心跳在线即为在线；高负载暂按新鲜原生 CPU / 内存 / 磁盘任一项 ≥80% 判定。</p>
     <div class="xsem-scroll xsem-list-table"><table><thead><tr><th><button type="button" data-sort="name">服务器名称 ↕</button></th><th><button type="button" data-sort="state">状态 ↕</button></th><th>负载</th><th>节点数</th><th><button type="button" data-sort="heartbeat">最后心跳 ↕</button></th><th>操作</th></tr></thead><tbody id="xsem-list"></tbody></table></div>
     <div class="xsem-inline xsem-footer"><span id="xsem-count"></span><label>每页显示 <select id="xsem-size"><option selected>10</option><option>20</option><option>50</option><option>100</option><option>500</option></select></label><span>第</span><input id="xsem-page-input" type="number" min="1" value="1" aria-label="跳转页码"><span id="xsem-page"></span><button id="xsem-first" type="button" aria-label="跳转到第一页">«</button><button id="xsem-prev" type="button" aria-label="上一页">‹</button><button id="xsem-next" type="button" aria-label="下一页">›</button><button id="xsem-last" type="button" aria-label="跳转到最后一页">»</button></div>
-    <small>服务器总数按唯一 Machine 统计，不因 Snell Scope 增加。负载仅取主机原生采样，缺失数据不按 0 处理。原生删除请使用原生入口；绑定 Snell 的服务器需先完成安全退役。</small>
+    <small>服务器总数按唯一 Machine 统计，不因 Snell Scope 增加。负载仅取主机原生采样，缺失数据不按 0 处理。仅空服务器、未使用的 Snell Scope 可直接删除；存在关联或历史证据时必须先安全退役。</small>
   </div>
   <section id="xsem-editor" hidden>
     <h3 id="xsem-editor-title">新建服务器</h3>

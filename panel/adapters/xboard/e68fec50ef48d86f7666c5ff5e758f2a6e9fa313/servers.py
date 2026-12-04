@@ -33,6 +33,13 @@ def apply(patch):
     }
 
     private function saveNative(Request $request)
+    {'''),
+        ('    public function drop(Request $request)\n    {', '''    public function drop(Request $request)
+    {
+        return \\App\\SnellExtension\\NativeMachineAdmin::drop($request, fn() => $this->dropNative($request));
+    }
+
+    private function dropNative(Request $request)
     {''')])
     patch('app/Http/Controllers/V2/Admin/Server/ManageController.php',[
         ('ServerService::getAllServers()->map(function ($item) {', "ServerService::getAllServers()->filter(fn($node) => $node->type !== 'snell')->values()->map(function ($item) {")])

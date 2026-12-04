@@ -226,14 +226,15 @@
             const current=await native('nodes?machine_id='+selected);
             const row=current.find(x=>Number(x.id)===n.id&&x.type!=='snell');
             if(!row||!!row.enabled!==n.activated)throw Error('节点关联或激活状态已变化，请刷新');
-            await manage('update',detach?{id:n.id,machine_id:null}:{id:n.id,enabled:!n.activated});
+            if(detach)await snell('link-native',{machine_id:selected,node_id:n.id,action:'detach',expected_enabled:n.activated});
+            else await manage('update',{id:n.id,enabled:!n.activated});
         }
         await reloadDetail();notice('节点配置已更新');
     }
     function attachable(rows){
         if(!Array.isArray(rows)||rows.length>10000)throw Error('节点目录格式或规模超出范围');
         return rows.filter(n=>n.type!=='snell'&&(n.machine_id===null||n.machine_id===0)&&!n.parent_id)
-            .map(n=>({id:positive(n.id),name:String(n.name??''),type:String(n.type??''),port:n.server_port}));
+            .map(n=>({id:positive(n.id),name:String(n.name??''),type:String(n.type??''),port:n.server_port,enabled:!!n.enabled}));
     }
     async function chooseExisting(){
         if(!selected||!detailState)throw Error('请刷新服务器详情');
@@ -286,8 +287,14 @@
             const heartbeat=cell(tr,relative(r.last));if(r.last)heartbeat.title=date(r.last);
             detailLine(heartbeat,r.load.updated?'负载上报: '+relative(r.load.updated):'暂无负载数据');
             const ops=cell(tr,'');action(ops,'详情',()=>showDetail(r.id));action(ops,'编辑',()=>showEditor(r.machine));
-            const drop=document.createElement('a');drop.href=NATIVE_ROUTE;drop.textContent='删除（原生）';
-            if(r.scope!=null){drop.removeAttribute('href');drop.setAttribute('aria-disabled','true');drop.title='已绑定 Snell，需先完成安全退役';}
+            const drop=document.createElement('button');drop.type='button';drop.textContent='删除';
+            drop.disabled=r.count!==0||catalog.get(r.id).unused_scope!==true;
+            drop.title=drop.disabled?'存在关联节点或已使用 Snell Scope，需先完成安全退役':'仅删除空服务器；未使用的 Snell 凭证将失效';
+            drop.addEventListener('click',()=>task(async()=>{
+                if(!window.confirm('删除空服务器 #'+r.id+' '+r.name+'？未使用的 Snell 凭证将失效。'))return;
+                await native('drop',{id:r.id,xse_safe_delete:true});
+                await refresh();notice('空服务器已删除');
+            }));
             ops.append(drop);body.append(tr);
         }
         $('count').textContent='共 '+filtered.length+' 项';$('page-input').value=String(page);$('page').textContent='页，共 '+pages+' 页';
@@ -445,7 +452,7 @@
         if(positive(latest.machine_id)!==selected)throw Error('服务器状态不匹配');
         if((latest.nodes??[]).some(n=>Number(n.port)===port)||catalog.some(n=>Number(n.machine_id)===selected&&Number(n.server_port)===port))
             throw Error('监听端口与现有节点冲突');
-        await manage('update',{id,machine_id:selected});await reloadDetail();notice('节点已关联');
+        await snell('link-native',{machine_id:selected,node_id:id,action:'attach',expected_enabled:current.enabled});await reloadDetail();notice('节点已关联');
     }));
     $('native-command').addEventListener('click',()=>task(async()=>{
         if(!selected||!detailState)throw Error('请先刷新详情');

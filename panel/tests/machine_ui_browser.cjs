@@ -65,7 +65,7 @@ async function main(){
             if(req.headers().authorization!==TOKEN||rejectAuth){await send({},403);return;}
             if(api==='/server/machine/fetch'){await send(nativeResult([...machines.values()].map(m=>({...m,servers_count:[...nativeNodes.values()].filter(n=>n.machine_id===m.id).length}))));return;}
             if(api==='/snell/product/machine/catalog'){
-                const items=[...machines.values()].filter(m=>m.id>Number(url.searchParams.get('after'))).map(m=>({...states.get(m.id),snell_nodes_count:states.get(m.id)?.nodes.length??0}));
+                const items=[...machines.values()].filter(m=>m.id>Number(url.searchParams.get('after'))).map(m=>({...states.get(m.id),snell_nodes_count:states.get(m.id)?.nodes.length??0,unused_scope:!states.get(m.id)?.scope_id||(!states.get(m.id)?.snell_last_seen_at&&!states.get(m.id)?.nodes.length)}));
                 await send({items,next_after:null});return;
             }
             if(api==='/server/machine/save'){
@@ -94,6 +94,16 @@ async function main(){
             if(api==='/server/machine/getToken'){await send(nativeResult({token:nativeToken}));return;}
             if(api==='/server/machine/resetToken'){nativeToken='R'.repeat(32);await send(nativeResult({token:nativeToken}));return;}
             if(api==='/server/manage/getNodes'){await send(nativeResult([...nativeNodes.values()]));return;}
+            if(api==='/snell/product/machine/link-native'){
+                const n=nativeNodes.get(body.node_id);
+                if(!n||!!n.enabled!==body.expected_enabled||(body.action==='attach'?n.machine_id!==null:n.machine_id!==body.machine_id)){await send({},409);return;}
+                n.machine_id=body.action==='attach'?body.machine_id:null;await send({node_id:n.id,machine_id:n.machine_id});return;
+            }
+            if(api==='/server/machine/drop'){
+                const m=machines.get(body.id),s=states.get(body.id);
+                if(!m||s?.snell_last_seen_at||s?.nodes.length||[...nativeNodes.values()].some(n=>n.machine_id===body.id)){await send({},409);return;}
+                machines.delete(body.id);states.delete(body.id);await send(nativeResult(true));return;
+            }
             if(api==='/server/manage/update'){
                 const n=nativeNodes.get(body.id);if(!n){await send({},404);return;}
                 Object.assign(n,body);await send(nativeResult(true));return;
@@ -122,6 +132,7 @@ async function main(){
         await waitText('xsem-list','Existing');await idle();
         assert.equal(await page.locator('#xsem-total').textContent(),'1');
         assert.equal(await page.locator('#xsem-total-nodes').textContent(),'2');
+        assert.equal(await row('Existing').getByRole('button',{name:'删除',exact:true}).isDisabled(),true);
         assert.equal(await row('Existing').locator('td').nth(3).textContent().then(s=>s.includes('原生 1 · Snell 1')),true);
         await page.locator('#xsem-filter-nodes').selectOption('empty');assert.equal(await page.locator('#xsem-list tr').count(),0);
         await page.locator('#xsem-filter-nodes').selectOption('snell');assert.equal(await page.locator('#xsem-list tr').count(),1);

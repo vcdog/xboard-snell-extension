@@ -213,15 +213,15 @@ state(b,4,"retire")
 c=create(48103,"machine-replacement.example.invalid")["node_id"]
 state(c,1,"enable")
 check(node("/inventory")["nodes"]==[c],"retired Machine slots can be safely replaced while history is retained")
-admin("/server/machine/drop",{"id":machine})
-check(node("/inventory")["nodes"]==[],"deleted native Machine revokes admission without scope deletion")
-# Machine deletion retains the binding for settlement, but the node was retired
-# immediately before deletion. Snapshot requires an enabled binding and therefore
-# returns 404 (not 409); the settlement receipt remains independently replayable.
+admin("/server/machine/drop",{"id":machine},409)
+check(node("/inventory")["nodes"]==[c],"R4 used Machine deletion rejected without altering live admission")
+admin("/server/machine/save",{"id":machine,"name":"isolated native Machine CI","is_active":False})
+check(node("/inventory")["nodes"]==[],"disabled native Machine revokes admission without scope deletion")
+# Retired source is not admitted; settlement evidence remains replayable.
 snapshot(a, 404)
-check(node("/settle",report)["status"]=="duplicate","deleted native Machine retains receipt replay")
+check(node("/settle",report)["status"]=="duplicate","protected native Machine retains receipt replay")
 check(node("/billing/summary",{"node_ids":[a],"month":summary["month"]})["nodes"]==
-      [{"node_id":a,"upload":1,"download":1}],"deleted Machine retains read-only monthly statistics without duplicate debit")
+      [{"node_id":a,"upload":1,"download":1}],"protected Machine retains read-only monthly statistics without duplicate debit")
 state(c,2,"stop")
 state(c,3,"retire")
 # R4 atomic native save opt-in; absent field remains the native API contract.
@@ -253,8 +253,37 @@ check(again["snell"]["scope_id"]==fsid and "token" not in again["snell"],
       "R4 idempotent native edit reuses scope and never returns token")
 check(admin("/server/machine/getToken?id="+str(fid))["data"]["token"]==fresh["token"],
       "R4 native token unchanged by Snell token rotation")
-admin("/server/machine/drop",{"id":fid})
-admin("/server/machine/drop",{"id":plain["id"]})
+admin("/server/machine/drop",{"id":fid},409)
+check(call(NODE+"/inventory",rot["token"],{})["nodes"]==[],"R4 heartbeat-only used Scope cannot be deleted")
+admin("/server/machine/drop",{"id":plain["id"],"xse_safe_delete":True})
+unused=admin("/server/machine/save",{"name":"R4 unused delete","snell_enabled":True})["data"]
+uid=unused["id"];ut=unused["snell"]["token"]
+check(admin("/server/machine/drop",{"id":uid,"xse_safe_delete":True})["data"] is True,"R4 unused empty Machine safely deleted")
+call(NODE+"/inventory",ut,{},403)
+check(not any(m["id"]==uid for m in admin("/server/machine/fetch")["data"]),"R4 deleted unused Machine absent and token revoked")
+# R4.6 native attach/detach compare-and-set against real native API and Snell reservation.
+def native_fixture(name,port):
+    admin("/server/manage/save",{"name":name,"type":"vless","host":"native-link.example.invalid","port":str(port),"server_port":port,
+        "rate":1,"show":False,"enabled":False,"group_ids":[16],"protocol_settings":{"tls":0,"network":"tcp"}})
+    return next(n["id"] for n in admin("/server/manage/getNodes")["data"] if n["name"]==name)
+linkmachine=admin("/server/machine/save",{"name":"R4 association fixture","snell_enabled":True})["data"]
+lid=linkmachine["id"];ls=linkmachine["snell"]["scope_id"]
+reserved=admin("/snell/product/create",{"scope_id":ls,"name":"R4 reserved port","host":"reserved.example.invalid","port":48221,"version":6,"mode":"default","group_ids":[16],"rate":1})["node_id"]
+conflicting=native_fixture("R4 conflicting native port",48221)
+ordinary=native_fixture("R4 attach native",48222)
+linkpath="/snell/product/machine/link-native"
+link={"machine_id":lid,"node_id":ordinary,"action":"attach","expected_enabled":False}
+call(ADMIN+linkpath,fixture["ordinary_token"],link,403)
+admin(linkpath,dict(link,node_id=reserved),404)
+admin(linkpath,dict(link,node_id=conflicting),409)
+admin(linkpath,dict(link,expected_enabled=True),409)
+check(admin(linkpath,link)["machine_id"]==lid,"R4 native association uses locked Machine and scope")
+admin(linkpath,link,409)
+admin("/server/machine/drop",{"id":lid},409)
+check(admin(linkpath,dict(link,action="detach"))["machine_id"] is None,"R4 native detach compare-and-set")
+admin(linkpath,dict(link,action="detach"),409)
+admin("/server/manage/drop",{"id":ordinary})
+admin("/server/manage/drop",{"id":conflicting})
 # R4.6 copy and relocate: new identity and endpoint, no billing writes.
 src=admin("/server/machine/save",{"name":"R4 copy source","snell_enabled":True})["data"]
 dst=admin("/server/machine/save",{"name":"R4 copy target","snell_enabled":True})["data"]
@@ -298,6 +327,7 @@ scoped2("/inventory",expected=429)
 snap2=scoped2("/snapshot",{"node_id":n2,"nonce":secrets.token_hex(16),"billing":True})
 check(snap2["node_id"]==n2,"inventory rate limit is isolated from snapshot rate limit")
 check(node("/inventory")["nodes"]==[],"rate limits are isolated between authenticated Machine scopes")
-admin("/server/machine/drop",{"id":machine2})
+admin("/server/machine/drop",{"id":machine2},409)
+admin("/server/machine/save",{"id":machine2,"name":"isolated rate limit Machine","is_active":False})
 print("PASS native API rate-limit scope and operation isolation",flush=True)
 print("PASS M6.5 native Machine binding, admission, retired-slot replacement and historical billing",flush=True)

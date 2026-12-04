@@ -146,6 +146,10 @@ class MachineController {
     {
         return true;
     }
+    public function drop(Request $request)
+    {
+        return true;
+    }
 }
 ''',
 'app/Http/Controllers/V2/Admin/Server/ManageController.php':'''<?php

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace App\SnellExtension;
 
+use App\Models\Server;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -118,6 +119,66 @@ final class NativeMachineAdmin
         return $result;
     }
 
+    /**
+     * Native drop adapter, including the original fallback route.
+     * Never remove a used Machine/Scope or implicitly detach its native nodes.
+     * For an unused scope keep a disabled tombstone to prevent identity reuse.
+     * Unbound native drop retains upstream behavior unless explicitly safe.
+     */
+    public static function drop(Request $r,Closure $nativeDrop): JsonResponse
+    {
+        $v=$r->validate(['id'=>'required|integer|exists:v2_server_machine,id','xse_safe_delete'=>'sometimes|boolean']);
+        return DB::transaction(function()use($v,$nativeDrop){
+            $id=(int)$v['id'];self::machine($id,true);
+            $scope=self::scope($id,true);
+            if($scope||($v['xse_safe_delete']??false)){
+                abort_if(DB::table('v2_server')->where('machine_id',$id)->exists(),409,'Detach ordinary nodes explicitly before deleting Machine');
+            }
+            if($scope){
+                abort_if((int)$scope->last_seen!==0||DB::table('xse_native_nodes')->where('scope_id',$scope->id)->exists()||
+                    DB::table('xse_native_billing_grants')->where('scope_id',$scope->id)->exists(),
+                    409,'Used Snell scope requires drain-aware retirement; Machine preserved');
+                DB::table('xse_native_scopes')->where('id',$scope->id)->update(['enabled'=>false,'machine_admission_enabled'=>false]);
+            }
+            $response=$nativeDrop();
+            abort_unless($response instanceof JsonResponse&&$response->isSuccessful()&&
+                ($response->getData(true)['status']??null)==='success',409,'Native Machine delete failed');
+            return $response;
+        },3);
+    }
+
+    /**
+     * Machine-scoped compare-and-set for native associations. Serialize
+     * with managed Snell creation via the same Machine/Scope locks.
+     */
+    public function linkNative(Request $r): JsonResponse
+    {
+        self::gate();
+        $v=$r->validate(['machine_id'=>'required|integer|min:1','node_id'=>'required|integer|min:1',
+            'action'=>'required|in:attach,detach','expected_enabled'=>'required|boolean']);
+        return DB::transaction(function()use($v){
+            $mid=(int)$v['machine_id'];$machine=self::machine($mid,true);$scope=self::scope($mid,true);
+            $n=Server::where('type','!=','snell')->lockForUpdate()->find($v['node_id']);
+            abort_unless($n,404,'Native node not found');
+            abort_unless((bool)$n->enabled===(bool)$v['expected_enabled'],409,'Node activation changed');
+            $attach=$v['action']==='attach';
+            if($attach){
+                abort_unless($machine->is_active&&!$n->machine_id&&!$n->parent_id,409,'Node or Machine is not available for attachment');
+                $port=filter_var($n->server_port,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>65535]]);
+                abort_unless($port!==false,422,'Invalid local listener port');
+                abort_if(DB::table('v2_server')->where('machine_id',$mid)->where('server_port',$port)->exists(),409,'Native listener port occupied');
+                if($scope)abort_if(DB::table('xse_native_nodes as b')->join('v2_server as n','n.id','=','b.node_id')
+                    ->where('b.scope_id',$scope->id)->where('n.server_port',$port)->exists(),409,'Snell listener port reserved');
+                $n->machine_id=$mid;
+            }else{
+                abort_unless((int)$n->machine_id===$mid,409,'Node association changed');
+                $n->machine_id=null;
+            }
+            abort_unless($n->save(),409,'Native association save failed');
+            return self::reply(['node_id'=>(int)$n->id,'machine_id'=>$n->machine_id===null?null:(int)$n->machine_id]);
+        },3);
+    }
+
     /** Existing Machine capability management without creating another host. */
     public function capability(Request $r): JsonResponse
     {
@@ -144,18 +205,21 @@ final class NativeMachineAdmin
                     's.machine_admission_enabled','s.last_seen']);
             $more=$rows->count()>$limit;$rows=$rows->take($limit)->values();
             $ids=$rows->pluck('scope_id')->filter()->values()->all();
-            $counts=[];
+            $counts=[];$allCounts=[];
             if($ids){
+                $allCounts=DB::table('xse_native_nodes')->whereIn('scope_id',$ids)->groupBy('scope_id')
+                    ->selectRaw('scope_id, COUNT(*) as node_count')->pluck('node_count','scope_id')->all();
                 $counts=DB::table('xse_native_nodes as b')->join('v2_server as n','n.id','=','b.node_id')
                     ->whereIn('b.scope_id',$ids)->where('b.product_managed',true)->where('b.product_retired_at',0)
                     ->where('n.type','snell')->groupBy('b.scope_id')
                     ->selectRaw('b.scope_id, COUNT(*) as node_count')->pluck('node_count','scope_id')->all();
             }
-            $items=$rows->map(function($row)use($counts){
+            $items=$rows->map(function($row)use($counts,$allCounts){
                 $scope=$row->scope_id===null?null:(object)['id'=>$row->scope_id,'enabled'=>$row->scope_enabled,
                     'machine_admission_enabled'=>$row->machine_admission_enabled,'last_seen'=>$row->last_seen];
                 $result=self::state($row,$scope);
                 $result['snell_nodes_count']=$scope?(int)($counts[$scope->id]??0):0;
+                $result['unused_scope']=$scope===null||((int)$scope->last_seen===0&&(int)($allCounts[$scope->id]??0)===0);
                 unset($result['installer_url']);
                 return $result;
             })->all();
