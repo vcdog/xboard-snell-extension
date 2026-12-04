@@ -29,7 +29,7 @@ def apply(patch):
         if ($request->has('snell_enabled')) {
             return \\App\\SnellExtension\\NativeMachineAdmin::save($request, fn() => $this->saveNative($request));
         }
-        return $this->saveNative($request);
+        return \\App\\SnellExtension\\NativeMachineAdmin::saveNativeState($request, fn() => $this->saveNative($request));
     }
 
     private function saveNative(Request $request)

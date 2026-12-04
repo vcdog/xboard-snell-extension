@@ -94,6 +94,7 @@ final class NativeMaintenance
                 'source_node_id'=>$migration?(int)$v['source_node_id']:null,'target_scope_id'=>$migration?(int)$v['target_scope_id']:null,
                 'target_node_id'=>$migration?(int)$v['target_node_id']:null,'target_revision'=>$migration?(int)$v['target_revision']:null,
                 'resume_admission'=>(bool)$s->machine_admission_enabled,'operator_id'=>$operator,'created_at'=>time()]);
+            NativeRuntimeTelemetry::advanceScope($sid);
             DB::table('xse_native_scopes')->where('id',$sid)->update(['machine_admission_enabled'=>false]);
             return self::reply(self::view(DB::table('xse_native_maintenance')->where('id',$id)->first()));
         },3);

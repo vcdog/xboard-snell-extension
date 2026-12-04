@@ -13,7 +13,7 @@ if(($argv[1]??'')==='preflight'){
     if($pdo->query('SHOW TABLES')->fetchAll())throw new RuntimeException('Expected empty disposable HTTP database');
     echo "PASS empty isolated HTTP database $version\n";exit;
 }
-if(!in_array($argv[1]??'',['seed','verify','verify-node','seed-barrier','verify-barrier','seed-quota','verify-quota','seed-watch','verify-watch','seed-compat','verify-compat','seed-compat-wire','verify-compat-wire','seed-lifecycle','verify-lifecycle','seed-product','verify-product'],true)||count($argv)!==4)throw new RuntimeException('Invalid fixture mode');
+if(!in_array($argv[1]??'',['seed','verify','verify-node','seed-barrier','verify-barrier','seed-quota','verify-quota','seed-watch','verify-watch','seed-compat','verify-compat','seed-compat-wire','verify-compat-wire','seed-lifecycle','verify-lifecycle','seed-product','verify-product','verify-runtime'],true)||count($argv)!==4)throw new RuntimeException('Invalid fixture mode');
 $root=realpath($argv[2]);$file=$argv[3];
 if(!$root||basename($root)!=='upstream-panel'||!is_dir(dirname($file))||realpath(dirname($file))!==realpath(getenv('RUNNER_TEMP')))
     throw new RuntimeException('Invalid fixture path');
@@ -45,6 +45,16 @@ if($argv[1]==='seed-product'){
     $admin=User::findOrFail(3)->createToken('xse-product-ci-admin')->plainTextToken;
     $ordinary=User::findOrFail(15)->createToken('xse-product-ci-ordinary')->plainTextToken;
     umask(0077);file_put_contents($file,json_encode(['admin_token'=>$admin,'ordinary_token'=>$ordinary,'subscription_token'=>User::findOrFail(14)->token,'ordinary_subscription_token'=>User::findOrFail(15)->token],JSON_THROW_ON_ERROR),LOCK_EX);chmod($file,0600);
+}elseif($argv[1]==='verify-runtime'){
+    $id=filter_var(getenv('XSE_RUNTIME_TEST_NODE_ID'),FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+    expect($id!==false,'disposable runtime observation ID');
+    $n=Server::where('type','snell')->findOrFail($id);
+    $m=\Illuminate\Support\Facades\Cache::get(\App\Utils\CacheKey::get('SERVER_SNELL_METRICS',$id));
+    expect(is_array($m)&&$m['active_users']===1&&$m['active_connections']===3&&$m['total_users']===4&&$m['kernel_status']===true,
+        'actual HTTP runtime report reaches upstream native Metrics cache');
+    expect((int)$n->u===0&&(int)$n->d===0&&$n->last_check_at>0&&!$n->last_push_at&&
+        !DB::table('xse_native_receipts')->where('node_id',$id)->exists(),
+        'runtime does not mutate accounting or native traffic push markers');
 }elseif($argv[1]==='verify-product'){
     // The Go job runs the single-node and 16-node Machine tests against
     // the same disposable database. Verify only this fixture's unique scope,

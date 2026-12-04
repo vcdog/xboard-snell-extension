@@ -3,6 +3,7 @@
 import json
 import os
 import secrets
+import subprocess
 import sys
 import urllib.error
 import urllib.request
@@ -106,6 +107,21 @@ check(observed["online_users"]==2 and observed["connections"]==3 and next(n["run
 node("/runtime/report",dict(runtime,online_users=0,connections=0))
 observed=next(n["runtime"] for n in admin("/snell/product/index?limit=100")["nodes"] if n["node_id"]==a)
 check(observed["online_users"]==0 and observed["connections"]==0,"zero actual sessions distinct from unavailable observation")
+check(observed["metrics"] is None and observed["cache_ttl"]==45,"legacy telemetry does not invent native metrics")
+m={"active_users":1,"active_connections":3,"total_users":4,"kernel_status":True}
+v2=dict(runtime,metrics_version=2,metrics=m)
+before_runtime=next(s for s in admin("/snell/product/context?kind=scope")["items"] if s["id"]==sid)["last_seen"]
+node("/runtime/report",dict(v2,metrics=dict(m,active_users=3)),422)
+node("/runtime/report",dict(v2,metrics=dict(m,active_connections=4)),422)
+node("/runtime/report",dict(runtime,metrics_version=2),422)
+node("/runtime/report",dict(v2,metrics=dict(m,kernel_status=False)),422)
+reply=node("/runtime/report",v2)
+check(reply["metrics_version"]==2 and 10<=reply["report_interval"]<=600 and reply["cache_ttl"]==max(300,reply["report_interval"]*3),"R4 native cadence and cache policy")
+observed=next(n["runtime"] for n in admin("/snell/product/index?limit=100")["nodes"] if n["node_id"]==a)
+check(observed["metrics"]==m and observed["online_users"]==2 and observed["connections"]==3,"R4 native metrics preserve IP users versus actual sessions and authorization")
+check(next(s for s in admin("/snell/product/context?kind=scope")["items"] if s["id"]==sid)["last_seen"]==before_runtime,"telemetry does not renew Scope heartbeat")
+subprocess.run(["php","panel/tests/native_http_fixture.php","verify-runtime","upstream-panel",str(path)],
+    env=dict(os.environ,XSE_RUNTIME_TEST_NODE_ID=str(a)),check=True)
 sort_path="/snell/product/sort"
 native_rows=admin("/server/manage/getNodes")["data"]
 ext_rows=admin("/snell/product/index?limit=100")["nodes"]
@@ -200,6 +216,7 @@ check(entry["machine_id"]==machine and entry["scope_id"]==sid and entry["snell_n
       "R4 Machine catalog counts active and draft extension nodes without credential fields")
 admin(catalog_path+"?limit=101",expected=422)
 call(ADMIN+cap,fixture["ordinary_token"],{"machine_id":machine,"snell_enabled":False},403)
+node("/runtime/report",v2)
 disabled=admin(cap,{"machine_id":machine,"snell_enabled":False})
 check(not disabled["snell_enabled"] and not disabled["admission_available"] and disabled["scope_id"]==sid,
       "R4 disable preserves scope identity")
@@ -218,6 +235,9 @@ admin("/snell/product/machine/bootstrap-token",{"machine_id":machine},409)
 enabled=admin(cap,{"machine_id":machine,"snell_enabled":True})
 check(enabled["scope_id"]==sid and "token" not in enabled and node("/inventory")["nodes"]==[a,b],
       "R4 re-enable reuses existing scope and credential")
+check(next(n["runtime"] for n in admin("/snell/product/index?limit=100")["nodes"] if n["node_id"]==a) is None,
+      "R4 re-enable cannot resurrect pre-disable telemetry")
+node("/runtime/report",v2)
 admin("/server/machine/save",{"id":machine,"name":"isolated native Machine CI","is_active":False})
 check(node("/inventory")["nodes"]==[],"disabled native Machine removes admission inventory")
 # A disabled native Machine blocks snapshots with a conflict; its scope
@@ -228,6 +248,8 @@ check(node("/settle",report)["status"]=="duplicate","disabled native Machine ret
 state(a,2,"stop")
 state(a,3,"enable",409)
 admin("/server/machine/save",{"id":machine,"name":"isolated native Machine CI","is_active":True})
+check(next(n["runtime"] for n in admin("/snell/product/index?limit=100")["nodes"] if n["node_id"]==b) is None,
+      "R4 native Machine resume hides stale telemetry")
 state(a,3,"enable")
 check(node("/inventory")["nodes"]==[a,b],"reactivated native Machine restores eligible inventory")
 state(a,4,"stop")

@@ -7,6 +7,7 @@ use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * R4 Machine administration adapter. Native Machine is the sole host identity.
@@ -79,7 +80,7 @@ final class NativeMachineAdmin
                 $r->validate(['id'=>'required|integer|min:1']);
                 self::machine((int)$r->input('id'),true);
             }
-            $response=$nativeSave();
+            $response=self::saveNativeState($r,$nativeSave);
             abort_unless($response instanceof JsonResponse&&$response->isSuccessful(),409,'Native Machine save failed');
             $body=$response->getData(true);
             abort_unless(($body['status']??null)==='success',409,'Native Machine save failed');
@@ -90,6 +91,23 @@ final class NativeMachineAdmin
             $body['data']=(is_array($native)?$native:['id'=>$id])+['snell'=>$result];
             $response->setData($body);
             return $response->header('Cache-Control','no-store, private');
+        },3);
+    }
+
+    /** Preserve original response and validation; fence telemetry on native enable changes. */
+    public static function saveNativeState(Request $r,Closure $nativeSave): JsonResponse
+    {
+        if(!$r->filled('id')||!$r->has('is_active')||!Schema::hasColumn('xse_native_scopes','runtime_generation'))
+            return $nativeSave();
+        $v=$r->validate(['id'=>'required|integer|exists:v2_server_machine,id']);
+        return DB::transaction(function()use($v,$nativeSave){
+            $id=(int)$v['id'];$before=self::machine($id,true);$scope=self::scope($id,true);
+            $response=$nativeSave();
+            if($response instanceof JsonResponse&&$response->isSuccessful()&&
+                ($response->getData(true)['status']??null)==='success'&&$scope&&
+                (bool)$before->is_active!==(bool)self::machine($id)->is_active)
+                NativeRuntimeTelemetry::advanceScope((int)$scope->id);
+            return $response;
         },3);
     }
 
@@ -113,6 +131,7 @@ final class NativeMachineAdmin
             abort_if($enabled&&!$scope->enabled,409,'Snell credential disabled; manual recovery required');
             abort_if($enabled&&!$scope->machine_admission_enabled&&!$machine->is_active,409,'Enable native Machine before enabling Snell');
             // Do not delete nodes, rotate keys, or revoke settlement credentials.
+            if((bool)$scope->machine_admission_enabled!==$enabled)NativeRuntimeTelemetry::advanceScope((int)$scope->id);
             DB::table('xse_native_scopes')->where('id',$scope->id)->update(['machine_admission_enabled'=>$enabled]);
         }
         $result=self::state($machine,self::scope($id));
@@ -255,7 +274,7 @@ final class NativeMachineAdmin
                         'id'=>(int)$n->node_id,'name'=>$n->name,'type'=>'snell',
                         'host'=>$n->host,'port'=>(int)$n->server_port,
                         'activated'=>(bool)$n->enabled,'revision'=>(int)$n->product_revision,
-                        'runtime'=>NativeRuntimeTelemetry::read((int)$scope->id,(int)$n->node_id,(int)$n->product_revision,
+                        'runtime'=>NativeRuntimeTelemetry::read((int)$scope->id,(int)$n->node_id,(int)$n->product_revision,(int)$scope->runtime_generation,
                             $result['admission_available']&&(bool)$n->enabled&&!NativeProductPolicy::capped($n)),
                     ])->all();
             }

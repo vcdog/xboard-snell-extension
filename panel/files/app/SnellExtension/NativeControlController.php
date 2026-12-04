@@ -313,10 +313,25 @@ final class NativeControlController
     public function runtimeReport(Request $r)
     {
         self::gate();
+        abort_if(strlen($r->getContent())>4096,413);
         $v=$r->validate(['node_id'=>'required|integer|min:1','online_users'=>'required|integer|between:0,2000',
-            'connections'=>'required|integer|between:0,1000000']);
-        abort_if((int)$v['connections']<(int)$v['online_users'],422,'Invalid runtime counts');
-        return DB::transaction(function()use($r,$v){
+            'connections'=>'required|integer|between:0,1000000','metrics_version'=>'sometimes|integer|in:2',
+            'metrics'=>'sometimes|array:active_users,active_connections,total_users,kernel_status',
+            'metrics.active_users'=>'required_with:metrics|integer|between:0,2000',
+            'metrics.active_connections'=>'required_with:metrics|integer|between:0,1000000',
+            'metrics.total_users'=>'required_with:metrics|integer|between:0,2000',
+            'metrics.kernel_status'=>'required_with:metrics|boolean']);
+        $users=(int)$v['online_users'];$connections=(int)$v['connections'];
+        abort_if($connections<$users||isset($v['metrics_version'])!==isset($v['metrics']),422,'Invalid runtime counts or version');
+        $metrics=null;
+        if(isset($v['metrics'])){
+            abort_unless(count($v['metrics'])===4,422,'Incomplete native runtime metrics');
+            $m=$v['metrics'];$metrics=['active_users'=>(int)$m['active_users'],'active_connections'=>(int)$m['active_connections'],
+                'total_users'=>(int)$m['total_users'],'kernel_status'=>(bool)$m['kernel_status']];
+            abort_if($metrics['active_users']>$users||$metrics['active_connections']!==$connections||
+                (!$metrics['kernel_status']&&($connections!==0||$metrics['total_users']!==0)),422,'Inconsistent runtime metrics');
+        }
+        return DB::transaction(function()use($r,$v,$users,$connections,$metrics){
             $s=self::scope($r,'runtime-telemetry',120);
             abort_unless(NativeProductMachine::active($s),409,'Machine admission unavailable');
             $b=DB::table('xse_native_nodes')->where('scope_id',$s->id)->where('node_id',$v['node_id'])
@@ -326,8 +341,10 @@ final class NativeControlController
             abort_unless($n&&!$n->show&&!$n->enabled&&!$n->machine_id&&!$n->parent_id&&($n->protocol_settings['backend']??'')==='native_preview',409);
             NativeProductMachine::assertPort($s,(int)$n->server_port,(int)$n->id);
             abort_if(NativeProductPolicy::capped($n),409,'Node admission limit reached');
-            $at=NativeRuntimeTelemetry::record((int)$s->id,(int)$b->node_id,(int)$b->product_revision,(int)$v['online_users'],(int)$v['connections']);
-            return self::reply(['node_id'=>(int)$b->node_id,'observed_at'=>$at]);
+            $sample=NativeRuntimeTelemetry::record($s,$n,(int)$b->product_revision,$users,$connections,$metrics);
+            // Keep the old strict Go decoder compatible: opt-in only.
+            return self::reply(['node_id'=>(int)$b->node_id,'observed_at'=>$sample['observed_at']]+
+                ($metrics===null?[]:['metrics_version'=>2,'report_interval'=>$sample['report_interval'],'cache_ttl'=>$sample['cache_ttl']]));
         },3);
     }
     public function snapshot(Request $r)
