@@ -220,6 +220,7 @@ jobs:
           XSE_NATIVE_PRODUCT_ADMIN: 'true'
           XSE_NATIVE_MACHINE_INTEGRATION: 'true'
           XSE_NATIVE_TIME_RATE: 'true'
+          XSE_NATIVE_DEVICES: 'true'
           XSE_NATIVE_PRODUCT_INGRESS: 'true'
           XSE_NATIVE_PRODUCT_SUBSCRIPTION: 'true'
           XSE_PRODUCT_HTTP_CI: '1'

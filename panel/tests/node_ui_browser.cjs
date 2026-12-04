@@ -103,6 +103,11 @@ async function main(){
         assert.match(await row('Existing Snell').textContent(),/3.00 KB/);
         assert.equal(await row('Existing Snell').locator('td').nth(6).textContent(),'—');
         assert.equal(await row('Native VLESS').locator('td').nth(6).textContent(),'0');
+        native[0].metrics={active_users:2,active_connections:7,total_users:12};
+        await page.locator('#xsen-refresh').click();await idle();
+        assert.match(await row('Native VLESS').locator('td').nth(6).textContent(),/活跃 IP 用户 2 \/ 授权 12.*7 个连接/);
+        delete native[0].metrics;
+        await page.locator('#xsen-refresh').click();await idle();
         await row('Existing Snell').getByRole('button',{name:'重置统计',exact:true}).click();
         await wait('xsen-notice','统计基线已重置');await idle();
         assert.match(await row('Existing Snell').textContent(),/3.00 KB.*本期统计 0 B/);

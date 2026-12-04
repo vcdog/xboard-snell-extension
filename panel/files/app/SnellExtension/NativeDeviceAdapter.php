@@ -32,14 +32,27 @@ final class NativeDeviceAdapter
             !filter_var(config('snell-extension.native_billing_preview',false),FILTER_VALIDATE_BOOLEAN))
             throw new \DomainException('Native-compatible device preview disabled');
         if(!array_is_list($rows)||count($rows)>self::MAX_USERS)throw new \InvalidArgumentException('Invalid device rows');
-        $b=DB::table('xse_native_nodes')->where('scope_id',$scope)->where('node_id',$node)->where('enabled',true)->first();
+        // The authenticated controller holds this Scope's lock. Admission
+        // and settlement credentials have deliberately different lifetimes.
+        $s=DB::table('xse_native_scopes')->where('id',$scope)->first();
+        $b=DB::table('xse_native_nodes')->where('scope_id',$scope)->where('node_id',$node)->first();
         $n=Server::where('type','snell')->lockForUpdate()->find($node);
-        if(!$b||!$b->billing_enabled||!$n||$n->show||$n->enabled||$n->machine_id||$n->parent_id||
+        if(!$s||!$s->enabled||!$b||!$b->billing_enabled||!$n||$n->show||$n->enabled||$n->machine_id||$n->parent_id||
             ($n->protocol_settings['backend']??'')!=='native_preview')
             throw new \DomainException('Device node outside scope');
         if(NativeStrictEvidence::nodeLocked($node))
             throw new \DomainException('Fenced node cannot use compatible devices');
-        $eligible=ServerService::getAvailableUsers($n)->keyBy('id');
+        $managed=(bool)($b->product_managed??false);
+        if(!$managed&&!$b->enabled)throw new \DomainException('Device node disabled');
+        $admission=(bool)$b->enabled&&!(bool)($b->product_retired_at??false);
+        if($managed){
+            $admission=$admission&&!NativeProductPolicy::capped($n);
+            if(NativeProductMachine::id($s)!==null)
+                $admission=$admission&&in_array($node,NativeProductMachine::inventory($s,[$node]),true);
+        }
+        // A stopped or capped managed node may only clear its own fields
+        // using a known grant. Never return global device state to it.
+        $eligible=$admission?ServerService::getAvailableUsers($n)->keyBy('id'):collect();
         $allowed=array_map('trim',explode(',',(string)config('snell-extension.native_billing_users','')));
         $parsed=[];$count=0;
         // Validate the entire request before any Redis side effect.
@@ -67,7 +80,7 @@ final class NativeDeviceAdapter
             // A known revoked user may clear ONLY this node's own IPs.
             // New observations require current native eligibility, allowlist,
             // current period and no old strict evidence.
-            $ok=$u&&in_array((string)$uid,$allowed,true)&&$eligible->has($uid)&&
+            $ok=$admission&&$u&&in_array((string)$uid,$allowed,true)&&$eligible->has($uid)&&
                 !$u->banned&&($u->expired_at===null||(int)$u->expired_at>=time())&&
                 (int)$u->u<(int)$u->transfer_enable&&(int)$u->d<(int)$u->transfer_enable-(int)$u->u&&
                 in_array((string)$u->group_id,array_map('strval',$n->group_ids??[]),true)&&

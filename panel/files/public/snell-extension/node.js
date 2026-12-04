@@ -139,10 +139,10 @@
             else if(n.machine!==null){const age=Date.now()/1000-Number(m?.last_seen_at||0);secondary(deployment,!m||!m.is_active?'服务器不可用':Number(m.last_seen_at)>0&&age>=-5&&age<=120?'服务器在线':Number(m.last_seen_at)>0?'服务器离线':'从未上报');}
             const address=cell(tr,n.host+':'+n.port);secondary(address,'(内部端口 '+n.internal+')');
             const online=cell(tr,n.online===null?'—':n.online);
-            const runtime=n.extension?n.product.runtime:null,m=n.extension?runtime?.metrics:n.metrics;
+            const runtime=n.extension?n.product.runtime:null,metrics=n.extension?runtime?.metrics:n.metrics;
             if(runtime)secondary(online,runtime.connections+' 个连接 · 实际会话');
-            if(m&&Number.isInteger(m.active_users)&&Number.isInteger(m.total_users)&&Number.isInteger(m.active_connections))
-                secondary(online,'活跃 IP 用户 '+m.active_users+' / 授权 '+m.total_users+(n.extension?'':' · '+m.active_connections+' 个连接'));
+            if(metrics&&Number.isInteger(metrics.active_users)&&Number.isInteger(metrics.total_users)&&Number.isInteger(metrics.active_connections))
+                secondary(online,'活跃 IP 用户 '+metrics.active_users+' / 授权 '+metrics.total_users+(n.extension?'':' · '+metrics.active_connections+' 个连接'));
             const rate=cell(tr,n.rate?Number(n.rate).toFixed(2)+' x':'—');if(n.extension&&n.product.rate_time_enable)secondary(rate,'分时倍率');
             const group=cell(tr,'');for(const gid of n.groups)chip(group,groups.find(g=>Number(g.id)===gid)?.name??('#'+gid));
             const usage=cell(tr,n.traffic);

@@ -217,6 +217,10 @@ check(entry["machine_id"]==machine and entry["scope_id"]==sid and entry["snell_n
 admin(catalog_path+"?limit=101",expected=422)
 call(ADMIN+cap,fixture["ordinary_token"],{"machine_id":machine,"snell_enabled":False},403)
 node("/runtime/report",v2)
+def device_sample(ips,expected=200):
+    return node("/devices",{"node_id":a,"rows":[{"user_id":14,"grant_id":g[0]["grant_id"],"ips":ips}]},expected)
+device_view=device_sample(["192.0.2.88"])
+check("192.0.2.88" in device_view["devices"][0]["ips"],"managed Snell devices reuse native DeviceState")
 disabled=admin(cap,{"machine_id":machine,"snell_enabled":False})
 check(not disabled["snell_enabled"] and not disabled["admission_available"] and disabled["scope_id"]==sid,
       "R4 disable preserves scope identity")
@@ -227,6 +231,9 @@ check(not entry["snell_enabled"] and entry["snell_nodes_count"]==2,
 check(next(s for s in admin("/snell/product/context?kind=scope")["items"] if s["id"]==sid)["machine_admission_enabled"] is False,
       "R4 compatibility UI sees disabled admission separately from credential")
 snapshot(a,409)
+node("/runtime/report",v2,409)
+device_sample(["192.0.2.89"],409)
+check(device_sample([])["devices"]==[],"paused scope can clear only its own known device fields, not read or add")
 state(a,2,"enable",409)
 check(node("/settle",report)["status"]=="duplicate","R4 disabled extension keeps receipt replay")
 check(admin("/server/machine/nodes?machine_id="+str(machine))["data"]==[],
@@ -238,14 +245,20 @@ check(enabled["scope_id"]==sid and "token" not in enabled and node("/inventory")
 check(next(n["runtime"] for n in admin("/snell/product/index?limit=100")["nodes"] if n["node_id"]==a) is None,
       "R4 re-enable cannot resurrect pre-disable telemetry")
 node("/runtime/report",v2)
+node("/runtime/report",dict(v2,node_id=b))
+check(next(n["runtime"] for n in admin("/snell/product/index?limit=100")["nodes"] if n["node_id"]==b) is not None,"native Machine transition test starts with actual cached observation")
+device_sample(["192.0.2.88"])
 admin("/server/machine/save",{"id":machine,"name":"isolated native Machine CI","is_active":False})
 check(node("/inventory")["nodes"]==[],"disabled native Machine removes admission inventory")
 # A disabled native Machine blocks snapshots with a conflict; its scope
 # credential remains valid for replaying already-issued settlement receipts.
 snapshot(a,409)
 snapshot(b,409)
+device_sample(["192.0.2.89"],409)
+check(device_sample([])["devices"]==[],"native Machine disable also fences device additions")
 check(node("/settle",report)["status"]=="duplicate","disabled native Machine retains receipt replay")
 state(a,2,"stop")
+check(device_sample([])["devices"]==[],"stopped managed node retains grant-checked device cleanup")
 state(a,3,"enable",409)
 admin("/server/machine/save",{"id":machine,"name":"isolated native Machine CI","is_active":True})
 check(next(n["runtime"] for n in admin("/snell/product/index?limit=100")["nodes"] if n["node_id"]==b) is None,
