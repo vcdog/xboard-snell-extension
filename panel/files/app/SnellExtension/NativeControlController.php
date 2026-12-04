@@ -309,6 +309,27 @@ final class NativeControlController
             return self::reply(NativeMaintenance::acknowledge($s,$v));
         },3);
     }
+    /** Bounded diagnostic sample: does not renew heartbeat, grants or settlement. */
+    public function runtimeReport(Request $r)
+    {
+        self::gate();
+        $v=$r->validate(['node_id'=>'required|integer|min:1','online_users'=>'required|integer|between:0,2000',
+            'connections'=>'required|integer|between:0,1000000']);
+        abort_if((int)$v['connections']<(int)$v['online_users'],422,'Invalid runtime counts');
+        return DB::transaction(function()use($r,$v){
+            $s=self::scope($r,'runtime-telemetry',120);
+            abort_unless(NativeProductMachine::active($s),409,'Machine admission unavailable');
+            $b=DB::table('xse_native_nodes')->where('scope_id',$s->id)->where('node_id',$v['node_id'])
+                ->where('product_managed',true)->where('enabled',true)->where('product_retired_at',0)->first();
+            abort_unless($b,404);
+            $n=Server::where('type','snell')->find($b->node_id);
+            abort_unless($n&&!$n->show&&!$n->enabled&&!$n->machine_id&&!$n->parent_id&&($n->protocol_settings['backend']??'')==='native_preview',409);
+            NativeProductMachine::assertPort($s,(int)$n->server_port,(int)$n->id);
+            abort_if(NativeProductPolicy::capped($n),409,'Node admission limit reached');
+            $at=NativeRuntimeTelemetry::record((int)$s->id,(int)$b->node_id,(int)$b->product_revision,(int)$v['online_users'],(int)$v['connections']);
+            return self::reply(['node_id'=>(int)$b->node_id,'observed_at'=>$at]);
+        },3);
+    }
     public function snapshot(Request $r)
     {
         self::gate();

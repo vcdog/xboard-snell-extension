@@ -96,6 +96,16 @@ check(inv["nodes"]==[a,b] and inv["scope_id"]==sid and inv["kind"]=="machine" an
 g=snapshot(a)["users"]
 check(len(g)==1 and g[0]["id"]==14,"native group and synthetic billing allowlist retained")
 check(snapshot(b)["version"]==5,"independent node configuration")
+runtime={"node_id":a,"online_users":2,"connections":3}
+node("/runtime/report",dict(runtime,connections=1),422)
+node("/runtime/report",dict(runtime,node_id=2147483647),404)
+check(node("/runtime/report",runtime)["node_id"]==a,"authenticated actual-runtime sample accepted")
+rows=admin("/snell/product/index?limit=100")["nodes"]
+observed=next(n["runtime"] for n in rows if n["node_id"]==a)
+check(observed["online_users"]==2 and observed["connections"]==3 and next(n["runtime"] for n in rows if n["node_id"]==b) is None,"runtime separates observed counts from unknown")
+node("/runtime/report",dict(runtime,online_users=0,connections=0))
+observed=next(n["runtime"] for n in admin("/snell/product/index?limit=100")["nodes"] if n["node_id"]==a)
+check(observed["online_users"]==0 and observed["connections"]==0,"zero actual sessions distinct from unavailable observation")
 sort_path="/snell/product/sort"
 native_rows=admin("/server/manage/getNodes")["data"]
 ext_rows=admin("/snell/product/index?limit=100")["nodes"]

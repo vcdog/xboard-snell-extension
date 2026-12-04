@@ -102,7 +102,7 @@
                 seen.add(id);
                 out.push({id,name:String(n.name??''),type:extension?'Snell':String(n.type??''),
                     address:String(n.host??'')+':'+String(n.port??''),
-                    activated:extension?!!n.activated:!!n.enabled,extension,revision:n.revision,
+                    activated:extension?!!n.activated:!!n.enabled,extension,revision:n.revision,runtime:extension?n.runtime:null,
                     state:extension?(n.activated?'已激活':'草稿 / 已停止'):(n.enabled?'已启用':'已禁用')});
             }
         }
@@ -355,7 +355,7 @@
         $('node-count').textContent=nodes.length+' 个节点';$('active-count').textContent=nodes.filter(n=>n.activated).length+' 个已激活';
         $('nodes').replaceChildren();
         for(const n of nodes){
-            const tr=document.createElement('tr');for(const v of ['#'+n.id+' '+n.name,n.type,n.address])cell(tr,v);
+            const tr=document.createElement('tr');for(const v of ['#'+n.id+' '+n.name,n.type,n.address])cell(tr,v);if(n.extension)detailLine(tr.children[0],n.runtime?n.runtime.online_users+' 位在线 · '+n.runtime.connections+' 个连接':'在线会话：未获得有效上报');
             const td=document.createElement('td'),toggle=document.createElement('input');toggle.type='checkbox';toggle.setAttribute('role','switch');
             toggle.setAttribute('aria-label','激活节点 '+n.name);toggle.checked=n.activated;toggle.disabled=n.extension&&(!!s.maintenance||!n.activated&&!s.admission_available);
             toggle.addEventListener('change',()=>{toggle.checked=n.activated;task(()=>nodeMutation(n));});td.append(toggle);tr.append(td);

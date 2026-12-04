@@ -64,6 +64,7 @@ final class NativeProductController
         $limit=(int)($v['limit']??50);
         $latest=DB::table('xse_native_usage_resets')->selectRaw('node_id, MAX(id) AS last_id')->groupBy('node_id');
         $rows=DB::table('xse_native_nodes as b')->join('xse_native_scopes as s','s.id','=','b.scope_id')
+            ->leftJoin('v2_server_machine as m','m.id','=','s.native_machine_id')
             ->leftJoinSub($latest,'latest_usage','latest_usage.node_id','=','b.node_id')
             ->leftJoin('xse_native_usage_resets as ur','ur.id','=','latest_usage.last_id')
             ->join('v2_server as n','n.id','=','b.node_id')->where('b.product_managed',true)
@@ -71,7 +72,7 @@ final class NativeProductController
             ->get(['b.node_id','b.scope_id','b.enabled','b.billing_enabled','b.product_revision','b.product_activated_at',
                 'b.product_retired_at','b.product_ingress','b.product_publish','b.product_ready_at','s.enabled as scope_enabled','s.last_seen','s.native_machine_id','n.name','n.host','n.server_port','n.group_ids',
                 'n.rate','n.protocol_settings','n.port as public_port','n.sort','n.u','n.d','n.tags','n.code','n.transfer_enable','n.rate_time_enable','n.rate_time_ranges','s.machine_admission_enabled',
-                'ur.sequence as usage_sequence','ur.baseline_upload','ur.baseline_download','ur.recorded_at as usage_reset_at']);
+                'm.is_active as native_machine_active','ur.sequence as usage_sequence','ur.baseline_upload','ur.baseline_download','ur.recorded_at as usage_reset_at']);
         $more=$rows->count()>$limit;
         $rows=$rows->take($limit)->map(function($row){
             $settings=json_decode($row->protocol_settings,true,512,JSON_THROW_ON_ERROR);
@@ -89,6 +90,8 @@ final class NativeProductController
                 'version'=>(int)$settings['version'],'mode'=>(string)$settings['mode'],
                 'revision'=>(int)$row->product_revision,'state'=>$row->product_retired_at?'retired':($row->enabled?'enabled':($row->product_activated_at?'stopped':'draft')),
                 'scope_enabled'=>(bool)$row->scope_enabled,'last_snapshot_at'=>(int)$row->last_seen,
+                'runtime'=>NativeRuntimeTelemetry::read((int)$row->scope_id,(int)$row->node_id,(int)$row->product_revision,
+                    (bool)$row->enabled&&!(bool)$row->product_retired_at&&(bool)$row->scope_enabled&&(bool)$row->machine_admission_enabled&&(bool)$row->native_machine_active&&!NativeProductPolicy::capped($row)),
                 'native_machine_id'=>$row->native_machine_id===null?null:(int)$row->native_machine_id,
                 'ingress_preview'=>(bool)$row->product_ingress,'ingress_ready_at'=>(int)$row->product_ready_at,
                 'publication_enabled'=>(bool)$row->product_publish,

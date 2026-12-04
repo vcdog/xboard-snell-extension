@@ -30,7 +30,7 @@
         if(!Array.isArray(native)||!Array.isArray(snell))throw Error('节点列表格式异常');
         const seen=new Set();
         return [...native.map(n=>({id:id(n.id),name:String(n.name??''),type:String(n.type??''),machine:n.machine_id==null||Number(n.machine_id)===0?null:id(n.machine_id),host:String(n.host??''),port:String(n.port??''),internal:String(n.server_port??''),groups:(Array.isArray(n.group_ids)?n.group_ids:[]).map(id),rate:String(n.rate??''),online:n.online??null,visible:!!n.show,enabled:!!n.enabled,traffic:traffic(n.u,n.d),extension:false,sort:n.sort})),
-            ...snell.map(n=>({id:id(n.node_id),name:String(n.name??''),type:'snell',machine:n.native_machine_id==null?null:id(n.native_machine_id),host:String(n.host??''),port:String(n.public_port??n.port??''),internal:String(n.port??''),groups:(n.group_ids??[]).map(id),rate:String(n.rate??''),online:null,visible:!!n.published,traffic:traffic(n.traffic_upload,n.traffic_download),usage:sinceReset(n),extension:true,sort:n.sort,product:n}))].map(n=>{
+            ...snell.map(n=>({id:id(n.node_id),name:String(n.name??''),type:'snell',machine:n.native_machine_id==null?null:id(n.native_machine_id),host:String(n.host??''),port:String(n.public_port??n.port??''),internal:String(n.port??''),groups:(n.group_ids??[]).map(id),rate:String(n.rate??''),online:n.runtime?.online_users??null,visible:!!n.published,traffic:traffic(n.traffic_upload,n.traffic_download),usage:sinceReset(n),extension:true,sort:n.sort,product:n}))].map(n=>{
                 if(seen.has(n.id)||(!n.extension&&n.type==='snell'))throw Error('原生与 Snell 节点身份冲突');
                 seen.add(n.id);return n;
             }).sort((a,b)=>(a.sort==null?Number.MAX_SAFE_INTEGER:Number(a.sort))-(b.sort==null?Number.MAX_SAFE_INTEGER:Number(b.sort))||a.id-b.id);
@@ -138,7 +138,7 @@
             if(n.extension){secondary(deployment,'xboard-node-snell');secondary(deployment,n.product.machine_admission_enabled===false?'接入关闭':'Scope '+n.product.scope_id);}
             else if(n.machine!==null){const age=Date.now()/1000-Number(m?.last_seen_at||0);secondary(deployment,!m||!m.is_active?'服务器不可用':Number(m.last_seen_at)>0&&age>=-5&&age<=120?'服务器在线':Number(m.last_seen_at)>0?'服务器离线':'从未上报');}
             const address=cell(tr,n.host+':'+n.port);secondary(address,'(内部端口 '+n.internal+')');
-            cell(tr,n.online===null?'—':n.online);const rate=cell(tr,n.rate?Number(n.rate).toFixed(2)+' x':'—');if(n.extension&&n.product.rate_time_enable)secondary(rate,'分时倍率');
+            const online=cell(tr,n.online===null?'—':n.online);if(n.extension&&n.product.runtime)secondary(online,n.product.runtime.connections+' 个连接 · 实际会话');const rate=cell(tr,n.rate?Number(n.rate).toFixed(2)+' x':'—');if(n.extension&&n.product.rate_time_enable)secondary(rate,'分时倍率');
             const group=cell(tr,'');for(const gid of n.groups)chip(group,groups.find(g=>Number(g.id)===gid)?.name??('#'+gid));
             const usage=cell(tr,n.traffic);
             if(n.usage)secondary(usage,n.usage.conflict?'统计基线异常，待核对':'本期统计 '+n.usage.value);

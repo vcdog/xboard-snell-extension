@@ -50,6 +50,7 @@ def apply(patch):
         $router->post('server/snell/native/inventory', [\\App\\SnellExtension\\NativeControlController::class, 'inventory']);
         $router->post('server/snell/native/maintenance/check', [\\App\\SnellExtension\\NativeControlController::class, 'maintenanceChallenge']);
         $router->post('server/snell/native/maintenance/ack', [\\App\\SnellExtension\\NativeControlController::class, 'maintenanceAck']);
+        $router->post('server/snell/native/runtime/report', [\\App\\SnellExtension\\NativeControlController::class, 'runtimeReport']);
         $router->post('server/snell/native/billing/summary', [\\App\\SnellExtension\\NativeControlController::class, 'billingSummary']);
         $router->post('server/snell/native/billing/reconcile', [\\App\\SnellExtension\\NativeControlController::class, 'billingReconcile']);
         $router->post('server/snell/native/snapshot', [\\App\\SnellExtension\\NativeControlController::class, 'snapshot']);
