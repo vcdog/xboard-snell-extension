@@ -5,6 +5,7 @@ test:
 	go vet ./...
 	find panel/files -name '*.php' -print0 | xargs -0 -n1 php -l
 	php panel/tests/format_test.php
+	php panel/tests/r5_subscription_test.php
 	python3 tests/test_patch.py
 	python3 tests/test_upstream_watch.py
 	python3 tests/test_m6_release_gate.py

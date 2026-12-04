@@ -88,6 +88,14 @@ jobs:
           echo "APP_KEY=$(php -r 'echo "base64:".base64_encode(random_bytes(32));')" >> "$GITHUB_ENV"
       - working-directory: upstream-panel
         run: php artisan migrate --force
+      - name: Initialize isolated baseline administrator and native route
+        run: |
+          set -euo pipefail
+          fixture="$RUNNER_TEMP/xse-r5-baseline.json"
+          trap 'rm -f "$fixture"' EXIT
+          php panel/tests/native_http_fixture.php seed upstream-panel "$fixture"
+          test -s "$fixture"
+          test "$(stat -c '%a' "$fixture")" = 600
       - name: Actual VLESS and ShadowTLS-Snell share native quota and devices
         shell: bash
         env:
@@ -101,6 +109,8 @@ jobs:
         run: |
           set -euo pipefail
           php panel/tests/native_http_fixture.php seed-compat-wire upstream-panel "$RUNNER_TEMP/xse-compat-wire.json"
+          test -s "$RUNNER_TEMP/xse-compat-wire.json"
+          test "$(stat -c '%a' "$RUNNER_TEMP/xse-compat-wire.json")" = 600
           (cd upstream-panel && exec php artisan serve --host=127.0.0.1 --port=18086 --no-reload) > "$RUNNER_TEMP/xse-compat-wire.log" 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true; rm -f "$RUNNER_TEMP/xse-compat-wire.json"' EXIT
@@ -134,7 +144,7 @@ jobs:
           set -euo pipefail
           mkdir "$RUNNER_TEMP/r5-managed-core"
           git -C r5-core archive HEAD | tar -x -C "$RUNNER_TEMP/r5-managed-core"
-          cp tests/protocol_r5/r5_managed_transport_test.go "$RUNNER_TEMP/r5-managed-core/protocol/snell/"
+          cp tests/protocol_r5/r5_managed_transport_test.go tests/protocol_r5/r5_mihomo_subscription_test.go "$RUNNER_TEMP/r5-managed-core/protocol/snell/"
           cd "$RUNNER_TEMP/r5-managed-core"
           bash scripts/snell-dev2-prepare-psk.sh
           source="$(go mod download -json github.com/sagernet/sing-shadowtls@v0.2.1-0.20250503051639-fcd445d33c11 | python3 -c 'import json,sys; d=json.load(sys.stdin); assert not d.get("Error"),d.get("Error"); print(d["Dir"])')"
@@ -142,3 +152,16 @@ jobs:
           go mod edit -replace="github.com/sagernet/sing-shadowtls=$PWD/.snell-compat/sing-shadowtls"
           go test -mod=mod -tags=xboard_snell_preview -race -count=1 -timeout=120s -v -run '^(TestR5ManagedShadowTLS|TestShadowTLSPreviewValidation|TestNativeRegistryAndRevocation)$' ./protocol/snell
           go test -mod=mod -tags=xboard_snell_preview -run '^$' ./include ./adapter/... ./protocol/shadowtls ./protocol/anytls ./protocol/shadowsocks ./protocol/trojan
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+      - name: Generated Mihomo subscription against actual managed listener
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --location --retry 2 --output mihomo-r5.gz https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-linux-amd64-v1-v1.19.34.gz
+          echo '0c07340a01408d033dda4088ea2a4c1e4d82aeed7b2f84f7c046e93b6ff3290c  mihomo-r5.gz' | sha256sum -c -
+          gzip -dc mihomo-r5.gz > mihomo-r5
+          chmod 0755 mihomo-r5
+          cd "$RUNNER_TEMP/r5-managed-core"
+          XB_MIHOMO_BINARY="$RUNNER_TEMP/mihomo-r5" XSE_R5_FORMAT_FIXTURE="$GITHUB_WORKSPACE/panel/tests/r5_subscription_fixture.php" go test -mod=mod -tags=xboard_snell_preview -count=1 -timeout=120s -v -run '^TestR5GeneratedMihomoSubscription$' ./protocol/snell
