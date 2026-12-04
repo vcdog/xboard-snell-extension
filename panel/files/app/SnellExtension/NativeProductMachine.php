@@ -31,7 +31,7 @@ final class NativeProductMachine
         $siblings=DB::table('xse_native_nodes as b')->join('v2_server as n','n.id','=','b.node_id')
             ->where('b.scope_id',$scope->id)->where('n.server_port',$port);
         if($nodeId!==null)$siblings->where('b.node_id','!=',$nodeId);
-        if($siblings->exists())return false;
+        if($siblings->exists()||NativeShadowTLS::portReserved((int)$scope->id,$port))return false;
         // Existing ordinary nodes take precedence; do not edit or stop them.
         return !DB::table('v2_server')->where('machine_id',self::id($scope))->where('server_port',$port)->exists();
     }
@@ -42,7 +42,7 @@ final class NativeProductMachine
         abort_unless(self::available($scope,$port,$nodeId),409,'Machine listener port already reserved');
     }
 
-    public static function inventory(object $scope,array $ids): array
+    public static function inventory(object $scope,array $ids,?array $lab=null): array
     {
         abort_unless(count($ids)<=self::MAX_NODES,409,'Native Machine inventory exceeds node capacity');
         if(!self::active($scope))return [];
@@ -53,7 +53,8 @@ final class NativeProductMachine
             ->orderBy('b.node_id')->get(['b.node_id','n.server_port','n.u','n.d','n.transfer_enable']);
         $result=[];
         foreach($rows as $row)
-            if(!NativeProductPolicy::capped($row)&&self::available($scope,(int)$row->server_port,(int)$row->node_id))$result[]=(int)$row->node_id;
+            if(!NativeProductPolicy::capped($row)&&self::available($scope,(int)$row->server_port,(int)$row->node_id)&&
+                NativeShadowTLS::admissible($scope,(int)$row->node_id,(int)$row->server_port,$lab))$result[]=(int)$row->node_id;
         return $result;
     }
 }

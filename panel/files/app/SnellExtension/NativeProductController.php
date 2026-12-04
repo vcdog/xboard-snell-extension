@@ -88,6 +88,8 @@ final class NativeProductController
                 'code'=>$row->code,'transfer_enable'=>(string)($row->transfer_enable??0),'limit_reached'=>NativeProductPolicy::capped($row),
                 'rate_time_enable'=>(bool)$row->rate_time_enable,'rate_time_ranges'=>json_decode($row->rate_time_ranges??'[]',true,512,JSON_THROW_ON_ERROR)??[],
                 'version'=>(int)$settings['version'],'mode'=>(string)$settings['mode'],
+                'shadowtls_available'=>NativeShadowTLS::enabled()&&$row->native_machine_id!==null&&!$row->product_ingress,
+                'shadowtls'=>NativeShadowTLS::publicView((int)$row->node_id),
                 'revision'=>(int)$row->product_revision,'policy_generation'=>(int)$row->policy_generation,'state'=>$row->product_retired_at?'retired':($row->enabled?'enabled':($row->product_activated_at?'stopped':'draft')),
                 'scope_enabled'=>(bool)$row->scope_enabled,'last_snapshot_at'=>(int)$row->last_seen,
                 'runtime'=>NativeRuntimeTelemetry::read((int)$row->scope_id,(int)$row->node_id,(int)$row->product_revision,(int)$row->runtime_generation,
@@ -213,6 +215,16 @@ final class NativeProductController
         },3);
     }
 
+    public function transportDraft(Request $r) {
+        self::gate();$proposal=NativeShadowTLS::proposal($r);
+        $v=$r->validate(['scope_id'=>'required|integer|min:1','node_id'=>'required|integer|min:1','revision'=>'required|integer|min:1']);
+        $operator=(int)Auth::id();abort_unless($operator>0,403);
+        return DB::transaction(function()use($v,$proposal,$operator){
+            [$s,$b,$n]=self::locked($v);
+            return self::reply(NativeShadowTLS::editDraft($s,$b,$n,$proposal,$operator));
+        },3);
+    }
+
     public function publication(Request $r) {
         self::gate();
         $v=$r->validate(['scope_id'=>'required|integer|min:1','node_id'=>'required|integer|min:1','revision'=>'required|integer|min:1',
@@ -282,6 +294,7 @@ final class NativeProductController
     public static function stateLocked(object $s,object $b,Server $n,string $action): array {
             $change=['product_revision'=>(int)$b->product_revision+1];
             if($action==='enable'){
+                NativeShadowTLS::assertActivation($s,$b,$n);
                 abort_if(NativeProductPolicy::capped($n),409,'Node lifetime traffic limit reached');
                 if($b->product_ingress??false)abort_unless(NativeProductIngress::enabled(),409,'Restricted ingress disabled');
                 if(NativeProductMachine::id($s)!==null)

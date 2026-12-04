@@ -117,6 +117,7 @@ final class NativeControlController
                 ($n->protocol_settings['backend']??'')==='native_preview'&&
                 hash_equals($b->endpoint_hash,hash('sha256',strtolower($n->host).':'.(int)$n->server_port)),
                 409,'Source endpoint or boundary changed');
+            abort_if(NativeShadowTLS::publicView((int)$n->id)['enabled'],409,'Explicitly disable ShadowTLS before copying or relocating; no implicit plain transport downgrade');
             $move=(bool)($v['relocate_draft']??false);
             if($move){
                 abort_if($sourceId===$targetId||$b->enabled||$b->billing_enabled||$b->product_activated_at||
@@ -217,17 +218,17 @@ final class NativeControlController
     public function inventory(Request $r)
     {
         return DB::transaction(function()use($r){
-            $s=self::scope($r,'inventory',120);
+            $s=self::scope($r,'inventory',120);$lab=NativeShadowTLS::lab($r,$s);
             $nodes=DB::table('xse_native_nodes')->where('scope_id',$s->id)->where('enabled',true)->orderBy('node_id')->pluck('node_id')->map(fn($id)=>(int)$id)->all();
             if(NativeProductMachine::id($s)!==null){
                 // This is admission inventory only; the settlement credential
                 // stays valid when the original Machine is disabled/deleted.
-                $nodes=NativeProductMachine::inventory($s,$nodes);
+                $nodes=NativeProductMachine::inventory($s,$nodes,$lab);
             }
             // Machine mode polls inventory even before child nodes exist.
             DB::table('xse_native_scopes')->where('id',$s->id)->update(['last_seen'=>time()]);
             return self::reply(['scope_id'=>(int)$s->id,'kind'=>$s->kind,'nodes'=>$nodes]+
-                (NativeProductMachine::id($s)!==null?['native_machine_id'=>NativeProductMachine::id($s)]:[]));
+                (NativeProductMachine::id($s)!==null?['native_machine_id'=>NativeProductMachine::id($s)]:[])+($lab!==null?['transport_contract'=>1]:[]));
         });
     }
     /** Read-only, scope-bound native statistics; no grants, user data or receipt mutation. */
@@ -358,7 +359,7 @@ final class NativeControlController
         self::gate();
         $v=$r->validate(['node_id'=>'required|integer|min:1','nonce'=>'required|regex:/^[a-f0-9]{32}$/D','billing'=>'sometimes|boolean','reset_drain'=>'sometimes|boolean','quota_reservation'=>'sometimes|boolean','quota_instance'=>'sometimes|regex:/^[a-f0-9]{32}$/D','ingress_ip'=>'sometimes|required|string|max:15']);
         return DB::transaction(function()use($r,$v){
-            $s=self::scope($r,'snapshot',240);
+            $s=self::scope($r,'snapshot',240);$lab=NativeShadowTLS::lab($r,$s);
             $b=DB::table('xse_native_nodes')->where('scope_id',$s->id)->where('node_id',$v['node_id'])->where('enabled',true)->first();
             abort_unless($b,404);
             $n=Server::where('type','snell')->lockForUpdate()->find($b->node_id);
@@ -380,6 +381,7 @@ final class NativeControlController
             abort_if(!$quota&&isset($v['quota_instance']),422,'Unexpected quota instance');
             abort_if($quota&&(!NativeQuotaReservation::enabled()||!NativeResetBarrier::enabled()||
                 !NativePeriodFence::enabled()||!filter_var(config('snell-extension.native_billing_isolation',false),FILTER_VALIDATE_BOOLEAN)),409,'Quota preview not enabled');
+            $shadow=NativeShadowTLS::offer($s,$b,$n,$lab,!empty($v['billing']),$strict);
             $users=[];
             // Authoritative native entitlement filter, including configured limits.
             foreach(($b->product_managed&&NativeProductPolicy::capped($n))?[]:ServerService::getAvailableUsers($n) as $u){
@@ -407,6 +409,8 @@ final class NativeControlController
                 NativeProductIngress::offerLocked($b,$v['nonce'],$users,$now);
                 $reply['ingress_ip']=(string)$n->host;
             }
+            if($lab!==null)$reply['transport_contract']=1;
+            if($shadow!==null)$reply['shadowtls']=$shadow;
             if($quota)$reply['quota_instance']=$v['quota_instance'];
             if(!empty($v['reset_drain'])){
                 try{$reply['drain_targets']=NativeResetBarrier::targetsLocked((int)$s->id,(int)$n->id);}

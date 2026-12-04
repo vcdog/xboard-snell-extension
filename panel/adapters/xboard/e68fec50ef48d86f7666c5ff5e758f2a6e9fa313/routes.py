@@ -19,6 +19,7 @@ def apply(patch):
             $router->post('/snell/product/create', [\\App\\SnellExtension\\NativeControlController::class, 'productCreate']);
             $router->post('/snell/product/copy', [\\App\\SnellExtension\\NativeControlController::class, 'productCopy']);
             $router->post('/snell/product/edit', [\\App\\SnellExtension\\NativeProductController::class, 'editDraft']);
+            $router->post('/snell/product/transport/draft', [\\App\\SnellExtension\\NativeProductController::class, 'transportDraft']);
             $router->post('/snell/product/state', [\\App\\SnellExtension\\NativeProductController::class, 'state']);
             $router->post('/snell/product/state/batch', [\\App\\SnellExtension\\NativeProductController::class, 'batchState']);
             $router->post('/snell/product/metadata', [\\App\\SnellExtension\\NativeProductController::class, 'metadata']);
