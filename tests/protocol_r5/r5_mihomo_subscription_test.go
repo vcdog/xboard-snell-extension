@@ -74,7 +74,7 @@ func r5StartMihomo(t *testing.T,binary string,p map[string]any)string{
   d,e:=proxy.SOCKS5("tcp",addr,nil,&net.Dialer{Timeout:250*time.Millisecond})
   if e==nil{
    ctx,stop:=context.WithTimeout(context.Background(),500*time.Millisecond)
-   c,e:=d.(proxy.ContextDialer).DialContext(ctx,ready.Addr().String())
+   c,e:=d.(proxy.ContextDialer).DialContext(ctx,"tcp",ready.Addr().String())
    if e==nil{
     c.SetDeadline(time.Now().Add(300*time.Millisecond))
     _,e=c.Write([]byte("ready"));var out [5]byte
