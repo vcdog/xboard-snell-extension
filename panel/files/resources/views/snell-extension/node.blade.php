@@ -29,6 +29,7 @@
       <label>类型<select name="type"><option value="snell">Snell</option><optgroup label="原生协议（使用原生表单）"><option value="shadowsocks">Shadowsocks</option><option value="vmess">VMess</option><option value="trojan">Trojan</option><option value="hysteria">Hysteria</option><option value="vless">VLess</option><option value="tuic">TUIC</option><option value="socks">SOCKS</option><option value="naive">Naive</option><option value="http">HTTP</option><option value="mieru">Mieru</option><option value="anytls">AnyTLS</option></optgroup></select></label>
       <p id="xsen-native-form" hidden>所选协议由原生 XBoard 管理。<a id="xsen-native-create" href="#/server/manage?xse-native=1">返回原生页面添加节点 ↗</a></p>
       <div id="xsen-snell-fields">
+        <p id="xsen-copy-note" hidden role="status"></p>
         <h4>基础配置</h4>
         <label>节点名称<input name="name" maxlength="100" required></label>
         <label>服务器<select name="machine" required></select><small>仅允许选择已启用 Snell 接入的原生服务器；不重复创建 Machine。</small></label>

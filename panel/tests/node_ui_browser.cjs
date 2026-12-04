@@ -42,6 +42,13 @@ async function main(){
                 if(body.nodes.length!==all.length||body.nodes.some(e=>!all.some(n=>n.id===e.id&&n.type===e.type&&n.sort===e.sort&&n.revision===e.revision))){await send({},409);return;}
                 body.nodes.forEach((n,i)=>{all.find(x=>x.id===n.id).ref.sort=i+1;});await send({updated:all.length});return;
             }
+            if(api==='/snell/product/copy'){
+                const n=snell.find(x=>x.node_id===body.source_node_id&&x.scope_id===body.source_scope_id&&x.revision===body.source_revision);
+                if(!n||n.state==='retired'||body.scope_id!==9||body.relocate_draft){await send({},409);return;}
+                snell.push({...n,node_id:52,name:body.name,host:body.host,port:body.port,public_port:String(body.port),
+                    state:'draft',revision:1,published:false,traffic_upload:'0',traffic_download:'0',sort:5});
+                await send({node_id:52,revision:1,state:'draft',source_node_id:n.node_id,source_retired:false});return;
+            }
             if(api==='/snell/product/create'){
                 if(body.scope_id!==9){await send({},409);return;}
                 snell.push({...body,node_id:51,native_machine_id:2,public_port:String(body.port),state:'draft',revision:1,published:false,machine_admission_enabled:true,traffic_upload:'0',traffic_download:'0',sort:4});
@@ -105,9 +112,16 @@ async function main(){
         await field('name').fill('Renamed Snell fixture');await page.locator('#xsen-save').click();await wait('xsen-notice','草稿已保存');await idle();
         await row('Renamed Snell fixture').getByRole('button',{name:'启用'}).click();await wait('xsen-notice','节点配置已更新');await idle();
         assert.equal(snell.at(-1).state,'enabled');assert.equal(snell.at(-1).published,false);
+        await row('Renamed Snell fixture').getByRole('button',{name:'复制',exact:true}).click();
+        await page.locator('#xsen-editor').waitFor({state:'visible'});await idle();
+        assert.equal(await field('rate').isDisabled(),true);assert.equal(await field('group_ids').isDisabled(),true);
+        assert.equal(await field('port').inputValue(),'');await field('name').fill('Copied Snell fixture');await field('port').fill('43312');
+        await page.locator('#xsen-save').click();await wait('xsen-notice','草稿已保存');await idle();
+        assert.equal(snell.find(n=>n.node_id===52).state,'draft');
+        assert.equal(snell.find(n=>n.node_id===51).state,'enabled');
         await row('Renamed Snell fixture').getByRole('button',{name:'停止'}).click();await wait('xsen-notice','节点配置已更新');await idle();
         await row('Renamed Snell fixture').getByRole('button',{name:'退役'}).click();await wait('xsen-notice','节点配置已更新');await idle();
-        assert.equal(snell.at(-1).state,'retired');
+        assert.equal(snell.find(n=>n.node_id===51).state,'retired');
         assert.ok(calls.filter(c=>c.body!==null&&!c.api.startsWith('/snell/product/')).every(c=>['/server/manage/update','/server/manage/batchUpdate'].includes(c.api)&&(c.body.ids??[c.body.id]).every(id=>native.some(n=>n.id===id))));
         reject=true;await page.locator('#xsen-refresh').click();await wait('xsen-notice','权限不足');await idle();
         assert.equal(await page.locator('#xsen-rows tr').count(),0);

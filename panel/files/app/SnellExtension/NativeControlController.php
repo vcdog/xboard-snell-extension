@@ -86,6 +86,56 @@ final class NativeControlController
         NativeProductController::gate();
         return $this->createNode($r,true);
     }
+    /** Copy policy, not credentials or accounting; relocate only unused drafts. */
+    public function productCopy(Request $r)
+    {
+        NativeProductController::gate();
+        abort_unless(filter_var(config('snell-extension.native_machine_integration',false),FILTER_VALIDATE_BOOLEAN),404);
+        $v=$r->validate([
+            'source_scope_id'=>'required|integer|min:1','source_node_id'=>'required|integer|min:1',
+            'source_revision'=>'required|integer|min:1','scope_id'=>'required|integer|min:1',
+            'name'=>'required|string|max:100','host'=>'required|regex:/^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$/D',
+            'port'=>'required|integer|between:1024,65535','relocate_draft'=>'sometimes|boolean',
+        ]);
+        return DB::transaction(function()use($r,$v){
+            $sourceId=(int)$v['source_scope_id'];$targetId=(int)$v['scope_id'];
+            $ids=array_values(array_unique([$sourceId,$targetId]));sort($ids,SORT_NUMERIC);
+            $scopes=[];
+            foreach($ids as $id){
+                $s=DB::table('xse_native_scopes')->where('id',$id)->lockForUpdate()->first();
+                abort_unless($s&&$s->kind==='machine'&&NativeProductMachine::id($s)!==null,409,'Managed Machine scope required');
+                $scopes[$id]=$s;
+            }
+            abort_unless($scopes[$targetId]->enabled&&NativeProductMachine::active($scopes[$targetId]),409,'Target Machine not admitting nodes');
+            $b=DB::table('xse_native_nodes')->where('scope_id',$sourceId)
+                ->where('node_id',$v['source_node_id'])->lockForUpdate()->first();
+            abort_unless($b&&$b->product_managed&&!$b->product_retired_at&&!$b->product_ingress,409,'Source is not a copyable managed Machine node');
+            abort_unless((int)$b->product_revision===(int)$v['source_revision'],409,'Stale source revision');
+            $n=Server::where('type','snell')->lockForUpdate()->find($b->node_id);
+            abort_unless($n&&!$n->show&&!$n->enabled&&!$n->machine_id&&!$n->parent_id&&
+                ($n->protocol_settings['backend']??'')==='native_preview'&&
+                hash_equals($b->endpoint_hash,hash('sha256',strtolower($n->host).':'.(int)$n->server_port)),
+                409,'Source endpoint or boundary changed');
+            $move=(bool)($v['relocate_draft']??false);
+            if($move){
+                abort_if($sourceId===$targetId||$b->enabled||$b->billing_enabled||$b->product_activated_at||
+                    $b->product_publish||$b->product_ready_at||NativeStrictEvidence::nodeLocked((int)$n->id)||
+                    DB::table('xse_native_billing_grants')->where('node_id',$n->id)->exists()||
+                    DB::table('xse_native_receipts')->where('node_id',$n->id)->exists()||
+                    (string)$n->u!=='0'||(string)$n->d!=='0',409,'Only unused drafts may be relocated');
+            }
+            $r->merge(['scope_id'=>$targetId,'name'=>$v['name'],'host'=>$v['host'],'port'=>$v['port'],
+                'group_ids'=>array_map('intval',$n->group_ids??[]),'rate'=>(string)$n->rate,
+                'version'=>(int)$n->protocol_settings['version'],'mode'=>(string)$n->protocol_settings['mode'],
+                'ingress_preview'=>false]);
+            $response=$this->createNode($r,true);
+            $result=$response->getData(true);
+            abort_unless($response->isSuccessful()&&($result['state']??null)==='draft'&&($result['node_id']??0)>0,409,'Copy creation failed');
+            if($move)DB::table('xse_native_nodes')->where('node_id',$n->id)->update(
+                ['product_retired_at'=>time(),'product_revision'=>(int)$b->product_revision+1]+NativeProductIngress::clearPublication());
+            return self::reply($result+['source_node_id'=>(int)$n->id,'source_retired'=>$move,'scope_id'=>$targetId]);
+        },3);
+    }
     public function createNode(Request $r,bool $product=false)
     {
         self::gate();

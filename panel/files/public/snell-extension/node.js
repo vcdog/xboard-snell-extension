@@ -57,7 +57,7 @@
     const dialog=document.getElementById('xse-node-preview');
     if(!dialog||location.origin!==ORIGIN)return;
     const $=n=>document.getElementById('xsen-'+n),form=$('form');
-    let epoch=0,abort=null,busy=false,rows=[],machines=[],groups=[],scopes=[],page=1,sort=0,selection=new Set(),editing=null,order=[];
+    let epoch=0,abort=null,busy=false,rows=[],machines=[],groups=[],scopes=[],page=1,sort=0,selection=new Set(),editing=null,copying=null,relocating=false,order=[];
     const live=()=>dialog.open&&parseRoute(location.origin,location.hash)!==null;
     const notice=s=>{$('notice').textContent=s;};
     async function request(route,data){
@@ -136,6 +136,10 @@
             else{
                 const p=n.product;
                 if(p.state==='draft')button(actions,'编辑',()=>openEditor(n));
+                if(n.machine!==null&&!p.ingress_preview&&p.state!=='retired'){
+                    button(actions,'复制',()=>openCopy(n,false));
+                    if(p.state==='draft')button(actions,'迁移草稿',()=>openCopy(n,true));
+                }
                 if(['draft','stopped'].includes(p.state)){button(actions,'启用',()=>mutate(n,'enable'));button(actions,'退役',()=>mutate(n,'retire'));}
                 if(p.state==='enabled'){button(actions,'停止',()=>mutate(n,'stop'));if(p.ingress_preview)button(actions,p.publication_enabled?'取消测试发布':'测试发布',()=>publication(n));}
             }
@@ -148,7 +152,7 @@
         const {result,shown}=selectedRows();$('count').textContent='已选择 '+selection.size+' 项，共 '+result.length+' 项';
         $('all').checked=shown.length>0&&shown.every(n=>selection.has(n.id));$('all').indeterminate=shown.some(n=>selection.has(n.id))&&!$('all').checked;
     }
-    function resetEditor(){editing=null;form.reset();$('editor').hidden=true;$('list').hidden=false;}
+    function resetEditor(){editing=null;copying=null;relocating=false;form.reset();$('editor').hidden=true;$('list').hidden=false;$('copy-note').hidden=true;}
     function closeOrder(){order=[];$('order-editor').hidden=true;$('order-rows').replaceChildren();$('list').hidden=false;}
     function renderOrder(){
         const body=$('order-rows');body.replaceChildren();
@@ -194,7 +198,10 @@
     function configureType(){
         const isSnell=form.elements.type.value==='snell';$('native-form').hidden=isSnell;$('snell-fields').hidden=!isSnell;
         for(const e of $('snell-fields').querySelectorAll('input,select,button'))e.disabled=!isSnell;
-        if(isSnell){form.elements.machine.disabled=!!editing;form.elements.host.disabled=!!editing;form.elements.port.disabled=!!editing;mode();}
+        if(isSnell){form.elements.machine.disabled=!!editing;form.elements.host.disabled=!!editing;form.elements.port.disabled=!!editing;mode();
+            for(const k of ['rate','group_ids','version'])form.elements[k].disabled=!!copying;
+            if(copying)form.elements.mode.disabled=true;
+        }
     }
     function mode(){if(form.elements.version.value==='5')form.elements.mode.value='default';form.elements.mode.disabled=form.elements.version.value==='5';}
     async function openEditor(n=null,machine=null){
@@ -208,6 +215,20 @@
         for(const g of groups){option(gs,g.id,g.name);gs.lastElementChild.selected=!!editing?.group_ids.includes(Number(g.id));}
         $('native-create').href=machine?'#/server/machine?xse-native=1':NATIVE;
         $('editor-title').textContent=editing?'编辑节点 #'+editing.node_id:'添加节点';$('editor').hidden=false;$('list').hidden=true;configureType();
+    }
+    async function openCopy(n,move){
+        if(!n.extension||n.machine===null||n.product.ingress_preview||n.product.state==='retired'||move&&n.product.state!=='draft')throw Error('节点不支持此操作');
+        await openEditor(null,n.machine);
+        copying=n.product;relocating=move;form.elements.type.disabled=true;
+        form.elements.name.value=(n.name+(move?'（迁移）':'（副本）')).slice(0,100);
+        form.elements.host.value=n.host;form.elements.port.value='';
+        for(const k of ['rate','version','mode'])form.elements[k].value=String(copying[k]);
+        for(const o of form.elements.group_ids.options)o.selected=copying.group_ids.includes(Number(o.value));
+        if(move){for(const o of form.elements.machine.options)if(Number(o.value)===Number(copying.scope_id))o.disabled=true;form.elements.machine.value='';}
+        $('editor-title').textContent=(move?'迁移未使用草稿 #':'复制节点 #')+n.id;
+        $('copy-note').hidden=false;
+        $('copy-note').textContent=move?'创建目标新草稿并原子退役原草稿；保留旧 ID 与历史证据。':'复制协议配置、倍率和权限组；新 ID、新凭证，不复制流量、授权或发布状态。';
+        configureType();
     }
     async function mutate(n,action){
         const p=n.product;if(!window.confirm(({enable:'启用',stop:'停止',retire:'退役'}[action])+'节点 #'+n.id+'？保留历史账单，不代表流量已全部结算。'))return;
@@ -226,7 +247,13 @@
         if(form.elements.type.value!=='snell')throw Error('请使用原生表单');
         const scope_id=id(form.elements.machine.value),p={scope_id,name:form.elements.name.value.trim(),rate:form.elements.rate.value,version:Number(form.elements.version.value),mode:form.elements.mode.value,group_ids:Array.from(form.elements.group_ids.selectedOptions,o=>id(o.value))};
         if(!p.name||!p.group_ids.length)throw Error('请填写名称和权限组');
-        if(editing){p.node_id=id(editing.node_id);p.revision=id(editing.revision);await product('/edit',p);}
+        if(copying){
+            if(!eligible(scopes,machines).some(s=>Number(s.id)===scope_id))throw Error('目标服务器未启用 Snell 接入');
+            if(relocating&&scope_id===Number(copying.scope_id))throw Error('请选择不同的目标服务器');
+            if(!window.confirm(relocating?'确认创建新草稿并退役旧草稿？':'确认复制为新的未激活草稿？'))return;
+            await product('/copy',{source_scope_id:id(copying.scope_id),source_node_id:id(copying.node_id),source_revision:id(copying.revision),
+                scope_id,name:p.name,host:form.elements.host.value.trim(),port:id(form.elements.port.value),relocate_draft:relocating});
+        }else if(editing){p.node_id=id(editing.node_id);p.revision=id(editing.revision);await product('/edit',p);}
         else{
             if(!eligible(scopes,machines).some(s=>Number(s.id)===scope_id))throw Error('服务器未启用 Snell 接入，请刷新');
             p.host=form.elements.host.value.trim();p.port=id(form.elements.port.value);await product('/create',p);

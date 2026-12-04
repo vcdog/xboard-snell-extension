@@ -255,6 +255,35 @@ check(admin("/server/machine/getToken?id="+str(fid))["data"]["token"]==fresh["to
       "R4 native token unchanged by Snell token rotation")
 admin("/server/machine/drop",{"id":fid})
 admin("/server/machine/drop",{"id":plain["id"]})
+# R4.6 copy and relocate: new identity and endpoint, no billing writes.
+src=admin("/server/machine/save",{"name":"R4 copy source","snell_enabled":True})["data"]
+dst=admin("/server/machine/save",{"name":"R4 copy target","snell_enabled":True})["data"]
+ss,ts=src["snell"]["scope_id"],dst["snell"]["scope_id"]
+original=admin("/snell/product/create",{"scope_id":ss,"name":"R4 original draft","host":"copy-source.example.invalid","port":48201,"version":6,"mode":"unshaped","group_ids":[16],"rate":"1.25"})["node_id"]
+copy_path="/snell/product/copy"
+copy_data={"source_scope_id":ss,"source_node_id":original,"source_revision":1,"scope_id":ts,"name":"R4 copied draft","host":"copy-target.example.invalid","port":48202}
+call(ADMIN+copy_path,fixture["ordinary_token"],copy_data,403)
+admin(copy_path,dict(copy_data,source_revision=2),409)
+admin(copy_path,dict(copy_data,scope_id=ss,host="copy-source.example.invalid",port=48201),409)
+copied=admin(copy_path,dict(copy_data,rate=99,group_ids=[17],version=5,ingress_preview=True))
+check(copied["node_id"]!=original and copied["state"]=="draft" and not copied["source_retired"],"R4 copy creates independent hidden draft")
+def lookup(n):
+    return next(row for row in admin("/snell/product/index?limit=100")["nodes"] if row["node_id"]==n)
+cp=lookup(copied["node_id"])
+check(cp["scope_id"]==ts and cp["rate"]=="1.25" and cp["group_ids"]==[16] and cp["version"]==6 and cp["mode"]=="unshaped" and
+      cp["traffic_upload"]=="0" and cp["traffic_download"]=="0" and not cp["published"] and not cp["ingress_preview"] and lookup(original)["revision"]==1,
+      "R4 copy inherits locked policy, not caller overrides or traffic")
+move=dict(copy_data,relocate_draft=True,name="R4 relocated draft",port=48203)
+admin(copy_path,dict(move,port=48202),409)
+check(lookup(original)["state"]=="draft","R4 failed relocation leaves source unchanged")
+relocated=admin(copy_path,move)
+check(relocated["source_retired"] and lookup(original)["state"]=="retired" and lookup(original)["revision"]==2 and
+      lookup(relocated["node_id"])["scope_id"]==ts and lookup(relocated["node_id"])["state"]=="draft",
+      "R4 unused draft relocation atomically creates destination and tombstones source")
+admin(copy_path,move,409)
+admin("/snell/product/state",{"scope_id":ts,"node_id":copied["node_id"],"revision":1,"action":"enable"})
+admin(copy_path,dict(move,source_scope_id=ts,source_node_id=copied["node_id"],source_revision=2,scope_id=ss,port=48204),409)
+check(lookup(copied["node_id"])["state"]=="enabled","R4 activated source cannot be relocated")
 # Verify per-operation and per-scope Redis limiter isolation on a disposable Machine.
 machine2=admin("/server/machine/save",{"name":"isolated rate limit Machine"})["data"]["id"]
 scope2=admin("/snell/product/scope/create",{"name":"rate-limit isolation","kind":"machine","native_machine_id":machine2})

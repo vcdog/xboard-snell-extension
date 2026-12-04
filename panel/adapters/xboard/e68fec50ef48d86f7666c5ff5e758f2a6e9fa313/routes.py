@@ -11,6 +11,7 @@ def apply(patch):
             $router->get('/snell/product/context', [\\App\\SnellExtension\\NativeProductController::class, 'context']);
             $router->post('/snell/product/scope/create', [\\App\\SnellExtension\\NativeControlController::class, 'productCreateScope']);
             $router->post('/snell/product/create', [\\App\\SnellExtension\\NativeControlController::class, 'productCreate']);
+            $router->post('/snell/product/copy', [\\App\\SnellExtension\\NativeControlController::class, 'productCopy']);
             $router->post('/snell/product/edit', [\\App\\SnellExtension\\NativeProductController::class, 'editDraft']);
             $router->post('/snell/product/state', [\\App\\SnellExtension\\NativeProductController::class, 'state']);
             $router->post('/snell/product/sort', [\\App\\SnellExtension\\NativeProductController::class, 'sortCatalog']);
