@@ -196,4 +196,4 @@ jobs:
           gzip -dc mihomo-r5.gz > mihomo-r5
           chmod 0755 mihomo-r5
           cd "$RUNNER_TEMP/r5-managed-core"
-          XB_MIHOMO_BINARY="$RUNNER_TEMP/mihomo-r5" XSE_R5_FORMAT_FIXTURE="$GITHUB_WORKSPACE/panel/tests/r5_subscription_fixture.php" go test -mod=mod -tags=xboard_snell_preview -count=5 -timeout=180s -v -run '^TestR5GeneratedMihomoSubscription$' ./protocol/snell
+          XB_MIHOMO_BINARY="$RUNNER_TEMP/mihomo-r5" XSE_R5_FORMAT_FIXTURE="$GITHUB_WORKSPACE/panel/tests/r5_subscription_fixture.php" go test -mod=mod -tags=xboard_snell_preview -count=30 -timeout=240s -v -run '^TestR5GeneratedMihomoSubscription$' ./protocol/snell

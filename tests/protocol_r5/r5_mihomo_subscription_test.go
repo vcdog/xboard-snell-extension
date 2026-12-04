@@ -9,6 +9,7 @@ import (
  "crypto/tls"
  "encoding/json"
  "fmt"
+ "io"
  "net"
  "net/http"
  "net/http/httptest"
@@ -24,6 +25,7 @@ import (
  "github.com/sagernet/sing-box/log"
  "github.com/sagernet/sing-box/option"
  "github.com/sagernet/sing/common/json/badoption"
+ "golang.org/x/net/proxy"
 )
 func r5Format(t *testing.T,fixture string,port int,version int,mode string,uid int,uuid,key,outer,sni string)map[string]any{
  t.Helper()
@@ -38,8 +40,15 @@ func r5StartMihomo(t *testing.T,binary string,p map[string]any)string{
  t.Helper()
  probe,e:=net.Listen("tcp4","127.0.0.1:0");if e!=nil{t.Fatal(e)}
  port:=probe.Addr().(*net.TCPAddr).Port;probe.Close()
+ // A bound SOCKS port does not prove Mihomo has completed tunnel startup.
+ // Prove readiness via a distinct local DIRECT target, never by retrying
+ // the ShadowTLS/Snell acceptance connection itself.
+ ready,e:=net.Listen("tcp4","127.0.0.1:0");if e!=nil{t.Fatal(e)}
+ t.Cleanup(func(){ready.Close()})
+ readyPort:=ready.Addr().(*net.TCPAddr).Port
+ go func(){for{c,e:=ready.Accept();if e!=nil{return};go func(){defer c.Close();c.SetDeadline(time.Now().Add(time.Second));_,_=io.Copy(c,c)}()}}()
  cfg:=map[string]any{"socks-port":port,"allow-lan":false,"bind-address":"127.0.0.1","mode":"rule","log-level":"debug","dns":map[string]any{"enable":false},"ipv6":false,
-  "proxies":[]any{p},"rules":[]string{"MATCH,"+p["name"].(string)}}
+  "proxies":[]any{p},"rules":[]string{fmt.Sprintf("DST-PORT,%d,DIRECT",readyPort),"MATCH,"+p["name"].(string)}}
  raw,e:=json.Marshal(cfg);if e!=nil{t.Fatal(e)}
  dir:=t.TempDir();path:=filepath.Join(dir,"config.yaml")
  if e=os.WriteFile(path,raw,0600);e!=nil{t.Fatal(e)}
@@ -58,9 +67,25 @@ func r5StartMihomo(t *testing.T,binary string,p map[string]any)string{
  }})
  addr:=fmt.Sprintf("127.0.0.1:%d",port)
  deadline:=time.Now().Add(8*time.Second)
- for{c,e:=net.DialTimeout("tcp4",addr,200*time.Millisecond);if e==nil{c.Close();return addr}
+ attempts:=0
+ for{
+  attempts++
   select{case <-done:t.Fatal("Mihomo fixture exited");default:}
-  if time.Now().After(deadline){t.Fatal("Mihomo not ready")};time.Sleep(50*time.Millisecond)
+  d,e:=proxy.SOCKS5("tcp",addr,nil,&net.Dialer{Timeout:250*time.Millisecond})
+  if e==nil{
+   ctx,stop:=context.WithTimeout(context.Background(),500*time.Millisecond)
+   c,e:=d.(proxy.ContextDialer).DialContext(ctx,ready.Addr().String())
+   if e==nil{
+    c.SetDeadline(time.Now().Add(300*time.Millisecond))
+    _,e=c.Write([]byte("ready"));var out [5]byte
+    if e==nil{_,e=io.ReadFull(c,out[:]);if e==nil&&string(out[:])!="ready"{e=fmt.Errorf("readiness echo mismatch")}}
+    c.Close()
+   }
+   stop()
+   if e==nil{t.Logf("Mihomo %s SOCKS and DIRECT readiness proven after %d probes",p["name"],attempts);return addr}
+  }
+  if time.Now().After(deadline){t.Fatal("Mihomo local SOCKS readiness failed",e)}
+  time.Sleep(50*time.Millisecond)
  }
 }
 func TestR5GeneratedMihomoSubscription(t *testing.T){
