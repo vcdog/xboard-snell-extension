@@ -2,11 +2,25 @@
 
 def apply(patch):
     patch('app/Http/Controllers/V1/Client/ClientController.php',[
-        ('            $servers = ServerService::getAvailableServers($user);', '''            $servers = ServerService::getAvailableServers($user);
-            $servers = array_merge($servers, \\App\\SnellExtension\\NativeProductIngress::subscriptionNodes($request, $user));'''),
+        ('        if ($servers === null) {', '''        $xseNativeSubscription = $servers === null;
+        if ($servers === null) {'''),
+        ('        $serversFiltered = $this->addPrefixToServerName($serversFiltered);', '''        $serversFiltered = $this->addPrefixToServerName($serversFiltered);
+        // Resolve managed credentials after native plugin filters and
+        // informational aliases, never give node derivation material to a hook.
+        if ($xseNativeSubscription) {
+            $managed = array_merge(
+                \\App\\SnellExtension\\NativeProductIngress::subscriptionNodes($request, $user),
+                \\App\\SnellExtension\\NativeShadowTLSSubscription::subscriptionNodes($request, $user));
+            $serversFiltered = array_merge($serversFiltered, $this->filterServers($managed, $requestedTypes, $filterKeywords));
+        }'''),
         ('        return $protocolInstance->handle();', '''        $response = $protocolInstance->handle();
-        if ($request->query('snell_preview') === '1' && $response instanceof \\Symfony\\Component\\HttpFoundation\\Response) {
-            $response->headers->set('Cache-Control', 'no-store, private');
+        if ($request->query('snell_preview') === '1' || $request->query('snell_shadowtls_preview') === '1') {
+            if (is_string($response)) $response = response($response);
+            if ($response instanceof \\Symfony\\Component\\HttpFoundation\\Response) {
+                $response->headers->set('Cache-Control', 'no-store, private');
+                $response->headers->set('Pragma', 'no-cache');
+                $response->headers->set('Referrer-Policy', 'no-referrer');
+            }
         }
         return $response;''')])
     # Add only a new branch to the existing generation loop. Preserve custom templates.

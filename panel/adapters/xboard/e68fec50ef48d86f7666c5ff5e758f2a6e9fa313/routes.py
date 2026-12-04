@@ -20,6 +20,7 @@ def apply(patch):
             $router->post('/snell/product/copy', [\\App\\SnellExtension\\NativeControlController::class, 'productCopy']);
             $router->post('/snell/product/edit', [\\App\\SnellExtension\\NativeProductController::class, 'editDraft']);
             $router->post('/snell/product/transport/draft', [\\App\\SnellExtension\\NativeProductController::class, 'transportDraft']);
+            $router->post('/snell/product/transport/publication', [\\App\\SnellExtension\\NativeProductController::class, 'transportPublication']);
             $router->post('/snell/product/state', [\\App\\SnellExtension\\NativeProductController::class, 'state']);
             $router->post('/snell/product/state/batch', [\\App\\SnellExtension\\NativeProductController::class, 'batchState']);
             $router->post('/snell/product/metadata', [\\App\\SnellExtension\\NativeProductController::class, 'metadata']);
@@ -58,6 +59,7 @@ def apply(patch):
         $router->post('server/snell/native/billing/reconcile', [\\App\\SnellExtension\\NativeControlController::class, 'billingReconcile']);
         $router->post('server/snell/native/snapshot', [\\App\\SnellExtension\\NativeControlController::class, 'snapshot']);
         $router->post('server/snell/native/ingress/ready', [\\App\\SnellExtension\\NativeControlController::class, 'ingressReady']);
+        $router->post('server/snell/native/shadowtls/ready', [\\App\\SnellExtension\\NativeControlController::class, 'shadowTLSReady']);
         $router->post('server/snell/native/devices', [\\App\\SnellExtension\\NativeControlController::class, 'devices']);
         $router->post('server/snell/native/report', [\\App\\SnellExtension\\NativeControlController::class, 'report']);
         $router->post('server/snell/native/settle', [\\App\\SnellExtension\\NativeControlController::class, 'settle']);

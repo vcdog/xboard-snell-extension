@@ -77,6 +77,7 @@ final class NativeProductController
         $rows=$rows->take($limit)->map(function($row){
             $settings=json_decode($row->protocol_settings,true,512,JSON_THROW_ON_ERROR);
             $groups=json_decode($row->group_ids,true,512,JSON_THROW_ON_ERROR);
+            $shadow=NativeShadowTLS::publicView((int)$row->node_id);
             return ['node_id'=>(int)$row->node_id,'scope_id'=>(int)$row->scope_id,'name'=>$row->name,'host'=>$row->host,
                 'port'=>(int)$row->server_port,'public_port'=>(string)$row->public_port,'sort'=>$row->sort===null?null:(int)$row->sort,
                 'traffic_upload'=>(string)$row->u,'traffic_download'=>(string)$row->d,
@@ -89,7 +90,9 @@ final class NativeProductController
                 'rate_time_enable'=>(bool)$row->rate_time_enable,'rate_time_ranges'=>json_decode($row->rate_time_ranges??'[]',true,512,JSON_THROW_ON_ERROR)??[],
                 'version'=>(int)$settings['version'],'mode'=>(string)$settings['mode'],
                 'shadowtls_available'=>NativeShadowTLS::enabled()&&$row->native_machine_id!==null&&!$row->product_ingress,
-                'shadowtls'=>NativeShadowTLS::publicView((int)$row->node_id),
+                'shadowtls'=>$shadow,
+                'shadowtls_publication'=>NativeShadowTLSSubscription::view((int)$row->scope_id,(int)$row->node_id,(int)$row->product_revision,(int)$row->runtime_generation,$shadow,
+                    (bool)$row->enabled&&!(bool)$row->product_retired_at&&(bool)$row->scope_enabled&&(bool)$row->machine_admission_enabled&&(bool)$row->native_machine_active&&!NativeProductPolicy::capped($row)),
                 'revision'=>(int)$row->product_revision,'policy_generation'=>(int)$row->policy_generation,'state'=>$row->product_retired_at?'retired':($row->enabled?'enabled':($row->product_activated_at?'stopped':'draft')),
                 'scope_enabled'=>(bool)$row->scope_enabled,'last_snapshot_at'=>(int)$row->last_seen,
                 'runtime'=>NativeRuntimeTelemetry::read((int)$row->scope_id,(int)$row->node_id,(int)$row->product_revision,(int)$row->runtime_generation,
@@ -225,6 +228,16 @@ final class NativeProductController
         },3);
     }
 
+    public function transportPublication(Request $r) {
+        self::gate();
+        $v=$r->validate(['scope_id'=>'required|integer|min:1','node_id'=>'required|integer|min:1','revision'=>'required|integer|min:1',
+            'expected_sequence'=>'required|integer|min:0','action'=>'required|in:publish,unpublish']);
+        $operator=(int)Auth::id();abort_unless($operator>0,403);
+        return DB::transaction(function()use($v,$operator){
+            [$s,$b,$n]=self::locked($v);
+            return self::reply(NativeShadowTLSSubscription::changeLocked($s,$b,$n,$v,$operator));
+        },1);
+    }
     public function publication(Request $r) {
         self::gate();
         $v=$r->validate(['scope_id'=>'required|integer|min:1','node_id'=>'required|integer|min:1','revision'=>'required|integer|min:1',

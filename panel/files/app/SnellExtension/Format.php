@@ -22,6 +22,7 @@ final class Format
         $f=self::fields($s); if (!$f) return null;
         [$name,$host,$port,$psk,$v,$mode,$p]=$f;
         $managed=($p['backend']??'')==='native_product_ingress';
+        if(($p['backend']??'')==='native_shadowtls_lab')return null;
         if($managed&&(!in_array($v,[5,6],true)||!empty($p['shadow_tls'])))return null;
         $line="$name = snell, $host, $port, psk=$psk, version=$v, ".($managed?'reuse=false, tfo=false, udp-relay=false':'reuse=true, tfo=true');
         if ($v===6) $line.=", mode=$mode";
@@ -34,11 +35,17 @@ final class Format
         [$name,$host,$port,$psk,$v,$mode,$p]=$f;
         $managed=($p['backend']??'')==='native_product_ingress';
         if($managed&&(!in_array($v,[5,6],true)||!empty($p['shadow_tls'])))return null;
+        $lab=($p['backend']??'')==='native_shadowtls_lab';
+        if($lab&&($host!=='127.0.0.1'||!in_array($v,[5,6],true)||empty($p['shadow_tls'])||
+            !preg_match('/^[a-f0-9]{64}$/D',$psk)||!preg_match('/^[a-f0-9]{64}$/D',(string)$p['shadow_password'])||
+            hash_equals($psk,$p['shadow_password'])||filter_var($p['shadow_host'],FILTER_VALIDATE_IP)!==false))return null;
+        $managed=$managed||$lab;
         $out=['name'=>$name,'type'=>'snell','server'=>$host,'port'=>$port,'psk'=>$psk,'version'=>$v,'udp'=>!$managed,'reuse'=>!$managed,'tfo'=>!$managed];
         if ($v===6) $out['mode']=$mode;
         if (!empty($p['shadow_tls'])) {
             $out['client-fingerprint']='chrome';
             $out['obfs-opts']=['mode'=>'shadow-tls','host'=>$p['shadow_host'],'password'=>$p['shadow_password'],'version'=>3,'alpn'=>['h2','http/1.1']];
+            if($lab)$out['obfs-opts']['skip-cert-verify']=false;
         }
         return $out;
     }

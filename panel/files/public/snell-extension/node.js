@@ -159,6 +159,7 @@
             else{
                 const p=n.product;
                 if(p.state==='draft')button(actions,'编辑',()=>openEditor(n));
+                const pub=p.shadowtls_publication;if(pub?.available&&(pub.enabled||pub.ready))button(actions,pub.enabled?'取消回环订阅':'发布回环订阅',()=>transportPublication(n));
                 if(p.shadowtls_available&&p.state!=='retired'&&(n.host==='127.0.0.1'||p.shadowtls?.enabled))button(actions,'Shadow-TLS 配置',()=>openTransport(n));
                 if(p.state!=='retired')button(actions,'名称及标签',()=>openMetadata(n));
                 if(n.machine!==null&&!p.ingress_preview&&['enabled','stopped'].includes(p.state))button(actions,'安全计费变更',()=>openPolicy(n));
@@ -272,6 +273,13 @@
             target_scope_id:id(target.product.scope_id),target_node_id:target.id,target_revision:id(target.product.revision)});
         closeMigration();$('list').hidden=false;await refresh();notice('迁移维护已启动，请在源服务器详情中查看并完成');
     }));
+    async function transportPublication(n){
+        const p=n.product,v=p.shadowtls_publication;
+        if(!v?.available||!Number.isSafeInteger(v.sequence)||v.sequence<0||(!v.enabled&&!v.ready))throw Error('发布就绪证据已变化，请刷新');
+        if(!window.confirm(v.enabled?'取消该回环研发节点的订阅发布？':'仅向明确授权的本机研发用户发布测试订阅，不开放公网服务。确认？'))return;
+        await product('/transport/publication',{scope_id:id(p.scope_id),node_id:id(p.node_id),revision:id(p.revision),expected_sequence:v.sequence,action:v.enabled?'unpublish':'publish'});
+        await refresh();notice('回环订阅发布状态已更新');
+    }
     function closeTransport(){transportEditing=null;$('transport-form').reset();$('transport-editor').hidden=true;}
     function configureTransport(){
         const f=$('transport-form').elements,on=f.shadowtls_enabled.checked;
