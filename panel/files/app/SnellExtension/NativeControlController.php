@@ -336,9 +336,17 @@ final class NativeControlController
             'metrics.active_connections'=>'required_with:metrics|integer|between:0,1000000',
             'metrics.total_users'=>'required_with:metrics|integer|between:0,2000',
             'metrics.kernel_status'=>'required_with:metrics|boolean',
-            'metrics.applied_transport'=>'sometimes|array:mode,generation',
+            'metrics.applied_transport'=>'sometimes|array:mode,generation,outer',
             'metrics.applied_transport.mode'=>'required_with:metrics.applied_transport|in:snell,shadowtls-v3',
-            'metrics.applied_transport.generation'=>'required_with:metrics.applied_transport|integer|min:0']);
+            'metrics.applied_transport.generation'=>'required_with:metrics.applied_transport|integer|min:0',
+            'metrics.applied_transport.outer'=>'sometimes|array:active,pending,accepted_total,handshake_completed_total,handshake_failed_total,handshake_canceled_total,admission_rejected_total',
+            'metrics.applied_transport.outer.active'=>'required_with:metrics.applied_transport.outer|integer|between:0,1000000',
+            'metrics.applied_transport.outer.pending'=>'required_with:metrics.applied_transport.outer|integer|between:0,1000000',
+            'metrics.applied_transport.outer.accepted_total'=>'required_with:metrics.applied_transport.outer|integer|between:0,9007199254740991',
+            'metrics.applied_transport.outer.handshake_completed_total'=>'required_with:metrics.applied_transport.outer|integer|between:0,9007199254740991',
+            'metrics.applied_transport.outer.handshake_failed_total'=>'required_with:metrics.applied_transport.outer|integer|between:0,9007199254740991',
+            'metrics.applied_transport.outer.handshake_canceled_total'=>'required_with:metrics.applied_transport.outer|integer|between:0,9007199254740991',
+            'metrics.applied_transport.outer.admission_rejected_total'=>'required_with:metrics.applied_transport.outer|integer|between:0,9007199254740991']);
         $users=(int)$v['online_users'];$connections=(int)$v['connections'];
         abort_if($connections<$users||isset($v['metrics_version'])!==isset($v['metrics']),422,'Invalid runtime counts or version');
         $metrics=null;
@@ -346,7 +354,10 @@ final class NativeControlController
             abort_unless(count($v['metrics'])===(isset($v['metrics']['applied_transport'])?5:4),422,'Incomplete native runtime metrics');
             $m=$v['metrics'];$metrics=['active_users'=>(int)$m['active_users'],'active_connections'=>(int)$m['active_connections'],
                 'total_users'=>(int)$m['total_users'],'kernel_status'=>(bool)$m['kernel_status']];
-            if(isset($m['applied_transport']))$metrics['applied_transport']=['mode'=>$m['applied_transport']['mode'],'generation'=>(int)$m['applied_transport']['generation']];
+            if(isset($m['applied_transport'])){
+                $metrics['applied_transport']=['mode'=>$m['applied_transport']['mode'],'generation'=>(int)$m['applied_transport']['generation']];
+                if(isset($m['applied_transport']['outer']))$metrics['applied_transport']['outer']=array_map('intval',$m['applied_transport']['outer']);
+            }
             abort_if($metrics['active_users']>$users||$metrics['active_connections']!==$connections||
                 (!$metrics['kernel_status']&&($connections!==0||$metrics['total_users']!==0)),422,'Inconsistent runtime metrics');
         }

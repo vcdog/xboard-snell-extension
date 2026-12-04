@@ -60,13 +60,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: vcdog/Xboard-Node
-          ref: 8232152273d7ccacbfdc1dab36cdd8a934b62456
+          ref: 5c5a93504960bca2ada4bcc30ae54f23f1077e25
           path: upstream-node
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: vcdog/sing-box
-          ref: 2b8cefa09eaf59189e019a17eb7fa355261b3425
+          ref: 24451a7a89b60e1bc19a2eb5e3a54b7dbed44b97
           path: upstream-core
           persist-credentials: false
       - uses: actions/setup-go@v5
@@ -164,7 +164,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: vcdog/sing-box
-          ref: 2b8cefa09eaf59189e019a17eb7fa355261b3425
+          ref: 24451a7a89b60e1bc19a2eb5e3a54b7dbed44b97
           path: r5-core
           persist-credentials: false
       - uses: actions/setup-go@v5
@@ -182,7 +182,7 @@ jobs:
           source="$(go mod download -json github.com/sagernet/sing-shadowtls@v0.2.1-0.20250503051639-fcd445d33c11 | python3 -c 'import json,sys; d=json.load(sys.stdin); assert not d.get("Error"),d.get("Error"); print(d["Dir"])')"
           python3 "$GITHUB_WORKSPACE/tests/protocol_r5/prepare_shadowtls.py" "$source"
           go mod edit -replace="github.com/sagernet/sing-shadowtls=$PWD/.snell-compat/sing-shadowtls"
-          go test -mod=mod -tags=xboard_snell_preview -race -count=1 -timeout=120s -v -run '^(TestR5ManagedShadowTLS|TestShadowTLSPreviewValidation|TestNativeRegistryAndRevocation)$' ./protocol/snell
+          go test -mod=mod -tags=xboard_snell_preview -race -count=1 -timeout=120s -v -run '^(TestR5ManagedShadowTLS|TestShadowTLSPreviewValidation|TestNativeRegistryAndRevocation|TestShadowTLSRuntimeLifecycle)$' ./protocol/snell
           go test -mod=mod -tags=xboard_snell_preview -run '^$' ./include ./adapter/... ./protocol/shadowtls ./protocol/anytls ./protocol/shadowsocks ./protocol/trojan
       - uses: shivammathur/setup-php@v2
         with:

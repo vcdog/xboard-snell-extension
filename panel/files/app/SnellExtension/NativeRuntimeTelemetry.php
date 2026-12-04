@@ -74,8 +74,18 @@ final class NativeRuntimeTelemetry
     }
 
     private static function validAppliedTransport(mixed $v): bool {
-        return is_array($v)&&count($v)===2&&in_array($v['mode']??null,['snell','shadowtls-v3'],true)&&
-            is_int($v['generation']??null)&&$v['generation']>=0&&($v['mode']!=='shadowtls-v3'||$v['generation']>0);
+        if(!is_array($v)||count($v)!==(array_key_exists('outer',$v)?3:2)||
+            !in_array($v['mode']??null,['snell','shadowtls-v3'],true)||
+            !is_int($v['generation']??null)||$v['generation']<0||($v['mode']==='shadowtls-v3'&&$v['generation']===0))return false;
+        if(!array_key_exists('outer',$v))return true;
+        if($v['mode']!=='shadowtls-v3'||!is_array($v['outer']))return false;
+        $o=$v['outer'];$keys=['active','pending','accepted_total','handshake_completed_total',
+            'handshake_failed_total','handshake_canceled_total','admission_rejected_total'];
+        if(count($o)!==count($keys))return false;
+        foreach($keys as $k)if(!is_int($o[$k]??null)||$o[$k]<0||$o[$k]>9007199254740991)return false;
+        return $o['active']<=1000000&&$o['pending']<=$o['active']&&
+            $o['accepted_total']===$o['handshake_completed_total']+$o['handshake_failed_total']+$o['handshake_canceled_total']+$o['pending']&&
+            $o['active']-$o['pending']<=$o['handshake_completed_total'];
     }
     /** Only negotiated node.status frames, no control/traffic/user commands. */
     public static function watchReport(string $hash,int $node,array $watch,mixed $v): void

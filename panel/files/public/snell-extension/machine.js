@@ -417,7 +417,7 @@
         $('nodes').replaceChildren();
         for(const n of nodes){
             const tr=document.createElement('tr');for(const v of ['#'+n.id+' '+n.name,n.type,n.address])cell(tr,v);if(n.extension){
-                    if(n.shadowtls?.enabled){const obs=n.runtime?.metrics?.applied_transport;detailLine(tr.children[0],obs?.mode==='shadowtls-v3'&&obs.generation===n.shadowtls.generation&&n.runtime.metrics.kernel_status?'Shadow-TLS V3 已监听 · G'+obs.generation:'Shadow-TLS V3 已配置 · 监听待确认');}
+                    if(n.shadowtls?.enabled){const obs=n.runtime?.metrics?.applied_transport;const fresh=obs?.mode==='shadowtls-v3'&&obs.generation===n.shadowtls.generation&&n.runtime.metrics.kernel_status;detailLine(tr.children[0],fresh?'Shadow-TLS V3 已监听 · G'+obs.generation:'Shadow-TLS V3 已配置 · 监听待确认');if(fresh&&obs.outer){const o=obs.outer;detailLine(tr.children[0],'外层连接 '+o.active+' · 握手中 '+o.pending+' · 成功 '+o.handshake_completed_total+' · 未完成 '+o.handshake_failed_total+' · 维护取消 '+o.handshake_canceled_total+' · 拒绝 '+o.admission_rejected_total+'（本次监听累计）');}}
                     detailLine(tr.children[0],n.runtime?n.runtime.online_users+' 位在线 · '+n.runtime.connections+' 个连接':'在线会话：未获得有效上报');
                     if(n.runtime?.metrics)detailLine(tr.children[0],'活跃 IP 用户 '+n.runtime.metrics.active_users+' / 授权 '+n.runtime.metrics.total_users+' · 内核 '+(n.runtime.metrics.kernel_status?'运行':'未监听')+' · '+(n.runtime.transport==='websocket'?'WS':'HTTP'));
                 }

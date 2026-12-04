@@ -141,7 +141,7 @@
             const online=cell(tr,n.online===null?'—':n.online);
             const runtime=n.extension?n.product.runtime:null,metrics=n.extension?runtime?.metrics:n.metrics;
             if(runtime)secondary(online,runtime.connections+' 个连接 · 实际会话');
-            if(n.extension&&n.product.shadowtls?.enabled){const obs=metrics?.applied_transport;secondary(online,obs?.mode==='shadowtls-v3'&&obs.generation===n.product.shadowtls.generation&&metrics.kernel_status?'Shadow-TLS 已监听 · G'+obs.generation:'Shadow-TLS 已配置 · 监听待确认');}
+            if(n.extension&&n.product.shadowtls?.enabled){const obs=metrics?.applied_transport;const fresh=obs?.mode==='shadowtls-v3'&&obs.generation===n.product.shadowtls.generation&&metrics.kernel_status;secondary(online,fresh?'Shadow-TLS 已监听 · G'+obs.generation:'Shadow-TLS 已配置 · 监听待确认');if(fresh&&obs.outer){const o=obs.outer;secondary(online,'外层 '+o.active+' · 握手中 '+o.pending+' · 未完成 '+o.handshake_failed_total+'（本次监听）');}}
             if(metrics&&Number.isInteger(metrics.active_users)&&Number.isInteger(metrics.total_users)&&Number.isInteger(metrics.active_connections))
                 secondary(online,'活跃 IP 用户 '+metrics.active_users+' / 授权 '+metrics.total_users+(n.extension?'':' · '+metrics.active_connections+' 个连接'));
             const rate=cell(tr,n.rate?Number(n.rate).toFixed(2)+' x':'—');if(n.extension&&n.product.rate_time_enable)secondary(rate,'分时倍率');
