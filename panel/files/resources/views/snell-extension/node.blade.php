@@ -40,6 +40,20 @@
       <button type="submit" class="xsen-primary">申请排空及计费变更</button>
     </form>
   </section>
+  <section id="xsen-transport-editor" hidden>
+    <div class="xsen-head"><h3>Shadow-TLS V3 传输配置（回环研发）</h3><button id="xsen-transport-cancel" type="button">取消</button></div>
+    <p id="xsen-transport-node"></p><p>仅支持 127.0.0.1 本机测试。两个测试端口必须与本机 Snell Machine 的显式配置一致，不会启动公网监听或公开订阅。外层密码由面板生成并加密保存，不在页面回显；每次配置变更轮换外层密码。</p>
+    <form id="xsen-transport-form" autocomplete="off">
+      <label><input type="checkbox" name="shadowtls_enabled">启用 Shadow-TLS V3</label>
+      <div id="xsen-transport-fields">
+        <label>TLS 测试证书 SNI<input name="sni" maxlength="253"></label>
+        <div class="xsen-grid"><label>本机 TLS 测试端口<input name="handshake_port" type="number" min="1024" max="65535"></label><label>本机 TCP Echo 测试端口<input name="target_port" type="number" min="1024" max="65535"></label></div>
+        <label><input type="checkbox" name="rotate_password">仅轮换现有外层密码（也需排空已使用节点）</label>
+      </div>
+      <small id="xsen-transport-hint"></small>
+      <button type="submit" class="xsen-primary">保存传输配置</button>
+    </form>
+  </section>
   <section id="xsen-meta-editor" hidden>
     <div class="xsen-head"><h3>编辑节点名称及标签</h3><button id="xsen-meta-cancel" type="button">取消</button></div>
     <p>仅修改展示信息，不改变接入、权限组、倍率、协议、端口或计费。使用流量插件的已激活节点需额外审核。</p>
@@ -70,7 +84,7 @@
         <small>当前 Snell 接口仅支持相同的外部/内部端口，不支持动态端口范围。</small>
         <h4>协议配置</h4>
         <div class="xsen-grid"><label>Snell 版本<select name="version"><option value="6">Snell V6</option><option value="5">Snell V5</option></select></label><label>模式<select name="mode"><option value="default">default</option><option value="unshaped">unshaped</option></select></label></div>
-        <small>当前后端仅验收 V5/V6，V5 固定 default。节点使用独立用户凭证。标签使用名称及标签编辑入口；Shadow-TLS 暂未支持。</small>
+        <small>当前后端仅验收 V5/V6，V5 固定 default。节点使用独立用户凭证。标签使用名称及标签编辑入口；符合条件的草稿可保存后进入 Shadow-TLS 回环研发配置。</small>
         <p>提交创建草稿，不自动激活或公开订阅。仅从未激活的草稿可编辑；退役保留计费证据。</p>
         <button id="xsen-save" type="submit" class="xsen-primary">提交</button>
       </div>

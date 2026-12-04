@@ -56,8 +56,15 @@ async function main(){
             }
             if(api==='/snell/product/maintenance/begin'){
                 const n=snell.find(x=>x.node_id===body.source_node_id&&x.scope_id===body.scope_id&&x.revision===body.source_revision);
-                if(!n||n.state!=='enabled'||body.action!=='policy'){await send({},409);return;}
+                if(!n||n.state!=='enabled'||!['policy','transport'].includes(body.action)){await send({},409);return;}
+                if(body.action==='transport'){await send({id:100,state:'draining',transport_before:n.shadowtls,transport_after:{enabled:body.shadowtls_enabled}});return;}
                 await send({id:99,state:'draining',policy_before:{rate:n.rate},policy_after:{rate:body.rate}});return;
+            }
+            if(api==='/snell/product/transport/draft'){
+                const n=snell.find(x=>x.node_id===body.node_id&&x.scope_id===body.scope_id&&x.revision===body.revision);
+                if(!n||n.state!=='draft'||n.host!=='127.0.0.1'){await send({},409);return;}
+                n.shadowtls={enabled:body.shadowtls_enabled,sni:body.sni,handshake_port:body.handshake_port,target_port:body.target_port,generation:1};n.revision++;
+                await send({node_id:n.node_id,revision:n.revision,state:'draft',shadowtls:n.shadowtls});return;
             }
             if(api==='/snell/product/metadata'){
                 const n=snell.find(x=>x.node_id===body.node_id&&x.scope_id===body.scope_id&&x.revision===body.revision);
@@ -199,6 +206,27 @@ async function main(){
         assert.equal(proposed.action,'policy');assert.equal(proposed.source_node_id,52);assert.equal(proposed.rate,'2.50');
         assert.equal(proposed.transfer_enable,'0');assert.deepEqual(proposed.rate_time_ranges,[]);
         assert.equal(snell.find(n=>n.node_id===52).rate,priorRate);
+        // Dedicated loopback fixture without altering existing native or
+        // ordinary Snell workflows in this browser contract.
+        snell.push({node_id:53,scope_id:9,native_machine_id:2,name:'Local transport fixture',host:'127.0.0.1',port:43313,public_port:'43313',version:6,mode:'default',group_ids:[16],rate:'1.00',state:'draft',revision:1,shadowtls_available:true,machine_admission_enabled:true});
+        await page.locator('#xsen-refresh').click();await idle();
+        await row('Local transport fixture').getByRole('button',{name:'Shadow-TLS 配置'}).click();
+        const transport=page.locator('#xsen-transport-form');
+        await transport.locator('[name=shadowtls_enabled]').check();
+        await transport.locator('[name=sni]').fill('example.com');
+        await transport.locator('[name=handshake_port]').fill('43314');
+        await transport.locator('[name=target_port]').fill('43315');
+        await transport.locator('button[type=submit]').click();await wait('xsen-notice','Shadow-TLS 草稿配置已保存');await idle();
+        assert.match(await row('Local transport fixture').textContent(),/监听待确认/);
+        assert.equal(snell.find(n=>n.node_id===53).revision,2);
+        assert.ok(!Object.hasOwn(calls.find(c=>c.api==='/snell/product/transport/draft').body,'password'));
+        await row('Local transport fixture').getByRole('button',{name:'启用',exact:true}).click();await wait('xsen-notice','节点配置已更新');await idle();
+        await row('Local transport fixture').getByRole('button',{name:'Shadow-TLS 配置'}).click();
+        await transport.locator('[name=shadowtls_enabled]').uncheck();
+        await transport.locator('button[type=submit]').click();await wait('xsen-notice','传输变更维护已启动');await idle();
+        const tp=calls.find(c=>c.api==='/snell/product/maintenance/begin'&&c.body.action==='transport').body;
+        assert.equal(tp.shadowtls_enabled,false);assert.ok(!Object.hasOwn(tp,'handshake_port'));
+        assert.equal(snell.find(n=>n.node_id===53).shadowtls.enabled,true);
         assert.ok(calls.filter(c=>c.body!==null&&!c.api.startsWith('/snell/product/')).every(c=>['/server/manage/update','/server/manage/batchUpdate','/server/manage/resetTraffic','/server/manage/batchResetTraffic'].includes(c.api)&&(c.body.ids??[c.body.id]).every(id=>native.some(n=>n.id===id))));
         reject=true;await page.locator('#xsen-refresh').click();await wait('xsen-notice','权限不足');await idle();
         assert.equal(await page.locator('#xsen-rows tr').count(),0);

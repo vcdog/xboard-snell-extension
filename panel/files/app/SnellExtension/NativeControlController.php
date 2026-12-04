@@ -331,18 +331,22 @@ final class NativeControlController
         abort_if(strlen($r->getContent())>4096,413);
         $v=$r->validate(['node_id'=>'required|integer|min:1','online_users'=>'required|integer|between:0,2000',
             'connections'=>'required|integer|between:0,1000000','metrics_version'=>'sometimes|integer|in:2',
-            'metrics'=>'sometimes|array:active_users,active_connections,total_users,kernel_status',
+            'metrics'=>'sometimes|array:active_users,active_connections,total_users,kernel_status,applied_transport',
             'metrics.active_users'=>'required_with:metrics|integer|between:0,2000',
             'metrics.active_connections'=>'required_with:metrics|integer|between:0,1000000',
             'metrics.total_users'=>'required_with:metrics|integer|between:0,2000',
-            'metrics.kernel_status'=>'required_with:metrics|boolean']);
+            'metrics.kernel_status'=>'required_with:metrics|boolean',
+            'metrics.applied_transport'=>'sometimes|array:mode,generation',
+            'metrics.applied_transport.mode'=>'required_with:metrics.applied_transport|in:snell,shadowtls-v3',
+            'metrics.applied_transport.generation'=>'required_with:metrics.applied_transport|integer|min:0']);
         $users=(int)$v['online_users'];$connections=(int)$v['connections'];
         abort_if($connections<$users||isset($v['metrics_version'])!==isset($v['metrics']),422,'Invalid runtime counts or version');
         $metrics=null;
         if(isset($v['metrics'])){
-            abort_unless(count($v['metrics'])===4,422,'Incomplete native runtime metrics');
+            abort_unless(count($v['metrics'])===(isset($v['metrics']['applied_transport'])?5:4),422,'Incomplete native runtime metrics');
             $m=$v['metrics'];$metrics=['active_users'=>(int)$m['active_users'],'active_connections'=>(int)$m['active_connections'],
                 'total_users'=>(int)$m['total_users'],'kernel_status'=>(bool)$m['kernel_status']];
+            if(isset($m['applied_transport']))$metrics['applied_transport']=['mode'=>$m['applied_transport']['mode'],'generation'=>(int)$m['applied_transport']['generation']];
             abort_if($metrics['active_users']>$users||$metrics['active_connections']!==$connections||
                 (!$metrics['kernel_status']&&($connections!==0||$metrics['total_users']!==0)),422,'Inconsistent runtime metrics');
         }
@@ -409,7 +413,7 @@ final class NativeControlController
                 NativeProductIngress::offerLocked($b,$v['nonce'],$users,$now);
                 $reply['ingress_ip']=(string)$n->host;
             }
-            if($lab!==null)$reply['transport_contract']=1;
+            if($lab!==null){$reply['transport_contract']=1;$reply['transport_generation']=NativeShadowTLS::publicView((int)$n->id)['generation'];}
             if($shadow!==null)$reply['shadowtls']=$shadow;
             if($quota)$reply['quota_instance']=$v['quota_instance'];
             if(!empty($v['reset_drain'])){

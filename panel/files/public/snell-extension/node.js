@@ -65,7 +65,7 @@
     const dialog=document.getElementById('xse-node-preview');
     if(!dialog||location.origin!==ORIGIN)return;
     const $=n=>document.getElementById('xsen-'+n),form=$('form');
-    let epoch=0,abort=null,busy=false,rows=[],machines=[],groups=[],scopes=[],page=1,sort=0,selection=new Set(),editing=null,copying=null,relocating=false,metadata=null,migrating=null,policyEditing=null,order=[];
+    let epoch=0,abort=null,busy=false,rows=[],machines=[],groups=[],scopes=[],page=1,sort=0,selection=new Set(),editing=null,copying=null,relocating=false,metadata=null,migrating=null,policyEditing=null,transportEditing=null,order=[];
     const live=()=>dialog.open&&parseRoute(location.origin,location.hash)!==null;
     const notice=s=>{$('notice').textContent=s;};
     async function request(route,data){
@@ -132,7 +132,7 @@
             }else toggle.addEventListener('change',()=>{toggle.checked=n.visible;task(()=>setNativeVisibility(n));});
             visibility.prepend(toggle);
             const name=cell(tr,n.name);chip(name,n.type==='snell'?'Snell V'+n.product.version:n.type);
-            if(n.extension){for(const tag of n.product.tags??[])chip(name,tag);if(n.product.code)secondary(name,'自定义 ID: '+n.product.code);}
+            if(n.extension){if(n.product.shadowtls?.enabled)chip(name,'Shadow-TLS V3 · 回环');for(const tag of n.product.tags??[])chip(name,tag);if(n.product.code)secondary(name,'自定义 ID: '+n.product.code);}
             const m=machines.find(m=>Number(m.id)===n.machine);
             const deployment=cell(tr,n.machine===null?'独立部署':m?.name??('SID:'+n.machine+'（记录不存在）'));
             if(n.extension){secondary(deployment,'xboard-node-snell');secondary(deployment,n.product.machine_admission_enabled===false?'接入关闭':'Scope '+n.product.scope_id);}
@@ -141,6 +141,7 @@
             const online=cell(tr,n.online===null?'—':n.online);
             const runtime=n.extension?n.product.runtime:null,metrics=n.extension?runtime?.metrics:n.metrics;
             if(runtime)secondary(online,runtime.connections+' 个连接 · 实际会话');
+            if(n.extension&&n.product.shadowtls?.enabled){const obs=metrics?.applied_transport;secondary(online,obs?.mode==='shadowtls-v3'&&obs.generation===n.product.shadowtls.generation&&metrics.kernel_status?'Shadow-TLS 已监听 · G'+obs.generation:'Shadow-TLS 已配置 · 监听待确认');}
             if(metrics&&Number.isInteger(metrics.active_users)&&Number.isInteger(metrics.total_users)&&Number.isInteger(metrics.active_connections))
                 secondary(online,'活跃 IP 用户 '+metrics.active_users+' / 授权 '+metrics.total_users+(n.extension?'':' · '+metrics.active_connections+' 个连接'));
             const rate=cell(tr,n.rate?Number(n.rate).toFixed(2)+' x':'—');if(n.extension&&n.product.rate_time_enable)secondary(rate,'分时倍率');
@@ -158,10 +159,11 @@
             else{
                 const p=n.product;
                 if(p.state==='draft')button(actions,'编辑',()=>openEditor(n));
+                if(p.shadowtls_available&&p.state!=='retired'&&(n.host==='127.0.0.1'||p.shadowtls?.enabled))button(actions,'Shadow-TLS 配置',()=>openTransport(n));
                 if(p.state!=='retired')button(actions,'名称及标签',()=>openMetadata(n));
                 if(n.machine!==null&&!p.ingress_preview&&['enabled','stopped'].includes(p.state))button(actions,'安全计费变更',()=>openPolicy(n));
                 if(p.state!=='retired'&&Number.isSafeInteger(p.usage_reset_sequence)&&!n.usage?.conflict)button(actions,'重置统计',()=>resetUsage(n));
-                if(n.machine!==null&&!p.ingress_preview&&p.state!=='retired'){
+                if(n.machine!==null&&!p.ingress_preview&&p.state!=='retired'&&!p.shadowtls?.enabled){
                     button(actions,'复制',()=>openCopy(n,false));
                     if(p.state==='draft')button(actions,'迁移草稿',()=>openCopy(n,true));
                     else if(['enabled','stopped'].includes(p.state))button(actions,'迁移已使用节点',()=>openMigration(n));
@@ -178,7 +180,7 @@
         const {result,shown}=selectedRows();$('count').textContent='已选择 '+selection.size+' 项，共 '+result.length+' 项';
         $('all').checked=shown.length>0&&shown.every(n=>selection.has(n.id));$('all').indeterminate=shown.some(n=>selection.has(n.id))&&!$('all').checked;
     }
-    function resetEditor(){closeMetadata();closeMigration();closePolicy();editing=null;copying=null;relocating=false;form.reset();$('editor').hidden=true;$('list').hidden=false;$('copy-note').hidden=true;}
+    function resetEditor(){closeMetadata();closeMigration();closePolicy();closeTransport();editing=null;copying=null;relocating=false;form.reset();$('editor').hidden=true;$('list').hidden=false;$('copy-note').hidden=true;}
     function closeOrder(){order=[];$('order-editor').hidden=true;$('order-rows').replaceChildren();$('list').hidden=false;}
     function renderOrder(){
         const body=$('order-rows');body.replaceChildren();
@@ -270,6 +272,40 @@
             target_scope_id:id(target.product.scope_id),target_node_id:target.id,target_revision:id(target.product.revision)});
         closeMigration();$('list').hidden=false;await refresh();notice('迁移维护已启动，请在源服务器详情中查看并完成');
     }));
+    function closeTransport(){transportEditing=null;$('transport-form').reset();$('transport-editor').hidden=true;}
+    function configureTransport(){
+        const f=$('transport-form').elements,on=f.shadowtls_enabled.checked;
+        $('transport-fields').hidden=!on;
+        for(const k of ['sni','handshake_port','target_port']){f[k].disabled=!on;f[k].required=on;}
+        f.rotate_password.disabled=!on||!transportEditing?.shadowtls?.enabled;
+        if(f.rotate_password.disabled)f.rotate_password.checked=false;
+    }
+    function openTransport(n){
+        resetEditor();closeOrder();transportEditing=n.product;
+        const p=transportEditing,s=p.shadowtls??{},f=$('transport-form').elements;
+        $('transport-node').textContent='#'+n.id+' '+n.name;
+        f.shadowtls_enabled.checked=!!s.enabled;f.sni.value=s.sni??'';f.handshake_port.value=s.handshake_port??'';f.target_port.value=s.target_port??'';
+        $('transport-hint').textContent=p.state==='draft'?'草稿配置不会启动节点。':'已使用节点必须暂停该 Machine 全部 Snell 节点，完成排空和账单审计后在服务器详情确认。';
+        configureTransport();$('list').hidden=true;$('transport-editor').hidden=false;
+    }
+    $('transport-form').elements.shadowtls_enabled.addEventListener('change',configureTransport);
+    $('transport-cancel').addEventListener('click',()=>{if(!busy){closeTransport();$('list').hidden=false;}});
+    $('transport-form').addEventListener('submit',e=>{e.preventDefault();task(async()=>{
+        const p=transportEditing;if(!p)throw Error('请重新选择节点');
+        const f=$('transport-form').elements,on=f.shadowtls_enabled.checked;
+        const payload={shadowtls_enabled:on,rotate_password:on&&f.rotate_password.checked};
+        if(on){payload.sni=f.sni.value.trim();payload.handshake_port=id(f.handshake_port.value);payload.target_port=id(f.target_port.value);
+            if(payload.handshake_port<1024||payload.target_port<1024||payload.handshake_port>65535||payload.target_port>65535||
+                payload.handshake_port===payload.target_port||[payload.handshake_port,payload.target_port].includes(Number(p.port)))throw Error('请检查三个独立端口');}
+        if(p.state==='draft'){
+            await product('/transport/draft',{scope_id:id(p.scope_id),node_id:id(p.node_id),revision:id(p.revision),...payload});
+            closeTransport();$('list').hidden=false;await refresh();notice('Shadow-TLS 草稿配置已保存');
+        }else{
+            if(!window.confirm('将暂停该 Machine 全部 Snell 节点；排空审计后才切换传输方式，原生服务不受影响。'))return;
+            await product('/maintenance/begin',{scope_id:id(p.scope_id),source_node_id:id(p.node_id),source_revision:id(p.revision),action:'transport',...payload});
+            closeTransport();$('list').hidden=false;await refresh();notice('传输变更维护已启动，请在服务器详情确认');
+        }
+    });});
     function closePolicy(){policyEditing=null;$('policy-form').reset();$('policy-editor').hidden=true;}
     function openPolicy(n){
         resetEditor();closeOrder();policyEditing=n.product;

@@ -232,6 +232,11 @@ async function main(){
         await page.locator('#xsem-detail-refresh').click();await idle();
         assert.match(await page.locator('#xsem-maintenance-note').textContent(),/原策略：倍率 1.00.*新策略：倍率 2.00.*00:00-23:59:3.00/);
         assert.equal(await page.locator('#xsem-maint-finish').textContent(),'确认应用新计费策略');
+        states.get(7).maintenance={id:3,action:'transport',state:'ready',proof_fresh:true,node_ids:[102],source_node_id:102,
+            transport_before:{enabled:false,generation:0},transport_after:{enabled:true,sni:'example.com',handshake_port:43314,target_port:43315,rotate_password:false}};
+        await page.locator('#xsem-detail-refresh').click();await idle();
+        assert.match(await page.locator('#xsem-maintenance-note').textContent(),/原传输：普通 Snell.*新传输：Shadow-TLS V3.*TLS 43314 \/ Echo 43315/);
+        assert.equal(await page.locator('#xsem-maint-finish').textContent(),'确认应用新传输配置');
         await page.locator('#xsem-maint-cancel').click();await waitText('xsem-notice','维护已取消');await idle();
         await page.locator('#xsem-associate').click();await page.locator('#xsem-associate-box').waitFor({state:'visible'});await idle();
         await page.locator('#xsem-associate-select').selectOption('103');

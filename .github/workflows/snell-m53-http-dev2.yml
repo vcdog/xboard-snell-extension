@@ -1,7 +1,7 @@
 name: Snell M5.3 real Laravel HTTP UAT
 on:
   push:
-    branches: ["feature/snell-m5-dev2", "feature/snell-m53-native-compat", "feature/snell-m6-productization", "feature/snell-m69-r2-recovery", "feature/snell-m69-r4-native-integration"]
+    branches: ["feature/snell-m5-dev2", "feature/snell-m53-native-compat", "feature/snell-m6-productization", "feature/snell-m69-r2-recovery", "feature/snell-m69-r4-native-integration", "feature/snell-m69-r5-shadowtls"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -60,13 +60,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: vcdog/Xboard-Node
-          ref: 2efa368285f8df1207e495c89fa7ad97bfb65be8
+          ref: 8232152273d7ccacbfdc1dab36cdd8a934b62456
           path: upstream-node
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: vcdog/sing-box
-          ref: 7c011db9784758099c8ad24f2d728a2b11fc7088
+          ref: 2b8cefa09eaf59189e019a17eb7fa355261b3425
           path: upstream-core
           persist-credentials: false
       - uses: actions/setup-go@v5

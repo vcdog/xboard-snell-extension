@@ -130,7 +130,7 @@
                 seen.add(id);
                 out.push({id,name:String(n.name??''),type:extension?'Snell':String(n.type??''),
                     address:String(n.host??'')+':'+String(n.port??''),
-                    activated:extension?!!n.activated:!!n.enabled,extension,revision:n.revision,runtime:extension?n.runtime:null,
+                    activated:extension?!!n.activated:!!n.enabled,extension,revision:n.revision,runtime:extension?n.runtime:null,shadowtls:extension?n.shadowtls:null,
                     state:extension?(n.activated?'已激活':'草稿 / 已停止'):(n.enabled?'已启用':'已禁用')});
             }
         }
@@ -417,6 +417,7 @@
         $('nodes').replaceChildren();
         for(const n of nodes){
             const tr=document.createElement('tr');for(const v of ['#'+n.id+' '+n.name,n.type,n.address])cell(tr,v);if(n.extension){
+                    if(n.shadowtls?.enabled){const obs=n.runtime?.metrics?.applied_transport;detailLine(tr.children[0],obs?.mode==='shadowtls-v3'&&obs.generation===n.shadowtls.generation&&n.runtime.metrics.kernel_status?'Shadow-TLS V3 已监听 · G'+obs.generation:'Shadow-TLS V3 已配置 · 监听待确认');}
                     detailLine(tr.children[0],n.runtime?n.runtime.online_users+' 位在线 · '+n.runtime.connections+' 个连接':'在线会话：未获得有效上报');
                     if(n.runtime?.metrics)detailLine(tr.children[0],'活跃 IP 用户 '+n.runtime.metrics.active_users+' / 授权 '+n.runtime.metrics.total_users+' · 内核 '+(n.runtime.metrics.kernel_status?'运行':'未监听')+' · '+(n.runtime.transport==='websocket'?'WS':'HTTP'));
                 }
@@ -445,9 +446,13 @@
         $('maint-cancel').hidden=!op||op.state==='rotated';
         $('maint-reissue').hidden=!op||op.state!=='rotated'||!!op.new_token_seen_at;
         $('maint-finish').disabled=!op||!(op.state==='ready'&&op.proof_fresh||op.state==='rotated'&&op.new_token_seen_at);
-        $('maint-finish').textContent=op?.action==='policy'?'确认应用新计费策略':op?.action==='migrate'?'确认迁移并激活目标':op?.state==='rotated'?'恢复原接入状态':'完成维护';
+        $('maint-finish').textContent=op?.action==='transport'?'确认应用新传输配置':op?.action==='policy'?'确认应用新计费策略':op?.action==='migrate'?'确认迁移并激活目标':op?.state==='rotated'?'恢复原接入状态':'完成维护';
         $('maintenance-state').textContent=!op?'无待处理任务':({draining:'等待节点排空',ready:op.proof_fresh?'节点证据就绪':'证据过期，等待重新确认',rotated:'等待新 Token 认证'}[op.state]??op.state);
         $('maintenance-note').textContent=op?'任务 #'+op.id+' · '+op.action+' · 历史账本 '+op.node_ids.length+' 个'+(op.target_node_id?' · 目标节点 #'+op.target_node_id:''):'安全维护在真实节点确认与面板账单审计通过后才允许完成。';
+        if(op?.action==='transport'&&op.transport_before&&op.transport_after){
+            const describe=p=>p.enabled?'Shadow-TLS V3 · '+p.sni+' · TLS '+p.handshake_port+' / Echo '+p.target_port:'普通 Snell';
+            $('maintenance-note').textContent+=' · 节点 #'+op.source_node_id+'；原传输：'+describe(op.transport_before)+'；新传输：'+describe(op.transport_after)+(op.transport_after.rotate_password?' · 轮换外层密码':'');
+        }
         if(op?.action==='policy'&&op.policy_before&&op.policy_after){
             const describe=p=>'倍率 '+p.rate+' / 流量上限 '+p.transfer_enable+' 字节 / 分时 '+(p.rate_time_enable?p.rate_time_ranges.map(r=>r.start+'-'+r.end+':'+r.rate).join('，'):'关闭');
             $('maintenance-note').textContent+=' · 节点 #'+op.source_node_id+'；原策略：'+describe(op.policy_before)+'；新策略：'+describe(op.policy_after);
@@ -462,7 +467,7 @@
     async function finishMaintenance(reissue=false){
         const s=detailState,op=s?.maintenance;
         if(!op||!selected)throw Error('请刷新维护任务');
-        if(!window.confirm(reissue?'补发将使刚签发但未认证的 Token 失效，继续？':op.action==='migrate'?'确认旧节点账本排空后退役并激活目标？':op.action==='policy'?'确认账本审计通过后应用新倍率/流量上限并恢复原接入？':'确认完成维护？'))return;
+        if(!window.confirm(reissue?'补发将使刚签发但未认证的 Token 失效，继续？':op.action==='migrate'?'确认旧节点账本排空后退役并激活目标？':op.action==='policy'?'确认账本审计通过后应用新倍率/流量上限并恢复原接入？':op.action==='transport'?'确认排空审计通过后应用传输配置并恢复原接入？':'确认完成维护？'))return;
         const mid=selected,hours=historyHours;
         const r=await request('/snell/product/maintenance/finish',{scope_id:positive(s.scope_id),id:positive(op.id),reissue,activate_target:op.action==='migrate'});
         if(r.state==='rotated'){

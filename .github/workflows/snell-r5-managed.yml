@@ -60,7 +60,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: vcdog/Xboard-Node
-          ref: b5ec4540fa56499b5d72344246f75c59cd171f36
+          ref: 8232152273d7ccacbfdc1dab36cdd8a934b62456
           path: upstream-node
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -121,6 +121,38 @@ jobs:
           done
           (cd upstream-node && XSE_HTTP_FIXTURE="$RUNNER_TEMP/xse-compat-wire.json" bash scripts/snell-dev2-node-psk.sh ../upstream-core)
           php panel/tests/native_http_fixture.php verify-compat-wire upstream-panel "$RUNNER_TEMP/xse-compat-wire.json"
+      - name: Actual Machine child transport config, durable drain and grant fencing
+        shell: bash
+        env:
+          XSE_BILLING_MODE: 'native_compatible'
+          XSE_NATIVE_PERIOD_FENCE: 'false'
+          XSE_NATIVE_BILLING_USERS: '14'
+          XSE_NATIVE_PRODUCT_ADMIN: 'true'
+          XSE_NATIVE_MACHINE_INTEGRATION: 'true'
+          XSE_NATIVE_SHADOWTLS_LAB: 'true'
+          XSE_NATIVE_DEVICES: 'true'
+          XSE_PRODUCT_HTTP_CI: '1'
+          XSE_R5_MACHINE_CI: '1'
+          XSE_R5_SHADOWTLS_CI: '1'
+          APP_URL: http://127.0.0.1:18088
+        run: |
+          set -euo pipefail
+          fixture="$RUNNER_TEMP/xse-r5-product.json"
+          php panel/tests/native_http_fixture.php seed-product upstream-panel "$fixture"
+          test -s "$fixture"
+          test "$(stat -c '%a' "$fixture")" = 600
+          (cd upstream-panel && exec php artisan serve --host=127.0.0.1 --port=18088 --no-reload) > "$RUNNER_TEMP/xse-r5-product.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; rm -f "$fixture"' EXIT
+          for attempt in $(seq 1 30); do
+            if (echo > /dev/tcp/127.0.0.1/18088) 2>/dev/null; then break; fi
+            if ! kill -0 "$pid" 2>/dev/null; then exit 1; fi
+            sleep 1
+          done
+          (cd upstream-node && XSE_HTTP_FIXTURE="$fixture" bash scripts/snell-dev2-node-psk.sh ../upstream-core)
+      - name: Remove isolated Redis
+        if: always()
+        run: docker rm -f xse-redis-socket-ci || true
   managed-transport:
     name: Single-listener transport and lifecycle
     runs-on: ubuntu-latest

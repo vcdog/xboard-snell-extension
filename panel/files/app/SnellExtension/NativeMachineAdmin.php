@@ -191,6 +191,7 @@ final class NativeMachineAdmin
                 abort_if(DB::table('v2_server')->where('machine_id',$mid)->where('server_port',$port)->exists(),409,'Native listener port occupied');
                 if($scope)abort_if(DB::table('xse_native_nodes as b')->join('v2_server as n','n.id','=','b.node_id')
                     ->where('b.scope_id',$scope->id)->where('n.server_port',$port)->exists(),409,'Snell listener port reserved');
+                if($scope)abort_if(NativeShadowTLS::portReserved((int)$scope->id,$port),409,'ShadowTLS fixture port reserved');
                 $n->machine_id=$mid;
             }else{
                 abort_unless((int)$n->machine_id===$mid,409,'Node association changed');
@@ -287,6 +288,7 @@ final class NativeMachineAdmin
                         'id'=>(int)$n->node_id,'name'=>$n->name,'type'=>'snell',
                         'host'=>$n->host,'port'=>(int)$n->server_port,
                         'activated'=>(bool)$n->enabled,'revision'=>(int)$n->product_revision,
+                        'shadowtls'=>NativeShadowTLS::publicView((int)$n->node_id),
                         'runtime'=>NativeRuntimeTelemetry::read((int)$scope->id,(int)$n->node_id,(int)$n->product_revision,(int)$scope->runtime_generation,
                             $result['admission_available']&&(bool)$n->enabled&&!NativeProductPolicy::capped($n)),
                     ])->all();

@@ -59,9 +59,24 @@ final class NativeRuntimeTelemetry
             abort_unless((int)$s->id===$watch['scope_id']&&(int)$s->runtime_generation===$watch['runtime_generation']&&
                 (int)$b->product_revision===$watch['runtime_revision']&&$watch['runtime_allowed'],409,'Watch generation changed');
         }
+        $configured=NativeShadowTLS::publicView($node);$applied=$metrics['applied_transport']??null;
+        if($applied!==null){
+            abort_unless(self::validAppliedTransport($applied)&&$metrics['kernel_status']&&
+                NativeShadowTLS::enabled()&&$applied['generation']===$configured['generation']&&
+                $applied['mode']===($configured['enabled']?'shadowtls-v3':'snell'),409,'Applied transport generation changed');
+        }
+        if($configured['enabled']){
+            abort_unless(NativeShadowTLS::enabled()&&$metrics!==null&&
+                (!$metrics['kernel_status']||$applied!==null)&&NativeShadowTLS::admissible($s,$node,(int)$n->server_port,
+                    ['handshake_port'=>$configured['handshake_port'],'target_port'=>$configured['target_port']]),409,'ShadowTLS runtime evidence unavailable');
+        }
         return self::record($s,$n,(int)$b->product_revision,$users,$connections,$metrics,$transport);
     }
 
+    private static function validAppliedTransport(mixed $v): bool {
+        return is_array($v)&&count($v)===2&&in_array($v['mode']??null,['snell','shadowtls-v3'],true)&&
+            is_int($v['generation']??null)&&$v['generation']>=0&&($v['mode']!=='shadowtls-v3'||$v['generation']>0);
+    }
     /** Only negotiated node.status frames, no control/traffic/user commands. */
     public static function watchReport(string $hash,int $node,array $watch,mixed $v): void
     {
@@ -69,7 +84,8 @@ final class NativeRuntimeTelemetry
             is_array($v)&&count($v)===5&&($v['node_id']??null)===$node&&($v['metrics_version']??null)===2&&
             is_int($v['online_users']??null)&&is_int($v['connections']??null)&&is_array($v['metrics']??null),422,'Invalid status frame');
         $u=$v['online_users'];$c=$v['connections'];$m=$v['metrics'];
-        abort_unless(count($m)===4&&is_int($m['active_users']??null)&&is_int($m['active_connections']??null)&&
+        abort_unless(count($m)===(array_key_exists('applied_transport',$m)?5:4)&&
+            (!array_key_exists('applied_transport',$m)||self::validAppliedTransport($m['applied_transport']))&&is_int($m['active_users']??null)&&is_int($m['active_connections']??null)&&
             is_int($m['total_users']??null)&&is_bool($m['kernel_status']??null)&&$u>=0&&$u<=2000&&$c>=$u&&$c<=1000000&&
             $m['active_users']>=0&&$m['active_users']<=$u&&$m['active_connections']===$c&&
             $m['total_users']>=0&&$m['total_users']<=2000&&($m['kernel_status']||($c===0&&$m['total_users']===0)),422,'Invalid status metrics');
@@ -94,7 +110,7 @@ final class NativeRuntimeTelemetry
         // observation. No call to processTraffic or processAlive here.
         // DeviceState continues through the separate grant-checked adapter.
         if($metrics!==null){
-            ServerService::updateMetrics($node,$metrics);
+            ServerService::updateMetrics($node,array_diff_key($metrics,['applied_transport'=>true]));
             ServerService::touchNode($node);
         }
         abort_unless(Cache::put(self::key((int)$scope->id,(int)$node->id,$revision,(int)$scope->runtime_generation),$v,$ttl),
@@ -115,6 +131,7 @@ final class NativeRuntimeTelemetry
            !is_int($m['total_users']??null)||!is_bool($m['kernel_status']??null)||$v['report_interval']<10||$v['report_interval']>600||
            $m['active_users']<0||$m['active_users']>$v['online_users']||$m['active_connections']!==$v['connections']||
            $m['total_users']<0||$m['total_users']>2000||(!$m['kernel_status']&&($m['total_users']!==0||$v['connections']!==0))))return null;
+        if(is_array($m)&&array_key_exists('applied_transport',$m)&&(!self::validAppliedTransport($m['applied_transport'])||!$m['kernel_status']))return null;
         return $v;
     }
 }
