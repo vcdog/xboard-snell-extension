@@ -51,3 +51,9 @@ A zero count is necessary, not sufficient: reconcile pending traffic, check sche
 ## Unresolved frontend / future releases
 
 The registered upstream submodule is compiled React assets. A source-level build or stable extension API remains unconfirmed. No new DOM hooks/minified patches are introduced; the existing launcher remains as a temporary compatibility path. A new upstream version requires a new explicit adapter, verified image and assets, real migration/API/SQL/HTTP tests, browser UAT and approval. Core still directly calls native Laravel models/services in several places; this refactor separates patch mechanics, not every business dependency.
+
+## Upstream discovery
+
+`scripts/xboard-upstream-watch.py` resolves the latest non-prerelease release (if present) and default branch HEAD separately to full commits, compares them with the explicit registry, and emits a read-only JSON report. An unregistered revision is unverified, not automatically incompatible or supported. Discovery never authorizes a release, rebuild, migration or deployment. `.github/workflows/upstream-watch.yml` runs on relevant R4 pushes; scheduled and manual workflows require the file on the repository default branch. Until merged, do not claim recurring monitoring is active.
+
+The discovered community admin projects are not established as the matching original frontend: Shannon-x/XBoard-admin and imrelax/Xboard-admin use Vue rewrites; VoidInTheShell/xboard-admin is paired with its own backend fork; 1712872354/xboard-admin-rebuilt describes itself as a reconstruction of published artifacts. These are investigation leads, not a basis for replacing the native frontend without provenance, licensing, feature/API parity and browser regression review.

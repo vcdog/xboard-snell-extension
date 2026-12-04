@@ -23,7 +23,7 @@ def patches(root, entry):
     for file in (BASE/'files').rglob('*'):
         if not file.is_file(): continue
         path=str(file.relative_to(BASE/'files'))
-        if (root/path).exists(): raise ValueError(f'additive file already exists: {path}')
+        if compatibility.safe_destination(root,path).exists(): raise ValueError(f'additive file already exists: {path}')
         result[path]=file.read_bytes()
     return result
 
@@ -46,11 +46,11 @@ def main():
         manifest=json.loads((backup/'manifest.json').read_text());
         if manifest['root']!=str(root): raise ValueError('backup belongs to a different root')
         for rel,m in manifest['files'].items():
-            dst=root/rel
+            dst=compatibility.safe_file(root,rel)
             if not dst.is_file() or digest(dst.read_bytes())!=m['patched_sha256']: raise ValueError(f'{rel} changed since patch; refusing overwrite')
-            if m['original'] and digest((backup/'original'/rel).read_bytes())!=m['original_sha256']: raise ValueError(f'backup corrupt: {rel}')
+            if m['original'] and digest(compatibility.safe_file(backup/'original',rel).read_bytes())!=m['original_sha256']: raise ValueError(f'backup corrupt: {rel}')
         for rel,m in manifest['files'].items():
-            dst=root/rel
+            dst=compatibility.safe_file(root,rel)
             if m['original']: shutil.copy2(backup/'original'/rel,dst)
             else: dst.unlink()
         print('Source restored. Database tables untouched. Stop agents / disable nodes before removing source.'); return
@@ -82,7 +82,7 @@ def main():
     backup.mkdir(parents=True,mode=0o700); os.chmod(backup,0o700)
     manifest={'root':str(root),'baseline':identity['upstream_commit'],'compatibility':report,'files':{}}
     for rel,b in result.items():
-        dst=root/rel; exists=dst.exists(); orig=dst.read_bytes() if exists else b''
+        dst=compatibility.safe_destination(root,rel); exists=dst.exists(); orig=dst.read_bytes() if exists else b''
         if exists:
             out=backup/'original'/rel;out.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(dst,out)
         manifest['files'][rel]={'original':exists,'original_sha256':digest(orig),'patched_sha256':digest(b)}
@@ -90,7 +90,9 @@ def main():
     written=[]
     try:
         for rel,b in result.items():
-            dst=root/rel;dst.parent.mkdir(parents=True,exist_ok=True);tmp=dst.with_name(dst.name+'.xse.tmp');tmp.write_bytes(b)
+            dst=compatibility.safe_destination(root,rel);dst.parent.mkdir(parents=True,exist_ok=True);tmp=dst.with_name(dst.name+'.xse.tmp')
+            # Exclusive creation avoids following an existing temporary symlink.
+            with tmp.open('xb') as handle:handle.write(b)
             if dst.exists(): shutil.copystat(dst,tmp)
             os.replace(tmp,dst);written.append(rel)
     except Exception:

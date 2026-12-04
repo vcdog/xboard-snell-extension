@@ -1,0 +1,33 @@
+name: Xboard upstream revision discovery
+on:
+  push:
+    branches: ["feature/snell-m69-r4-native-integration"]
+    paths:
+      - "scripts/xboard-upstream-watch.py"
+      - "tests/test_upstream_watch.py"
+      - "panel/adapters/xboard/**"
+      - ".github/workflows/upstream-watch.yml"
+  workflow_dispatch:
+  schedule:
+    - cron: "23 4 * * *"
+permissions:
+  contents: read
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 tests/test_upstream_watch.py
+      - name: Read upstream releases and default branch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/xboard-upstream-watch.py --report "$RUNNER_TEMP/xboard-upstream.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: xboard-upstream-revision-report
+          path: ${{ runner.temp }}/xboard-upstream.json
+          if-no-files-found: error

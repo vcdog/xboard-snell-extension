@@ -22,12 +22,15 @@ def registry():
     return data
 
 def git(root, *args):
-    p = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
+    try:
+        p = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
+    except FileNotFoundError:
+        return None
     if p.returncode:
         return None
     return p.stdout.strip()
 
-def safe_file(root, relative):
+def safe_destination(root, relative):
     p = pathlib.PurePosixPath(relative)
     if not p.parts or p.is_absolute() or ".." in p.parts or "." in p.parts or "\\" in relative:
         raise ValueError("unsafe compatibility path")
@@ -37,6 +40,10 @@ def safe_file(root, relative):
         current = current / part
         if current.is_symlink():
             raise ValueError(f"symlink not permitted: {relative}")
+    return f
+
+def safe_file(root, relative):
+    f = safe_destination(root, relative)
     if not f.is_file():
         raise ValueError(f"required file missing: {relative}")
     return f
@@ -60,6 +67,8 @@ def select(root, requested=None, allow_non_git=False, require_admin=False):
     data = registry()
     top = git(root, "rev-parse", "--show-toplevel")
     actual = git(root, "rev-parse", "HEAD") if top and pathlib.Path(top).resolve() == root else None
+    if not actual and ((root/".git").exists() or (root/".git").is_symlink()):
+        raise ValueError("checkout identity unreadable; refusing non-git fallback")
     if actual:
         if requested is not None and requested != actual:
             raise ValueError("requested upstream commit differs from checkout")
@@ -80,6 +89,15 @@ def select(root, requested=None, allow_non_git=False, require_admin=False):
     if not set(entry["patch_files"]).issubset(backend):
         raise ValueError("patch files missing from backend fingerprint registry")
     backend_count = verify_blobs(root, backend, "backend")
+    # A source export must not introduce extra automatically executed migrations.
+    # Existing extension migrations are installed only after clean preflight.
+    migrations = root / "database/migrations"
+    if any(p.is_symlink() for p in (root/"database", migrations)):
+        raise ValueError("symlinked migrations are not supported")
+    expected_migrations = {p for p in backend if p.startswith("database/migrations/")}
+    actual_migrations = {p.relative_to(root).as_posix() for p in migrations.rglob("*.php") if p.is_file()}
+    if actual_migrations != expected_migrations:
+        raise ValueError("native migration inventory mismatch")
     admin_root = root / "public/assets/admin"
     if any(p.is_symlink() for p in (root/"public", root/"public/assets", admin_root)):
         raise ValueError("symlinked admin assets are not supported")
@@ -109,7 +127,8 @@ def select(root, requested=None, allow_non_git=False, require_admin=False):
         "admin_assets": asset_status, "admin_files_verified": admin_count,
         "adapter_status": entry["status"],
         "native_frontend_integration": entry["native_frontend_integration"],
-        "production_ready": entry["production_ready"],
+        "registered_production_ready": entry["production_ready"],
+        "production_ready": False,
     }
 
 def run_modules(entry, patch):
