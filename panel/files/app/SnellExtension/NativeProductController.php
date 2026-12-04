@@ -5,6 +5,7 @@ namespace App\SnellExtension;
 use App\Models\Server;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Auth;
 
 /**
  * M6 first product management slice, still hidden from ordinary
@@ -61,12 +62,16 @@ final class NativeProductController
         self::gate();
         $v=$r->validate(['after'=>'sometimes|integer|min:0','limit'=>'sometimes|integer|between:1,100']);
         $limit=(int)($v['limit']??50);
+        $latest=DB::table('xse_native_usage_resets')->selectRaw('node_id, MAX(id) AS last_id')->groupBy('node_id');
         $rows=DB::table('xse_native_nodes as b')->join('xse_native_scopes as s','s.id','=','b.scope_id')
+            ->leftJoinSub($latest,'latest_usage','latest_usage.node_id','=','b.node_id')
+            ->leftJoin('xse_native_usage_resets as ur','ur.id','=','latest_usage.last_id')
             ->join('v2_server as n','n.id','=','b.node_id')->where('b.product_managed',true)
             ->where('n.type','snell')->where('b.node_id','>',(int)($v['after']??0))->orderBy('b.node_id')->limit($limit+1)
             ->get(['b.node_id','b.scope_id','b.enabled','b.billing_enabled','b.product_revision','b.product_activated_at',
                 'b.product_retired_at','b.product_ingress','b.product_publish','b.product_ready_at','s.enabled as scope_enabled','s.last_seen','s.native_machine_id','n.name','n.host','n.server_port','n.group_ids',
-                'n.rate','n.protocol_settings','n.port as public_port','n.sort','n.u','n.d','s.machine_admission_enabled']);
+                'n.rate','n.protocol_settings','n.port as public_port','n.sort','n.u','n.d','s.machine_admission_enabled',
+                'ur.sequence as usage_sequence','ur.baseline_upload','ur.baseline_download','ur.recorded_at as usage_reset_at']);
         $more=$rows->count()>$limit;
         $rows=$rows->take($limit)->map(function($row){
             $settings=json_decode($row->protocol_settings,true,512,JSON_THROW_ON_ERROR);
@@ -74,6 +79,8 @@ final class NativeProductController
             return ['node_id'=>(int)$row->node_id,'scope_id'=>(int)$row->scope_id,'name'=>$row->name,'host'=>$row->host,
                 'port'=>(int)$row->server_port,'public_port'=>(string)$row->public_port,'sort'=>$row->sort===null?null:(int)$row->sort,
                 'traffic_upload'=>(string)$row->u,'traffic_download'=>(string)$row->d,
+                'usage_reset_sequence'=>(int)($row->usage_sequence??0),'usage_reset_at'=>$row->usage_reset_at===null?null:(int)$row->usage_reset_at,
+                'usage_baseline_upload'=>(string)($row->baseline_upload??0),'usage_baseline_download'=>(string)($row->baseline_download??0),
                 'machine_admission_enabled'=>(bool)$row->machine_admission_enabled,
                 'group_ids'=>array_map('intval',$groups??[]),'rate'=>(string)$row->rate,
                 'version'=>(int)$settings['version'],'mode'=>(string)$settings['mode'],
@@ -142,6 +149,35 @@ final class NativeProductController
         abort_if($b->product_retired_at,409,'Retired node is immutable');
         abort_if(!hash_equals($b->endpoint_hash,hash('sha256',strtolower($n->host).':'.(int)$n->server_port)),409,'Node endpoint evidence mismatch');
         return [$s,$b,$n];
+    }
+
+    /**
+     * Start a new display-only observation window. Never zero native counters,
+     * reissue grants, change billing generations, or rewrite a receipt.
+     */
+    public function resetUsage(Request $r) {
+        self::gate();
+        abort_unless(filter_var(config('snell-extension.native_machine_integration',false),FILTER_VALIDATE_BOOLEAN),404);
+        $v=$r->validate(['scope_id'=>'required|integer|min:1','node_id'=>'required|integer|min:1',
+            'revision'=>'required|integer|min:1','expected_sequence'=>'required|integer|min:0']);
+        $operator=(int)Auth::id();
+        abort_unless($operator>0,403,'Authenticated operator required');
+        return DB::transaction(function()use($v,$operator){
+            [$s,$b,$n]=self::locked($v);
+            $prior=DB::table('xse_native_usage_resets')->where('node_id',$n->id)->orderByDesc('sequence')->lockForUpdate()->first();
+            $sequence=(int)($prior->sequence??0);
+            abort_unless($sequence===(int)$v['expected_sequence'],409,'Statistics reset sequence changed');
+            $up=filter_var((string)$n->u,FILTER_VALIDATE_INT,['options'=>['min_range'=>0]]);
+            $down=filter_var((string)$n->d,FILTER_VALIDATE_INT,['options'=>['min_range'=>0]]);
+            abort_if($up===false||$down===false||$sequence>=PHP_INT_MAX,409,'Invalid native traffic counter');
+            if($prior)abort_if((int)$prior->scope_id!==(int)$s->id||$up<(int)$prior->baseline_upload||$down<(int)$prior->baseline_download,
+                409,'Native counter regressed; investigate accounting before resetting statistics');
+            $now=time();$sequence++;
+            DB::table('xse_native_usage_resets')->insert(['scope_id'=>$s->id,'node_id'=>$n->id,'sequence'=>$sequence,
+                'baseline_upload'=>$up,'baseline_download'=>$down,'operator_id'=>$operator,'recorded_at'=>$now]);
+            return self::reply(['node_id'=>(int)$n->id,'usage_reset_sequence'=>$sequence,'usage_reset_at'=>$now,
+                'usage_baseline_upload'=>(string)$up,'usage_baseline_download'=>(string)$down,'display_only'=>true]);
+        },3);
     }
 
     public function editDraft(Request $r) {

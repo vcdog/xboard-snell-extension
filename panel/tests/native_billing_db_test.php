@@ -793,5 +793,18 @@ check(!Schema::hasColumn('xse_native_scopes','machine_admission_enabled')&&$evid
     'R4 supported migration down preserves existing billing evidence');
 $admission->up();
 check($evidence()===$beforeUpgrade,'R4 migration re-apply is data preserving');
+// R4.6 additive display-only usage audit, with no ledger rewrite.
+$usage=require $argv[1].'/database/migrations/2026_12_04_000021_create_xse_native_usage_resets.php';
+$usage->up();
+check(Schema::hasTable('xse_native_usage_resets')&&$evidence()===$beforeUpgrade,'R4 usage reset migration preserves historical evidence');
+$usage->down();$usage->up();
+$counterBefore=DB::table('v2_server')->where('id',11)->first(['u','d']);
+DB::table('xse_native_usage_resets')->insert(['scope_id'=>1,'node_id'=>11,'sequence'=>1,
+    'baseline_upload'=>(int)$counterBefore->u,'baseline_download'=>(int)$counterBefore->d,'operator_id'=>1,'recorded_at'=>time()]);
+$blocked=false;
+try{$usage->down();}
+catch(RuntimeException $e){if(str_contains($e->getMessage(),'Refusing to discard node usage reset audit evidence'))$blocked=true;else throw $e;}
+check($blocked&&Schema::hasTable('xse_native_usage_resets')&&$evidence()===$beforeUpgrade&&
+    DB::table('v2_server')->where('id',11)->first(['u','d'])==$counterBefore,'R4 usage reset audit survives rollback refusal; billing unchanged');
 echo "PASS $driver transactional billing suite\n";
 if($driver==='mysql'){echo "PASS actual database version $version\n";}

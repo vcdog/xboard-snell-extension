@@ -8,7 +8,7 @@ const machines=[{id:2,name:'Japan fixture',is_active:true},{id:3,name:'Disabled 
 const groups=[{id:16,name:'VIP03'},{id:17,name:'VIP04'}];
 const scopes=[{id:9,kind:'machine',native_machine_id:2,enabled:true,machine_admission_enabled:true},{id:10,kind:'machine',native_machine_id:3,enabled:true,machine_admission_enabled:true}];
 const native=[{id:37,name:'Native VLESS',type:'vless',machine_id:2,host:'node.example.invalid',port:'42010',server_port:42010,group_ids:['16'],rate:1,online:0,show:true,u:1024,d:1024,sort:1},{id:38,name:'Native independent',type:'anytls',machine_id:null,host:'independent.example.invalid',port:'443',server_port:443,group_ids:['17'],rate:1,online:2,show:false,u:1024,d:0,sort:2}];
-const snell=[{node_id:50,scope_id:9,native_machine_id:2,name:'Existing Snell',version:6,mode:'default',host:'snell.example.invalid',port:43310,public_port:'43310',group_ids:[16],rate:'1.00',state:'draft',revision:1,published:false,machine_admission_enabled:true,traffic_upload:'1024',traffic_download:'2048',sort:3}];
+const snell=[{node_id:50,scope_id:9,native_machine_id:2,name:'Existing Snell',version:6,mode:'default',host:'snell.example.invalid',port:43310,public_port:'43310',group_ids:[16],rate:'1.00',state:'draft',revision:1,published:false,machine_admission_enabled:true,traffic_upload:'1024',traffic_download:'2048',usage_reset_sequence:0,usage_baseline_upload:'0',usage_baseline_download:'0',sort:3}];
 const calls=[];
 let reject=false;
 async function main(){
@@ -54,6 +54,12 @@ async function main(){
                 if(body.nodes.length!==all.length||body.nodes.some(e=>!all.some(n=>n.id===e.id&&n.type===e.type&&n.sort===e.sort&&n.revision===e.revision))){await send({},409);return;}
                 body.nodes.forEach((n,i)=>{all.find(x=>x.id===n.id).ref.sort=i+1;});await send({updated:all.length});return;
             }
+            if(api==='/snell/product/usage/reset'){
+                const n=snell.find(x=>x.node_id===body.node_id&&x.scope_id===body.scope_id&&x.revision===body.revision);
+                if(!n||n.usage_reset_sequence!==body.expected_sequence){await send({},409);return;}
+                n.usage_reset_sequence++;n.usage_baseline_upload=n.traffic_upload;n.usage_baseline_download=n.traffic_download;
+                await send({display_only:true,usage_reset_sequence:n.usage_reset_sequence});return;
+            }
             if(api==='/snell/product/copy'){
                 const n=snell.find(x=>x.node_id===body.source_node_id&&x.scope_id===body.source_scope_id&&x.revision===body.source_revision);
                 if(!n||n.state==='retired'||body.scope_id!==9||body.relocate_draft){await send({},409);return;}
@@ -85,6 +91,10 @@ async function main(){
         assert.match(await row('Existing Snell').textContent(),/3.00 KB/);
         assert.equal(await row('Existing Snell').locator('td').nth(6).textContent(),'—');
         assert.equal(await row('Native VLESS').locator('td').nth(6).textContent(),'0');
+        await row('Existing Snell').getByRole('button',{name:'重置统计',exact:true}).click();
+        await wait('xsen-notice','统计基线已重置');await idle();
+        assert.match(await row('Existing Snell').textContent(),/3.00 KB.*本期统计 0 B/);
+        assert.equal(snell[0].traffic_upload,'1024');assert.equal(snell[0].traffic_download,'2048');
         if(process.env.XSE_UI_SCREENSHOT_DIR){
             fs.mkdirSync(process.env.XSE_UI_SCREENSHOT_DIR,{recursive:true});
             await page.screenshot({path:path.join(process.env.XSE_UI_SCREENSHOT_DIR,'node-management.png')});

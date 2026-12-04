@@ -158,6 +158,20 @@ node("/billing/reconcile",{"node_ids":[2147483647]},404)
 call(NODE+"/billing/reconcile",secrets.token_hex(32),{"node_ids":[a]},403)
 check(node("/billing/summary",{"node_ids":[a]})["nodes"][0]["upload"]==1,
       "R2.4 real audit never changes native counters")
+# R4.6 display-only reset, preserving the paid receipt and native billing.
+usage_path="/snell/product/usage/reset"
+usage_payload={"scope_id":sid,"node_id":a,"revision":2,"expected_sequence":0}
+call(ADMIN+usage_path,fixture["ordinary_token"],usage_payload,403)
+usage=admin(usage_path,usage_payload)
+check(usage["display_only"] is True and usage["usage_reset_sequence"]==1 and
+      usage["usage_baseline_upload"]=="1" and usage["usage_baseline_download"]=="1",
+      "R4 Snell statistics reset records the exact raw baseline")
+admin(usage_path,usage_payload,409)
+usage_row=next(n for n in admin("/snell/product/index?limit=100")["nodes"] if n["node_id"]==a)
+check(usage_row["traffic_upload"]=="1" and usage_row["traffic_download"]=="1" and
+      usage_row["usage_reset_sequence"]==1 and usage_row["revision"]==2 and
+      node("/settle",report)["status"]=="duplicate" and node("/billing/summary",{"node_ids":[b,a]})==summary,
+      "R4 statistics reset preserves raw counters, revision, receipt and monthly ledger")
 # R4: capability admission and settlement authentication are distinct.
 cap="/snell/product/machine/capability"
 detail="/snell/product/machine/status?machine_id="

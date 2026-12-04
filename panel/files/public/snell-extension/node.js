@@ -18,11 +18,19 @@
         const hundredths=(n*100n+scale/2n)/scale;
         return (hundredths/100n)+'.'+String(hundredths%100n).padStart(2,'0')+' '+['B','KB','MB','GB','TB'][unit];
     }
+    function sinceReset(n){
+        if(!Number.isSafeInteger(n.usage_reset_sequence)||n.usage_reset_sequence<1)return null;
+        const fields=[n.traffic_upload,n.traffic_download,n.usage_baseline_upload,n.usage_baseline_download];
+        if(fields.some(v=>!/^\d+$/.test(String(v??''))))return {value:'—',conflict:true};
+        const [u,d,bu,bd]=fields.map(v=>BigInt(v));
+        if(u<bu||d<bd)return {value:'—',conflict:true};
+        return {value:traffic(u-bu,d-bd),conflict:false};
+    }
     function normalize(native,snell){
         if(!Array.isArray(native)||!Array.isArray(snell))throw Error('节点列表格式异常');
         const seen=new Set();
         return [...native.map(n=>({id:id(n.id),name:String(n.name??''),type:String(n.type??''),machine:n.machine_id==null||Number(n.machine_id)===0?null:id(n.machine_id),host:String(n.host??''),port:String(n.port??''),internal:String(n.server_port??''),groups:(Array.isArray(n.group_ids)?n.group_ids:[]).map(id),rate:String(n.rate??''),online:n.online??null,visible:!!n.show,enabled:!!n.enabled,traffic:traffic(n.u,n.d),extension:false,sort:n.sort})),
-            ...snell.map(n=>({id:id(n.node_id),name:String(n.name??''),type:'snell',machine:n.native_machine_id==null?null:id(n.native_machine_id),host:String(n.host??''),port:String(n.public_port??n.port??''),internal:String(n.port??''),groups:(n.group_ids??[]).map(id),rate:String(n.rate??''),online:null,visible:!!n.published,traffic:traffic(n.traffic_upload,n.traffic_download),extension:true,sort:n.sort,product:n}))].map(n=>{
+            ...snell.map(n=>({id:id(n.node_id),name:String(n.name??''),type:'snell',machine:n.native_machine_id==null?null:id(n.native_machine_id),host:String(n.host??''),port:String(n.public_port??n.port??''),internal:String(n.port??''),groups:(n.group_ids??[]).map(id),rate:String(n.rate??''),online:null,visible:!!n.published,traffic:traffic(n.traffic_upload,n.traffic_download),usage:sinceReset(n),extension:true,sort:n.sort,product:n}))].map(n=>{
                 if(seen.has(n.id)||(!n.extension&&n.type==='snell'))throw Error('原生与 Snell 节点身份冲突');
                 seen.add(n.id);return n;
             }).sort((a,b)=>(a.sort==null?Number.MAX_SAFE_INTEGER:Number(a.sort))-(b.sort==null?Number.MAX_SAFE_INTEGER:Number(b.sort))||a.id-b.id);
@@ -53,7 +61,7 @@
         if(!selected.length||selected.length>1000||selected.some(n=>!n||n.extension))throw Error('请选择纯原生节点，Snell 节点需独立操作');
         return selected.map(n=>n.id);
     }
-    if(typeof module!=='undefined'&&module.exports){module.exports={parseRoute,traffic,normalize,eligible,filterRows,orderSnapshot,moveOrder,nativeSelection};return;}
+    if(typeof module!=='undefined'&&module.exports){module.exports={parseRoute,traffic,sinceReset,normalize,eligible,filterRows,orderSnapshot,moveOrder,nativeSelection};return;}
     const dialog=document.getElementById('xse-node-preview');
     if(!dialog||location.origin!==ORIGIN)return;
     const $=n=>document.getElementById('xsen-'+n),form=$('form');
@@ -131,7 +139,9 @@
             const address=cell(tr,n.host+':'+n.port);secondary(address,'(内部端口 '+n.internal+')');
             cell(tr,n.online===null?'—':n.online);cell(tr,n.rate?Number(n.rate).toFixed(2)+' x':'—');
             const group=cell(tr,'');for(const gid of n.groups)chip(group,groups.find(g=>Number(g.id)===gid)?.name??('#'+gid));
-            cell(tr,n.traffic);const actions=cell(tr,'');
+            const usage=cell(tr,n.traffic);
+            if(n.usage)secondary(usage,n.usage.conflict?'统计基线异常，待核对':'本期统计 '+n.usage.value);
+            const actions=cell(tr,'');
             if(!n.extension){
                 const a=document.createElement('a');a.href=NATIVE;a.textContent='原生编辑 ↗';actions.append(a);
                 button(actions,n.enabled?'停用':'激活',()=>nativeOperation(n,n.enabled?'disable':'enable'));
@@ -141,6 +151,7 @@
             else{
                 const p=n.product;
                 if(p.state==='draft')button(actions,'编辑',()=>openEditor(n));
+                if(p.state!=='retired'&&Number.isSafeInteger(p.usage_reset_sequence)&&!n.usage?.conflict)button(actions,'重置统计',()=>resetUsage(n));
                 if(n.machine!==null&&!p.ingress_preview&&p.state!=='retired'){
                     button(actions,'复制',()=>openCopy(n,false));
                     if(p.state==='draft')button(actions,'迁移草稿',()=>openCopy(n,true));
@@ -253,6 +264,14 @@
         $('copy-note').hidden=false;
         $('copy-note').textContent=move?'创建目标新草稿并原子退役原草稿；保留旧 ID 与历史证据。':'复制协议配置、倍率和权限组；新 ID、新凭证，不复制流量、授权或发布状态。';
         configureType();
+    }
+    async function resetUsage(n){
+        const p=n.product;
+        if(!p||p.state==='retired'||!Number.isSafeInteger(p.usage_reset_sequence)||p.usage_reset_sequence<0)throw Error('统计基线不可用');
+        if(!window.confirm('重新统计 Snell 节点 #'+n.id+' 的后续流量？原始累计计数、用户额度和历史账单不会清零。'))return;
+        const r=await product('/usage/reset',{scope_id:id(p.scope_id),node_id:n.id,revision:id(p.revision),expected_sequence:p.usage_reset_sequence});
+        if(r.display_only!==true||r.usage_reset_sequence!==p.usage_reset_sequence+1)throw Error('统计重置返回异常，请刷新核对');
+        await refresh();notice('统计基线已重置，累计计费不变');
     }
     async function mutate(n,action){
         const p=n.product;if(!window.confirm(({enable:'启用',stop:'停止',retire:'退役'}[action])+'节点 #'+n.id+'？保留历史账单，不代表流量已全部结算。'))return;

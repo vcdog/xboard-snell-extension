@@ -32,3 +32,10 @@ test('sort snapshot covers all live nodes, preserves original values, rejects mi
     assert.deepEqual(ui.moveOrder(snapshot,1,-1).map(n=>n.id),[50,37]);assert.equal(snapshot[0].id,37);
     assert.deepEqual(ui.nativeSelection(rows,new Set([37])),[37]);assert.throws(()=>ui.nativeSelection(rows,new Set([37,50])));
 });
+
+test('Snell observation reset keeps cumulative counters, rejects counter regression',()=>{
+    assert.equal(ui.sinceReset({usage_reset_sequence:0}),null);
+    assert.deepEqual(ui.sinceReset({usage_reset_sequence:1,traffic_upload:'1025',traffic_download:'2049',usage_baseline_upload:'1024',usage_baseline_download:'2048'}),{value:'2 B',conflict:false});
+    assert.deepEqual(ui.sinceReset({usage_reset_sequence:1,traffic_upload:'0',traffic_download:'2049',usage_baseline_upload:'1024',usage_baseline_download:'2048'}),{value:'—',conflict:true});
+    assert.deepEqual(ui.sinceReset({usage_reset_sequence:1,traffic_upload:'9007199254740993',traffic_download:'0',usage_baseline_upload:'9007199254740992',usage_baseline_download:'0'}),{value:'1 B',conflict:false});
+});
