@@ -38,3 +38,14 @@ test('merged presentation preserves protocol and IDs without changing dispatcher
     assert.throws(()=>ui.mergeNodes([n],[{...s,id:1}]));
     assert.throws(()=>ui.mergeNodes([s],[]));
 });
+
+test('native metrics distinguish missing values from measured zero',()=>{
+    const empty=ui.loadMetrics(null);assert.equal(empty.cpu,null);assert.equal(empty.memText,'—');
+    const load=ui.loadMetrics({cpu:0,mem:{used:256*1024**2,total:1024**3},disk:{used:3*1024**3,total:12*1024**3},net:{in_speed:1024,out_speed:2048},updated_at:100});
+    assert.equal(load.cpu,0);assert.equal(load.mem,25);assert.equal(load.disk,25);assert.equal(load.netText,'↓1.00 KB/s  ↑2.00 KB/s');
+    assert.equal(ui.loadMetrics({mem:{used:0,total:0}}).mem,null);
+});
+test('history ordered and bounded with missing samples preserved',()=>{
+    const rows=ui.historySeries([{recorded_at:9000,cpu:2,mem_total:0,mem_used:0},{recorded_at:9500,cpu:null},{recorded_at:100,cpu:9}],1,10000);
+    assert.equal(rows.length,2);assert.equal(rows[0].mem,null);assert.equal(rows[1].cpu,null);assert.throws(()=>ui.historySeries([],48,10000));
+});

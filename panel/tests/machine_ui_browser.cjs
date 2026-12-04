@@ -23,12 +23,13 @@ function documentHTML(preview){
       '<main id="root"><button>添加服务器</button><p>Native fixture shell</p></main>'+
       blade('product')+(preview?blade('machine'):'')+'</body></html>';
 }
-const machines=new Map([[7,{id:7,name:'Existing',notes:'native notes',is_active:true,servers_count:1,last_seen_at:1796376000}]]);
+const machines=new Map([[7,{id:7,name:'Existing',notes:'native notes',is_active:true,servers_count:1,last_seen_at:1796376000,load_status:{cpu:0,mem:{used:256*1024**2,total:1024**3},disk:{used:3*1024**3,total:12*1024**3},net:{in_speed:1024,out_speed:2048},updated_at:1796376000}}]]);
 const states=new Map([[7,{machine_id:7,machine_active:true,native_last_seen_at:1796376000,snell_enabled:true,
     admission_available:true,scope_id:17,snell_last_seen_at:1796376000,snell_runtime_status:'online',installer_url:INSTALL,
-    bootstrap_rotation_available:false,nodes:[{id:102,name:'Snell fixture',type:'snell',host:'snell.invalid',port:5443,activated:true}]}]]);
+    bootstrap_rotation_available:false,nodes:[{id:102,name:'Snell fixture',type:'snell',host:'snell.invalid',port:5443,activated:true,revision:1}]}]]);
 const calls=[];
-let nextId=8,wrongNativeOrigin=false,rejectAuth=false,preview=true;
+let nextId=8,wrongNativeOrigin=false,rejectAuth=false,preview=true,nativeToken=NATIVE;
+const nativeNodes=new Map([[101,{id:101,name:'VLESS fixture',type:'vless',host:'native.invalid',port:'443',server_port:443,enabled:true,show:true,machine_id:7}],[103,{id:103,name:'Available native',type:'trojan',host:'new.invalid',port:'8443',server_port:8443,enabled:false,machine_id:null}]]);
 function freshState(id,on,active){
     return {machine_id:id,machine_active:active,native_last_seen_at:0,snell_enabled:on,
         admission_available:on&&active,scope_id:on?id+10:null,snell_last_seen_at:0,
@@ -80,11 +81,27 @@ async function main(){
             }
             if(api==='/server/machine/nodes'){
                 const id=Number(url.searchParams.get('machine_id'));
-                await send(nativeResult(id===7?[{id:101,name:'VLESS fixture',type:'vless',host:'native.invalid',port:'443',enabled:true,show:true}]:[]));return;
+                await send(nativeResult([...nativeNodes.values()].filter(n=>n.machine_id===id)));return;
+            }
+            if(api==='/server/machine/history'){
+                const now=Math.floor(Date.now()/1000);
+                await send(nativeResult(url.searchParams.get('range_hours')==='24'?[]:[{recorded_at:now-120,cpu:10,mem_total:1024,mem_used:256,disk_total:4096,disk_used:1024},{recorded_at:now-60,cpu:20,mem_total:1024,mem_used:512,disk_total:4096,disk_used:1536}]));return;
+            }
+            if(api==='/server/machine/getToken'){await send(nativeResult({token:nativeToken}));return;}
+            if(api==='/server/machine/resetToken'){nativeToken='R'.repeat(32);await send(nativeResult({token:nativeToken}));return;}
+            if(api==='/server/manage/getNodes'){await send(nativeResult([...nativeNodes.values()]));return;}
+            if(api==='/server/manage/update'){
+                const n=nativeNodes.get(body.id);if(!n){await send({},404);return;}
+                Object.assign(n,body);await send(nativeResult(true));return;
+            }
+            if(api==='/snell/product/state'){
+                const s=[...states.values()].find(s=>s.scope_id===body.scope_id),n=s?.nodes.find(n=>n.id===body.node_id);
+                if(!n||n.revision!==body.revision){await send({},409);return;}
+                n.activated=body.action==='enable';n.revision++;await send({state:n.activated?'enabled':'stopped',revision:n.revision});return;
             }
             if(api==='/server/machine/installCommand'){
                 const id=Number(url.searchParams.get('id')),panel=wrongNativeOrigin?'https://cloud.ijeko.com':ORIGIN;
-                await send(nativeResult({command:"curl -fsSL https://raw.githubusercontent.com/cedar2025/xboard-node/dev/install.sh | sudo bash -s -- --mode machine --panel '"+panel+"' --token '"+NATIVE+"' --machine-id "+id}));return;
+                await send(nativeResult({command:"curl -fsSL https://raw.githubusercontent.com/cedar2025/xboard-node/dev/install.sh | sudo bash -s -- --mode machine --panel '"+panel+"' --token '"+nativeToken+"' --machine-id "+id}));return;
             }
             if(api==='/snell/product/machine/bootstrap-token'){
                 const s=states.get(body.machine_id);
@@ -102,6 +119,32 @@ async function main(){
         assert.equal(await page.locator('#xse-product-open').isVisible(),false);
         await row('Existing').getByRole('button',{name:'详情'}).click();
         await waitText('xsem-nodes','VLESS fixture');await waitText('xsem-nodes','Snell fixture');await idle();
+        assert.equal(await page.locator('#xsem-sid').textContent(),'SID:7');
+        assert.equal(await page.locator('#xsem-cpu').textContent(),'0.0%');
+        assert.match(await page.locator('#xsem-mem').textContent(),/256.00 MB/);
+        assert.match(await page.locator('#xsem-net').textContent(),/1.00 KB\/s/);
+        assert.equal(await page.locator('#xsem-history-chart svg').count(),1);
+        await page.locator('#xsem-history-ranges button[data-hours="24"]').click();
+        await waitText('xsem-history-status','暂无历史负载数据');await idle();
+        assert.equal(await page.locator('#xsem-history-chart svg').count(),0);
+        await page.locator('#xsem-history-ranges button[data-hours="1"]').click();await idle();
+        assert.equal(await page.locator('#xsem-history-chart svg').count(),1);
+        await page.locator('#xsem-view-native-token').click();await page.locator('#xsem-native-token-box').waitFor({state:'visible'});await idle();
+        assert.equal(await page.locator('#xsem-native-token').inputValue(),NATIVE);
+        await page.locator('#xsem-reset-native-token').click();await waitText('xsem-notice','原生 Token 已重置');await idle();
+        assert.equal(await page.locator('#xsem-native-token').inputValue(),'R'.repeat(32));
+        await page.locator('#xsem-hide-native-token').click();
+        assert.equal(await page.locator('#xsem-native-token').inputValue(),'');
+        await page.getByRole('switch',{name:'激活节点 VLESS fixture'}).click();await waitText('xsem-notice','节点配置已更新');await idle();
+        assert.equal(nativeNodes.get(101).enabled,false);
+        await page.getByRole('switch',{name:'激活节点 Snell fixture'}).click();await waitText('xsem-notice','节点配置已更新');await idle();
+        assert.equal(states.get(7).nodes[0].activated,false);
+        await page.locator('#xsem-associate').click();await page.locator('#xsem-associate-box').waitFor({state:'visible'});await idle();
+        await page.locator('#xsem-associate-select').selectOption('103');
+        await page.locator('#xsem-associate-save').click();await waitText('xsem-notice','节点已关联');await idle();
+        assert.equal(nativeNodes.get(103).machine_id,7);
+        await page.locator('#xsem-nodes tr').filter({hasText:'Available native'}).getByRole('button',{name:'解除关联'}).click();
+        await waitText('xsem-notice','节点配置已更新');await idle();assert.equal(nativeNodes.get(103).machine_id,null);
         assert.equal(await page.locator('#xsem-bootstrap').isDisabled(),true);
         await page.locator('#xsem-native-command').click();
         await page.locator('#xsem-native-secret').waitFor({state:'visible'});await idle();
@@ -111,6 +154,7 @@ async function main(){
         await waitText('xsem-notice','不匹配');await idle();
         assert.equal(await page.locator('#xsem-native-value').inputValue(),'');
         wrongNativeOrigin=false;
+        await page.locator('#xsem-detail-close').click();
         await page.locator('#xsem-add').click();
         await page.locator('#xsem-editor').waitFor({state:'visible'});await idle();
         assert.equal(await field('is_active').isChecked(),true);
@@ -127,13 +171,14 @@ async function main(){
         await page.locator('#xsem-clear').click();
         assert.equal(await page.locator('#xsem-snell-value').inputValue(),'');
         assert.equal(await page.locator('#xsem-native-value').inputValue(),'');
+        await page.locator('#xsem-detail-close').click();
         await row('Mixed new').getByRole('button',{name:'编辑'}).click();await page.locator('#xsem-editor').waitFor({state:'visible'});await idle();
         assert.equal(await field('snell_enabled').isChecked(),true);
         await field('snell_enabled').uncheck();await page.locator('#xsem-save').click();await waitText('xsem-notice','服务器已保存');await idle();
         assert.equal(states.get(8).scope_id,18);assert.equal(states.get(8).snell_enabled,false);
         assert.equal(await page.locator('#xsem-bootstrap').isDisabled(),true);
         await page.locator('#xsem-native-command').click();await page.locator('#xsem-native-secret').waitFor({state:'visible'});await idle();
-        await page.locator('#xsem-native').click();
+        await page.locator('#xsem-detail a[href="#/server/machine?xse-native=1"]').last().click();
         await page.locator('#xse-machine-preview').waitFor({state:'hidden'});
         await page.locator('#xse-product-open').waitFor({state:'visible'});
         assert.equal(await page.locator('#xsem-native-value').inputValue(),'');
