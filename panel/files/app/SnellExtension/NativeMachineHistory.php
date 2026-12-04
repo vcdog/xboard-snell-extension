@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 final class NativeMachineHistory
 {
     public const SLOTS=1440;
-    public static function record(object $s,array $sample,int $at,int $interval): void
+    public static function record(object $s,array $sample,int $at,int $interval,?array $native=null): void
     {
         if(DB::connection()->transactionLevel()<1)throw new \LogicException('Machine history requires scope transaction');
         if($at<=0||$interval<10||$interval>600)throw new \DomainException('Invalid history time');
@@ -20,8 +20,10 @@ final class NativeMachineHistory
         $prior=DB::table('xse_machine_load_history')->where($key)->first(['recorded_at']);
         // A backward wall-clock jump cannot replace a newer observation.
         if($prior&&(int)$prior->recorded_at>$at)return;
+        $n=NativeMachineRuntime::validateNative($native);
         $values=NativeMachineRuntime::validate($sample)+['runtime_generation'=>(int)$s->runtime_generation,
-            'recorded_at'=>$at,'report_interval'=>$interval];
+            'recorded_at'=>$at,'report_interval'=>$interval,'native_cpu_basis_points'=>$n['cpu_basis_points']??null,
+            'native_rss_bytes'=>$n['rss_bytes']??null,'native_processes'=>$n['processes']??null];
         DB::table('xse_machine_load_history')->updateOrInsert($key,$values);
     }
     public static function read(int $scope,int $hours,int $now): array

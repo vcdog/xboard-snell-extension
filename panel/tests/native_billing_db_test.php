@@ -821,6 +821,7 @@ check($blocked&&Schema::hasColumn('xse_native_billing_grants','policy_generation
 // Minute ring is independent from billing data, bounded across time and
 // Scope, with nullable CPU and monotonic sample replacement.
 $hm=require $argv[1].'/database/migrations/2026_12_04_000025_create_xse_machine_load_history.php';$hm->up();
+$nm=require $argv[1].'/database/migrations/2026_12_04_000026_add_xse_native_component_history.php';$nm->up();
 $hist=\App\SnellExtension\NativeMachineHistory::class;
 $s1=(object)['id'=>1,'runtime_generation'=>0];$s2=(object)['id'=>2,'runtime_generation'=>3];
 $m=['cpu_basis_points'=>null,'mem_used'=>1,'mem_total'=>2,'disk_used'=>3,'disk_total'=>4,'component_cpu_basis_points'=>0,'component_rss_bytes'=>512,'child_processes'=>1];
@@ -829,7 +830,7 @@ $historyBefore=DB::table('xse_native_receipts')->count();
 DB::transaction(function()use($hist,$s1,$s2,$m,$at){
     $hist::record($s1,$m,$at,60);$hist::record($s1,array_replace($m,['component_cpu_basis_points'=>25]),$at+1,60);
     $hist::record($s1,$m,$at,60); // older same slot ignored
-    $hist::record($s2,$m,$at,60);
+    $hist::record($s2,$m,$at,60,['cpu_basis_points'=>null,'rss_bytes'=>0,'processes'=>0]);
     $hist::record($s1,$m,$at+86400,60); // wraps old minute
 });
 check(DB::table('xse_machine_load_history')->count()===2&&count($hist::read(2,1,$at+2))===1&&
@@ -837,6 +838,7 @@ check(DB::table('xse_machine_load_history')->count()===2&&count($hist::read(2,1,
 $v=$hist::read(2,1,$at+2)[0];
 check($v['runtime_generation']===3&&$v['cpu_basis_points']===null&&$v['component_cpu_basis_points']===0&&
     DB::table('xse_native_receipts')->count()===$historyBefore,'R4.7 nullable load history does not alter ledger');
-$hm->down();$hm->up();
+check($v['native_processes']===0&&$v['native_rss_bytes']===0&&$v['native_cpu_basis_points']===null,'R4.7 known empty native unit differs from unknown unit');
+$nm->down();$nm->up();$hm->down();$hm->up();$nm->up();
 echo "PASS $driver transactional billing suite\n";
 if($driver==='mysql'){echo "PASS actual database version $version\n";}

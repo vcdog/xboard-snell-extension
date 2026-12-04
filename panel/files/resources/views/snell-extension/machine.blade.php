@@ -53,7 +53,7 @@
         <div class="xsem-metric"><span>内存</span><output id="xsem-mem">—</output><progress id="xsem-mem-bar" max="100" value="0" hidden></progress></div>
         <div class="xsem-metric"><span>磁盘</span><output id="xsem-disk">—</output><progress id="xsem-disk-bar" max="100" value="0" hidden></progress></div>
         <div class="xsem-metric"><span>网络速率</span><output id="xsem-net">—</output></div>
-        <small id="xsem-load-freshness"></small><small>原生 Machine 主机指标；原生进程专属 CPU/RSS 未由上游提供。</small>
+        <small id="xsem-load-freshness"></small><small>原生 Machine 主机指标；进程专属指标另列，不重复叠加。</small>
       </article>
     </div>
     <article class="xsem-card"><h4>服务器 Token</h4><p>此 Token 用于 xboard-node 向面板认证，请妥善保管。</p>
@@ -66,11 +66,15 @@
     <article class="xsem-card" id="xsem-snell-load-card" hidden>
       <h4>Snell 监督进程负载</h4>
       <p id="xsem-snell-host"></p><p id="xsem-snell-component"></p><small id="xsem-snell-load-freshness"></small>
+      <h4>原生 xboard-node 组件负载（Snell 只读采样）</h4>
+      <p id="xsem-native-component"></p><small>仅 Linux cgroup v2 标准 xboard-node.service 单元直属进程；不支持或进程归属不确定时显示未知。RSS 可能重复计入共享页，不代表服务认证状态。</small>
       <p id="xsem-snell-history-status" role="status"></p>
       <div class="xsem-load-grid">
         <div><h4>Snell 主机历史</h4><div id="xsem-snell-host-chart" class="xsem-chart"></div><small>CPU（蓝） · 内存（绿） · 状态文件系统（橙）</small></div>
         <div><h4>Snell 组件 CPU 历史</h4><div id="xsem-snell-cpu-chart" class="xsem-chart"></div><small>占整机 CPU 容量 %</small></div>
         <div><h4>Snell 组件 RSS 历史</h4><div id="xsem-snell-rss-chart" class="xsem-chart"></div><small>监督进程及子进程 RSS 合计（MiB）</small></div>
+        <div><h4>原生组件 CPU 历史</h4><div id="xsem-native-cpu-chart" class="xsem-chart"></div><small>原生 service 占整机 CPU 容量 %</small></div>
+        <div><h4>原生组件 RSS 历史</h4><div id="xsem-native-rss-chart" class="xsem-chart"></div><small>原生 service 直属进程 RSS 合计（MiB）</small></div>
       </div>
       <small>历史范围与上方 1h / 6h / 12h / 24h 一致。每分钟保留最后一次有效采样，跨维护代际和采样中断不连线。</small>
       <small>主机 CPU/内存只选一个来源，不叠加；Snell RSS 为监督进程与子进程 RSS 之和（共享页可能重复）。磁盘为 Snell 状态目录所在文件系统，并非单进程磁盘占用。</small>

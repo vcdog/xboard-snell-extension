@@ -24,13 +24,21 @@ final class NativeMachineRuntime
             $m['disk_used']<=$m['disk_total']&&$m['child_processes']<=NativeProductMachine::MAX_NODES,422,'Inconsistent Machine runtime sample');
         return array_intersect_key($m,array_flip($keys));
     }
-    public static function record(object $scope,array $m): array {
+    public static function validateNative(?array $v): ?array {
+        if($v===null)return null;
+        abort_unless(count($v)===3&&array_key_exists('cpu_basis_points',$v)&&
+            ($v['cpu_basis_points']===null||(is_int($v['cpu_basis_points'])&&$v['cpu_basis_points']>=0&&$v['cpu_basis_points']<=10000))&&
+            is_int($v['rss_bytes']??null)&&$v['rss_bytes']>=0&&is_int($v['processes']??null)&&$v['processes']>=0&&$v['processes']<=64&&
+            ($v['processes']!==0||($v['rss_bytes']===0&&$v['cpu_basis_points']===null)),422,'Invalid native service census');
+        return ['cpu_basis_points'=>$v['cpu_basis_points'],'rss_bytes'=>$v['rss_bytes'],'processes'=>$v['processes']];
+    }
+    public static function record(object $scope,array $m,?array $native=null): array {
         $interval=NativeRuntimeTelemetry::interval();$ttl=NativeRuntimeTelemetry::ttl($interval);$now=time();
-        $sample=$m+['observed_at'=>$now,'report_interval'=>$interval,'cache_ttl'=>$ttl];
+        $sample=$m+['observed_at'=>$now,'report_interval'=>$interval,'cache_ttl'=>$ttl,'native_component'=>self::validateNative($native)];
         abort_unless(Cache::put(self::key($scope),$sample,$ttl),503,'Machine runtime cache unavailable');
         // A savepoint isolates a failed history write from the current
         // diagnostic response. Neither path changes admission or accounting.
-        try{DB::transaction(fn()=>NativeMachineHistory::record($scope,$m,$now,$interval),1);}
+        try{DB::transaction(fn()=>NativeMachineHistory::record($scope,$m,$now,$interval,$native),1);}
         catch(\Throwable $e){
             // Do not log SQL bindings or credentials. Report only bounded
             // failure state in the current diagnostic sample.
@@ -47,7 +55,8 @@ final class NativeMachineRuntime
             if(!is_array($v)||!is_int($v['observed_at']??null)||!is_int($v['report_interval']??null)||
                 $v['report_interval']<10||$v['report_interval']>600||($v['cache_ttl']??null)!==NativeRuntimeTelemetry::ttl($v['report_interval'])||
                 time()<$v['observed_at']||time()-$v['observed_at']>=$v['cache_ttl'])return null;
-            self::validate(array_diff_key($v,array_flip(['observed_at','report_interval','cache_ttl','history_available'])));
+            self::validate(array_diff_key($v,array_flip(['observed_at','report_interval','cache_ttl','history_available','native_component'])));
+            self::validateNative($v['native_component']??null);
             return $v;
         }catch(\Throwable $e){return null;}
     }

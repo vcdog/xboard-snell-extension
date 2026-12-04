@@ -313,15 +313,15 @@ final class NativeControlController
     public function machineRuntime(Request $r)
     {
         self::gate();abort_if(strlen($r->getContent())>4096,413);
-        $v=$r->validate(['machine_id'=>'required|integer|min:1','runtime'=>'required|array']);
-        $m=NativeMachineRuntime::validate($v['runtime']);
-        return DB::transaction(function()use($r,$v,$m){
+        $v=$r->validate(['machine_id'=>'required|integer|min:1','runtime'=>'required|array','native_component'=>'sometimes|nullable|array']);
+        $m=NativeMachineRuntime::validate($v['runtime']);$native=NativeMachineRuntime::validateNative($v['native_component']??null);
+        return DB::transaction(function()use($r,$v,$m,$native){
             $s=self::scope($r,'machine-runtime',12);
             abort_unless($s->kind==='machine'&&NativeProductMachine::id($s)===(int)$v['machine_id']&&
                 DB::table('v2_server_machine')->where('id',$v['machine_id'])->exists(),403,'Machine identity mismatch');
             // A paused supervisor is allowed to show diagnostic load; it
             // cannot issue grants, renew a lease or alter native host stats.
-            return self::reply(NativeMachineRuntime::record($s,$m));
+            return self::reply(NativeMachineRuntime::record($s,$m,$native));
         },1);
     }
     public function runtimeReport(Request $r)

@@ -70,7 +70,8 @@
         return data.samples.map(r=>({time:number(r.recorded_at),cpu:bp(r.cpu_basis_points),mem:percent(r.mem_used,r.mem_total),
             disk:percent(r.disk_used,r.disk_total),component:bp(r.component_cpu_basis_points),
             rss:number(r.component_rss_bytes)===null?null:r.component_rss_bytes/1048576,
-            generation:number(r.runtime_generation),interval:number(r.report_interval)}))
+            nativeCPU:bp(r.native_cpu_basis_points),nativeRSS:number(r.native_rss_bytes)===null?null:r.native_rss_bytes/1048576,
+            nativeProcesses:number(r.native_processes),generation:number(r.runtime_generation),interval:number(r.report_interval)}))
             .filter(r=>r.time!==null&&r.time>start&&r.time<=data.server_now)
             .sort((a,b)=>a.time-b.time)
             .map(r=>({...r,x:(r.time-start)/(hours*3600)}));
@@ -236,7 +237,7 @@
         $('history-legend').hidden=!ok;$('history-status').textContent=ok?points.length+' 个采样点 · 最近 '+hours+' 小时':'暂无历史负载数据';
     }
     function clearSnellHistory(message){
-        for(const id of ['snell-host-chart','snell-cpu-chart','snell-rss-chart'])$(id).replaceChildren();
+        for(const id of ['snell-host-chart','snell-cpu-chart','snell-rss-chart','native-cpu-chart','native-rss-chart'])$(id).replaceChildren();
         $('snell-history-status').textContent=message;
     }
     function drawSnellHistory(data,machine,hours){
@@ -248,6 +249,10 @@
         drawGraph($('snell-cpu-chart'),points,hours,[['component','#2563eb']],100,'%','Snell 组件 CPU 历史',gap);
         const peak=Math.max(1,...points.map(p=>p.rss??0)),max=Math.ceil(peak/Math.pow(10,Math.floor(Math.log10(peak))))*Math.pow(10,Math.floor(Math.log10(peak)));
         drawGraph($('snell-rss-chart'),points,hours,[['rss','#0d9488']],max,'','Snell 组件 RSS 历史（MiB）',gap);
+        const nativeGap=(a,b)=>gap(a,b)||a.nativeProcesses!==b.nativeProcesses;
+        const np=Math.max(1,...points.map(p=>p.nativeRSS??0)),nm=Math.ceil(np/Math.pow(10,Math.floor(Math.log10(np))))*Math.pow(10,Math.floor(Math.log10(np)));
+        drawGraph($('native-cpu-chart'),points,hours,[['nativeCPU','#2563eb']],100,'%','原生组件 CPU 历史',nativeGap);
+        drawGraph($('native-rss-chart'),points,hours,[['nativeRSS','#0d9488']],nm,'','原生组件 RSS 历史（MiB）',nativeGap);
     }
     async function loadHistory(hours=historyHours){
         if(!selected||![1,6,12,24].includes(hours))return;
@@ -423,6 +428,8 @@
         const v=s.snell_load,host=snellHostLoad(v);
         $('snell-host').textContent=host?'主机 CPU '+(host.cpu===null?'—':host.cpu.toFixed(2)+'%')+' · MEM '+bytes(v.mem_used)+' / '+bytes(v.mem_total)+' · 状态文件系统 '+bytes(v.disk_used)+' / '+bytes(v.disk_total):'暂无有效 Snell 主机负载上报';
         $('snell-component').textContent=v?'Snell 组件 CPU '+(v.component_cpu_basis_points===null?'—':(v.component_cpu_basis_points/100).toFixed(2)+'%')+' · RSS '+(v.component_rss_bytes===null?'—':bytes(v.component_rss_bytes))+' · 子进程 '+v.child_processes:'组件负载未知';
+        const n=v?.native_component;
+        $('native-component').textContent=n?'原生组件 CPU '+(n.cpu_basis_points===null?'—':(n.cpu_basis_points/100).toFixed(2)+'%')+' · RSS '+bytes(n.rss_bytes)+' · 进程 '+n.processes:'原生组件负载未知（无有效只读采样）';
         $('snell-load-freshness').textContent=v?'采样 '+date(v.observed_at)+' · 上报周期 '+v.report_interval+'s'+(v.history_available===false?' · 历史写入失败':''):'';
     }
     function renderMaintenance(s){

@@ -140,6 +140,16 @@ check(hist["machine_id"]==machine and hist["resolution_seconds"]==60 and hist["r
 node("/machine/runtime",{"machine_id":machine,"runtime":dict(load,component_cpu_basis_points=0)})
 h=admin(history_route+"1")["samples"]
 check(1<=len(h)<=2 and h[-1]["component_cpu_basis_points"]==0,"R4.7 measured zero distinct from unknown CPU in history")
+native_component={"cpu_basis_points":250,"rss_bytes":1048576,"processes":1}
+node("/machine/runtime",{"machine_id":machine,"runtime":load,"native_component":dict(native_component,processes=0)},422)
+node("/machine/runtime",{"machine_id":machine,"runtime":load,"native_component":native_component})
+ls=admin("/snell/product/machine/status?machine_id="+str(machine))["snell_load"]
+check(ls["native_component"]==native_component and ls["component_rss_bytes"]==512,"R4.7 native unit and Snell process metrics remain independent")
+h=admin(history_route+"1")["samples"]
+check(h[-1]["native_cpu_basis_points"]==250 and h[-1]["native_rss_bytes"]==1048576,"R4.7 native unit history retains CPU and RSS")
+node("/machine/runtime",{"machine_id":machine,"runtime":load})
+check(admin("/snell/product/machine/status?machine_id="+str(machine))["snell_load"]["native_component"] is None,
+      "R4.7 unavailable or older native component sample does not retain stale latest metrics")
 # Actual loopback Workerman WS, TLS termination is tested by the Go client
 # fixture. Standard-library masked frames avoid installing another package.
 def ws_open(query):

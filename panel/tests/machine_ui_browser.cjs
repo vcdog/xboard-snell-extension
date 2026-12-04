@@ -89,7 +89,7 @@ async function main(){
             }
             if(api==='/snell/product/machine/history'){
                 const now=Math.floor(Date.now()/1000),hours=Number(url.searchParams.get('range_hours')),id=Number(url.searchParams.get('machine_id'));
-                const sample={recorded_at:now-120,runtime_generation:0,report_interval:60,cpu_basis_points:1250,mem_total:1024,mem_used:256,disk_total:4096,disk_used:1024,component_cpu_basis_points:null,component_rss_bytes:32*1024**2,child_processes:1};
+                const sample={recorded_at:now-120,runtime_generation:0,report_interval:60,cpu_basis_points:1250,mem_total:1024,mem_used:256,disk_total:4096,disk_used:1024,component_cpu_basis_points:null,component_rss_bytes:32*1024**2,child_processes:1,native_cpu_basis_points:250,native_rss_bytes:64*1024**2,native_processes:1};
                 await send({machine_id:id,range_hours:hours,server_now:now,retention_hours:24,resolution_seconds:60,samples:hours===24?[]:[sample,{...sample,recorded_at:now-60,runtime_generation:1,component_cpu_basis_points:0}]});return;
             }
             if(api==='/server/machine/history'){
@@ -183,17 +183,21 @@ async function main(){
         assert.match(await page.locator('#xsem-snell-host').textContent(),/暂无有效/);
         assert.equal(await page.locator('#xsem-snell-host-chart svg').count(),1);
         assert.equal(await page.locator('#xsem-snell-rss-chart svg').count(),1);
+        assert.equal(await page.locator('#xsem-native-cpu-chart svg').count(),1);
+        assert.equal(await page.locator('#xsem-native-rss-chart svg').count(),1);
         assert.equal(await page.locator('#xsem-snell-cpu-chart svg circle').count(),1);
         assert.equal(await page.locator('#xsem-snell-host-chart svg polyline').count(),0);
         const now=Math.floor(Date.now()/1000);
         states.get(7).snell_load={cpu_basis_points:1250,mem_used:512*1024**2,mem_total:1024**3,disk_used:2*1024**3,disk_total:12*1024**3,
-            component_cpu_basis_points:null,component_rss_bytes:32*1024**2,child_processes:1,observed_at:now,report_interval:60,cache_ttl:300};
+            component_cpu_basis_points:null,component_rss_bytes:32*1024**2,child_processes:1,observed_at:now,report_interval:60,cache_ttl:300,
+            native_component:{cpu_basis_points:250,rss_bytes:64*1024**2,processes:1}};
         const nativeLoad=machines.get(7).load_status;
         machines.get(7).load_status={...nativeLoad,updated_at:now-600};
         await page.locator('#xsem-detail-refresh').click();await idle();
         assert.equal(await page.locator('#xsem-cpu').textContent(),'12.5%');
         assert.match(await page.locator('#xsem-load-freshness').textContent(),/Snell 主机采样/);
         assert.match(await page.locator('#xsem-snell-component').textContent(),/CPU —.*32.00 MB.*子进程 1/);
+        assert.match(await page.locator('#xsem-native-component').textContent(),/CPU 2.50%.*64.00 MB.*进程 1/);
         machines.get(7).load_status={...nativeLoad,updated_at:now};
         await page.locator('#xsem-detail-refresh').click();await idle();
         assert.equal(await page.locator('#xsem-cpu').textContent(),'0.0%');
