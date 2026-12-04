@@ -14,3 +14,5 @@ Default off. Only when `XSE_NATIVE_MACHINE_INTEGRATION=true`, `XSE_NATIVE_MACHIN
 ## Cutover criteria
 
 Do not remove fallback or claim original React integration until the exact upstream source or a stable supported integration contract is available, or the user accepts a fully tested route-level workspace with native feature parity. Browser tests are isolated mock transport checks plus existing real Laravel HTTP contract tests, not live site UAT. Before enabling on the real UAT site, apply migration 000020, verify app_url, test authentication/session lifecycle and compare native page parity.
+
+The `Snell R4 Machine browser contract` workflow runs the actual owned Blade/CSS/JS and legacy launcher in Chromium with intercepted synthetic same-origin API responses. It exercises default-off creation, edit/disable, mixed-node display, independent command generation and clearing, rejection of a production `app_url`, fallback and auth failure. The fixture native shell is not the original React runtime; real UAT browser parity is still mandatory.

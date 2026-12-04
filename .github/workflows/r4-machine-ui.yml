@@ -1,0 +1,26 @@
+name: Snell R4 Machine browser contract
+on:
+  push:
+    branches: ["feature/snell-m69-r4-native-integration"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install isolated pinned browser harness
+        run: |
+          npm install --prefix "$RUNNER_TEMP/xse-machine-ui" --no-save --no-package-lock --ignore-scripts playwright@1.51.1
+          "$RUNNER_TEMP/xse-machine-ui/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Run real Chromium with intercepted synthetic API
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/xse-machine-ui/node_modules"
+          node panel/tests/machine_ui_browser.cjs

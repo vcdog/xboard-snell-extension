@@ -65,7 +65,7 @@
         $('secrets').hidden=true;
     }
     function secret(kind,command){
-        if(!live())return;
+        if(!live()||document.hidden)return;
         $(kind+'-value').value=command;$(kind+'-secret').hidden=false;$('secrets').hidden=false;
     }
     function resetEditor(){
@@ -238,7 +238,8 @@
     $('clear').addEventListener('click',clearSecret);
     $('native').addEventListener('click',e=>{e.preventDefault();leave();});
     dialog.addEventListener('cancel',e=>{e.preventDefault();leave();});
-    window.addEventListener('pagehide',disconnect);
+    window.addEventListener('pagehide',()=>{if(dialog.open)dialog.close();disconnect();});
+    window.addEventListener('pageshow',event=>{if(event.persisted)syncRoute();});
     document.addEventListener('visibilitychange',()=>{if(document.hidden)clearSecret();});
     function syncRoute(){
         if(isPreview(location.origin,location.hash)){
