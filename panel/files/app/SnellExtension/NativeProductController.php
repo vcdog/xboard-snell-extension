@@ -143,6 +143,7 @@ final class NativeProductController
     private static function locked(array $v): array {
         $s=DB::table('xse_native_scopes')->where('id',$v['scope_id'])->lockForUpdate()->first();
         abort_unless($s&&($s->kind==='node'||($s->kind==='machine'&&NativeProductMachine::id($s)!==null)),404);
+        NativeMaintenance::assertMutable((int)$s->id);
         $b=DB::table('xse_native_nodes')->where('scope_id',$s->id)->where('node_id',$v['node_id'])->lockForUpdate()->first();
         abort_unless($b&&$b->product_managed,404);
         $n=Server::where('type','snell')->lockForUpdate()->find($b->node_id);

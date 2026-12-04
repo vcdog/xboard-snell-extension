@@ -99,6 +99,7 @@ final class NativeMachineAdmin
         $machine=self::machine($id,true);
         $scope=self::scope($id,true);
         $token=null;
+        if($scope&&$enabled)NativeMaintenance::assertMutable((int)$scope->id);
         if($enabled&&!$scope){
             abort_unless($machine->is_active,409,'Enable native Machine before creating Snell scope');
             $token=bin2hex(random_bytes(32));
@@ -135,6 +136,7 @@ final class NativeMachineAdmin
                 abort_if(DB::table('v2_server')->where('machine_id',$id)->exists(),409,'Detach ordinary nodes explicitly before deleting Machine');
             }
             if($scope){
+                NativeMaintenance::assertMutable((int)$scope->id);
                 abort_if((int)$scope->last_seen!==0||DB::table('xse_native_nodes')->where('scope_id',$scope->id)->exists()||
                     DB::table('xse_native_billing_grants')->where('scope_id',$scope->id)->exists(),
                     409,'Used Snell scope requires drain-aware retirement; Machine preserved');
@@ -269,6 +271,7 @@ final class NativeMachineAdmin
             $machine=self::machine((int)$v['machine_id'],true);
             $scope=self::scope((int)$machine->id,true);
             abort_unless($scope&&$scope->enabled&&$scope->machine_admission_enabled&&$machine->is_active,409,'Enabled Snell Machine required');
+            NativeMaintenance::assertMutable((int)$scope->id);
             abort_if((int)$scope->last_seen!==0||DB::table('xse_native_nodes')->where('scope_id',$scope->id)->exists(),409,'Used scope requires drain-aware credential rotation');
             $token=bin2hex(random_bytes(32));
             DB::table('xse_native_scopes')->where('id',$scope->id)->update(['token_hash'=>hash('sha256',$token)]);

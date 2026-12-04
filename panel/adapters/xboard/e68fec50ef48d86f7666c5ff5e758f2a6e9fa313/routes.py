@@ -9,6 +9,9 @@ def apply(patch):
             $router->post('/snell/product/machine/link-native', [\\App\\SnellExtension\\NativeMachineAdmin::class, 'linkNative']);
             $router->post('/snell/product/machine/capability', [\\App\\SnellExtension\\NativeMachineAdmin::class, 'capability']);
             $router->post('/snell/product/machine/bootstrap-token', [\\App\\SnellExtension\\NativeMachineAdmin::class, 'rotateBootstrapToken']);
+            $router->post('/snell/product/maintenance/begin', [\\App\\SnellExtension\\NativeMaintenance::class, 'begin']);
+            $router->get('/snell/product/maintenance/status', [\\App\\SnellExtension\\NativeMaintenance::class, 'status']);
+            $router->post('/snell/product/maintenance/finish', [\\App\\SnellExtension\\NativeMaintenance::class, 'finish']);
             $router->get('/snell/product/context', [\\App\\SnellExtension\\NativeProductController::class, 'context']);
             $router->post('/snell/product/scope/create', [\\App\\SnellExtension\\NativeControlController::class, 'productCreateScope']);
             $router->post('/snell/product/create', [\\App\\SnellExtension\\NativeControlController::class, 'productCreate']);
@@ -44,6 +47,8 @@ def apply(patch):
     patch('app/Http/Routes/V2/ServerRoute.php',[
         ("        $router->group([\n            'prefix' => 'server/machine',", '''        // Native PSK preview uses separately scoped bearer credentials.
         $router->post('server/snell/native/inventory', [\\App\\SnellExtension\\NativeControlController::class, 'inventory']);
+        $router->post('server/snell/native/maintenance/check', [\\App\\SnellExtension\\NativeControlController::class, 'maintenanceChallenge']);
+        $router->post('server/snell/native/maintenance/ack', [\\App\\SnellExtension\\NativeControlController::class, 'maintenanceAck']);
         $router->post('server/snell/native/billing/summary', [\\App\\SnellExtension\\NativeControlController::class, 'billingSummary']);
         $router->post('server/snell/native/billing/reconcile', [\\App\\SnellExtension\\NativeControlController::class, 'billingReconcile']);
         $router->post('server/snell/native/snapshot', [\\App\\SnellExtension\\NativeControlController::class, 'snapshot']);

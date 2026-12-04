@@ -387,6 +387,27 @@ check(lookup(pn)["limit_reached"] and pn not in call(NODE+"/inventory",dst["snel
 check(call(NODE+"/snapshot",dst["snell"]["token"],{"node_id":pn,"nonce":secrets.token_hex(16),"billing":True})["users"]==[],"R4 capped snapshot revokes authorization")
 check(call(NODE+"/settle",dst["snell"]["token"],preport)["status"]=="duplicate","R4 capped node retains receipt replay")
 admin("/snell/product/edit",dict(policy_payload,node_id=pn,revision=2,transfer_enable="0"),409)
+# R4.6 used Machine maintenance barrier, using synthetic trusted runtime proof.
+maint="/snell/product/maintenance"
+mop=admin(maint+"/begin",{"scope_id":ts,"action":"rotate"})
+check(mop["state"]=="draining" and pn in mop["node_ids"],"R4 used scope drain starts with complete historical node set")
+finish={"scope_id":ts,"id":mop["id"]}
+admin(maint+"/finish",finish,409)
+admin(cap,{"machine_id":dst["id"],"snell_enabled":True},409)
+admin("/snell/product/state",{"scope_id":ts,"node_id":pn,"revision":2,"action":"enable"},409)
+check(call(NODE+"/inventory",dst["snell"]["token"],{})["nodes"]==[],"R4 maintenance fences admission")
+challenge=call(NODE+"/maintenance/check",dst["snell"]["token"],{})
+check(challenge["node_ids"]==mop["node_ids"] and challenge["challenge"],"R4 authenticated drain challenge")
+call(NODE+"/maintenance/ack",dst["snell"]["token"],{"challenge":challenge["challenge"],"nodes":[]},409)
+proof=[{"node_id":n,"pending_reports":0,"blocked_grants":0,"capture_sequence":1,"digest":"a"*64} for n in challenge["node_ids"]]
+call(NODE+"/maintenance/ack",dst["snell"]["token"],{"challenge":challenge["challenge"],"nodes":proof})
+rotated=admin(maint+"/finish",finish)
+check(rotated["state"]=="rotated" and rotated["token"]!=dst["snell"]["token"],"R4 used token rotates only after complete proof and audit")
+call(NODE+"/inventory",dst["snell"]["token"],{},403)
+admin(maint+"/finish",finish,409)
+call(NODE+"/maintenance/check",rotated["token"],{})
+check(admin(maint+"/finish",finish)["state"]=="completed","R4 rotation resumes only after new credential confirmation")
+check(call(NODE+"/settle",rotated["token"],preport)["status"]=="duplicate","R4 rotated credential retains same settlement identity and replay")
 # Verify per-operation and per-scope Redis limiter isolation on a disposable Machine.
 machine2=admin("/server/machine/save",{"name":"isolated rate limit Machine"})["data"]["id"]
 scope2=admin("/snell/product/scope/create",{"name":"rate-limit isolation","kind":"machine","native_machine_id":machine2})

@@ -1,0 +1,194 @@
+<?php
+declare(strict_types=1);
+namespace App\SnellExtension;
+
+use App\Models\Server;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Scope-wide maintenance barrier. This is deliberately conservative:
+ * no automatic completion without a current authenticated node proof.
+ * No receipt/grant deletion or in-place settlement identity migration.
+ */
+final class NativeMaintenance
+{
+    private const OPEN=['draining','ready','rotated'];
+    private const MAX_NODES=64;
+    private const PROOF_TTL=120;
+    private static function gate(): void {
+        NativeProductController::gate();
+        abort_unless(filter_var(config('snell-extension.native_machine_integration',false),FILTER_VALIDATE_BOOLEAN),404);
+    }
+    private static function reply(array $r) {
+        return response()->json($r)->header('Cache-Control','no-store, private');
+    }
+    public static function pending(int $scope,bool $lock=false): ?object {
+        $q=DB::table('xse_native_maintenance')->where('scope_id',$scope)->whereIn('state',self::OPEN)->orderByDesc('id');
+        if($lock)$q->lockForUpdate();
+        return $q->first();
+    }
+    public static function assertMutable(int $scope): void {
+        abort_if(self::pending($scope,true)!==null,409,'Machine maintenance in progress');
+    }
+    private static function scope(int $id): object {
+        $s=DB::table('xse_native_scopes')->where('id',$id)->lockForUpdate()->first();
+        abort_unless($s&&$s->enabled&&$s->kind==='machine'&&NativeProductMachine::id($s)!==null,409,'Enabled managed Machine scope required');
+        return $s;
+    }
+    private static function nodes(object $s): array {
+        $rows=DB::table('xse_native_nodes')->where('scope_id',$s->id)->orderBy('node_id')->lockForUpdate()->get();
+        abort_if($rows->count()>self::MAX_NODES,409,'Historical node inventory exceeds maintenance bound');
+        $used=[];
+        foreach($rows as $b){
+            abort_unless($b->product_managed&&!$b->product_ingress,409,'Legacy or ingress binding requires manual review');
+            if($b->product_activated_at||$b->billing_enabled)$used[]=(int)$b->node_id;
+        }
+        return $used;
+    }
+    private static function ids(object $op): array {
+        return json_decode($op->node_ids,true,512,JSON_THROW_ON_ERROR);
+    }
+    private static function view(object $op): array {
+        return ['id'=>(int)$op->id,'scope_id'=>(int)$op->scope_id,'action'=>$op->action,'state'=>$op->state,
+            'node_ids'=>self::ids($op),'source_node_id'=>$op->source_node_id===null?null:(int)$op->source_node_id,
+            'target_node_id'=>$op->target_node_id===null?null:(int)$op->target_node_id,
+            'ack_at'=>(int)$op->ack_at,'proof_fresh'=>(int)$op->ack_at>0&&time()-(int)$op->ack_at<=self::PROOF_TTL,
+            'new_token_seen_at'=>(int)$op->new_token_seen_at];
+    }
+    private static function target(object $s,int $id,int $revision): array {
+        abort_unless(NativeProductMachine::active($s),409,'Target Machine is not admitting');
+        self::assertMutable((int)$s->id);
+        $b=DB::table('xse_native_nodes')->where('scope_id',$s->id)->where('node_id',$id)->lockForUpdate()->first();
+        $n=Server::where('type','snell')->lockForUpdate()->find($id);
+        abort_unless($b&&$n&&$b->product_managed&&!$b->product_ingress&&!$b->enabled&&!$b->billing_enabled&&!$b->product_activated_at&&!$b->product_retired_at&&
+            (int)$b->product_revision===$revision&&!$n->show&&!$n->enabled&&!$n->machine_id&&!$n->parent_id&&
+            !NativeStrictEvidence::nodeLocked($id)&&!DB::table('xse_native_billing_grants')->where('node_id',$id)->exists()&&
+            !DB::table('xse_native_receipts')->where('node_id',$id)->exists()&&(int)$n->u===0&&(int)$n->d===0&&
+            hash_equals($b->endpoint_hash,hash('sha256',strtolower($n->host).':'.(int)$n->server_port)),409,'Target draft changed or already used');
+        NativeProductMachine::assertPort($s,(int)$n->server_port,$id);
+        abort_if(NativeProductPolicy::capped($n),409,'Target limit reached');
+        return [$b,$n];
+    }
+    public function begin(Request $r) {
+        self::gate();
+        $v=$r->validate(['scope_id'=>'required|integer|min:1','action'=>'required|in:rotate,retire,migrate',
+            'source_node_id'=>'required_if:action,migrate|integer|min:1','source_revision'=>'required_if:action,migrate|integer|min:1',
+            'target_scope_id'=>'required_if:action,migrate|integer|min:1','target_node_id'=>'required_if:action,migrate|integer|min:1',
+            'target_revision'=>'required_if:action,migrate|integer|min:1']);
+        $operator=(int)Auth::id();abort_unless($operator>0,403);
+        return DB::transaction(function()use($v,$operator){
+            $sid=(int)$v['scope_id'];$migration=$v['action']==='migrate';
+            $ids=[$sid];if($migration){abort_if((int)$v['target_scope_id']===$sid,422,'Different target Machine required');$ids[]=(int)$v['target_scope_id'];}
+            sort($ids,SORT_NUMERIC);$scopes=[];foreach($ids as $id)$scopes[$id]=self::scope($id);
+            $s=$scopes[$sid];self::assertMutable($sid);$used=self::nodes($s);
+            if($migration){
+                $b=DB::table('xse_native_nodes')->where('scope_id',$sid)->where('node_id',$v['source_node_id'])->lockForUpdate()->first();
+                abort_unless($b&&$b->product_managed&&$b->product_activated_at&&!$b->product_retired_at&&
+                    (int)$b->product_revision===(int)$v['source_revision'],409,'Source used node changed');
+                self::target($scopes[(int)$v['target_scope_id']],(int)$v['target_node_id'],(int)$v['target_revision']);
+            }
+            $id=DB::table('xse_native_maintenance')->insertGetId(['scope_id'=>$sid,'challenge'=>bin2hex(random_bytes(16)),
+                'action'=>$v['action'],'state'=>'draining','node_ids'=>json_encode($used,JSON_THROW_ON_ERROR),
+                'source_node_id'=>$migration?(int)$v['source_node_id']:null,'target_scope_id'=>$migration?(int)$v['target_scope_id']:null,
+                'target_node_id'=>$migration?(int)$v['target_node_id']:null,'target_revision'=>$migration?(int)$v['target_revision']:null,
+                'resume_admission'=>(bool)$s->machine_admission_enabled,'operator_id'=>$operator,'created_at'=>time()]);
+            DB::table('xse_native_scopes')->where('id',$sid)->update(['machine_admission_enabled'=>false]);
+            return self::reply(self::view(DB::table('xse_native_maintenance')->where('id',$id)->first()));
+        },3);
+    }
+    public function status(Request $r) {
+        self::gate();$v=$r->validate(['scope_id'=>'required|integer|min:1']);
+        return self::reply(['maintenance'=>($op=self::pending((int)$v['scope_id']))?self::view($op):null]);
+    }
+    /** Node-authenticated caller holds the scope lock. */
+    public static function challenge(object $s): array {
+        $op=self::pending((int)$s->id,true);
+        if(!$op)return ['scope_id'=>(int)$s->id,'challenge'=>null,'node_ids'=>[]];
+        abort_if($s->machine_admission_enabled,409,'Maintenance admission invariant violated');
+        if($op->state==='rotated'){
+            DB::table('xse_native_maintenance')->where('id',$op->id)->update(['new_token_seen_at'=>time()]);
+            return ['scope_id'=>(int)$s->id,'challenge'=>null,'node_ids'=>[]];
+        }
+        return ['scope_id'=>(int)$s->id,'challenge'=>$op->challenge,'node_ids'=>self::ids($op)];
+    }
+    public static function acknowledge(object $s,array $v): array {
+        $op=self::pending((int)$s->id,true);
+        abort_unless($op&&in_array($op->state,['draining','ready'],true)&&!$s->machine_admission_enabled&&
+            hash_equals($op->challenge,$v['challenge']),409,'Maintenance challenge changed');
+        $proof=$v['nodes'];usort($proof,fn($a,$b)=>(int)$a['node_id']<=>(int)$b['node_id']);
+        abort_unless(array_map(fn($n)=>(int)$n['node_id'],$proof)===self::ids($op)&&self::nodes($s)===self::ids($op),409,'Incomplete local ledger inventory');
+        foreach($proof as $n)abort_unless((int)$n['pending_reports']===0&&(int)$n['blocked_grants']===0&&
+            (int)$n['capture_sequence']>0,409,'Local drain evidence incomplete');
+        DB::table('xse_native_maintenance')->where('id',$op->id)->update(['state'=>'ready','ack_at'=>time(),'proof'=>json_encode($proof,JSON_THROW_ON_ERROR)]);
+        return ['scope_id'=>(int)$s->id,'challenge'=>$op->challenge,'accepted'=>true];
+    }
+    /** Audit every relevant month, bounded, and compare to lifetime raw counters. */
+    private static function audit(object $s,array $ids): void {
+        $budget=128;
+        foreach($ids as $id){
+            $n=Server::where('type','snell')->lockForUpdate()->find($id);
+            $b=DB::table('xse_native_nodes')->where('scope_id',$s->id)->where('node_id',$id)->lockForUpdate()->first();
+            abort_unless($n&&$b&&$b->product_managed&&$b->billing_enabled&&!NativeStrictEvidence::nodeLocked($id),409,'Historical billing boundary unavailable');
+            abort_if(DB::table('xse_native_reconciliation')->where('scope_id',$s->id)->where('node_id',$id)->where('state','pending')->exists(),409,'Unresolved reconciliation');
+            $earliest=min(array_filter([(int)$b->product_activated_at,time(),
+                (int)DB::table('xse_native_receipts')->where('scope_id',$s->id)->where('node_id',$id)->min('received_at'),
+                (int)DB::table('v2_stat_server')->where('server_id',$id)->where('server_type','snell')->min('record_at')]));
+            $at=strtotime(date('Y-m-01',$earliest));$last=strtotime(date('Y-m-01'));$u=0;$d=0;
+            for(;$at<=$last;$at=strtotime('+1 month',$at)){
+                abort_if(--$budget<0,409,'Historical audit exceeds bounded maintenance budget');
+                try{$a=NativeBillingAudit::inspectLocked((int)$s->id,[$id],date('Y-m',$at));}
+                catch(\DomainException $e){abort(409,'Historical billing audit unavailable');}
+                $v=$a['nodes'][0];
+                abort_unless($a['status']==='balanced'&&(int)$v['pending_reconciliation']===0,409,'Historical billing mismatch or incomplete evidence');
+                abort_if($u>PHP_INT_MAX-$v['expected_upload']||$d>PHP_INT_MAX-$v['expected_download'],409,'Counter overflow');
+                $u+=$v['expected_upload'];$d+=$v['expected_download'];
+            }
+            abort_unless($u===(int)$n->u&&$d===(int)$n->d,409,'Lifetime node counter does not match audited ledger');
+        }
+    }
+    public function finish(Request $r) {
+        self::gate();
+        $v=$r->validate(['scope_id'=>'required|integer|min:1','id'=>'required|integer|min:1']);
+        return DB::transaction(function()use($v){
+            $sid=(int)$v['scope_id'];
+            // Discover target scope, then acquire stable ordered scope locks.
+            $hint=DB::table('xse_native_maintenance')->where('id',$v['id'])->where('scope_id',$sid)->first();
+            abort_unless($hint,404);
+            $ids=[$sid];if($hint->target_scope_id)$ids[]=(int)$hint->target_scope_id;
+            sort($ids,SORT_NUMERIC);$scopes=[];foreach($ids as $id)$scopes[$id]=self::scope($id);
+            $s=$scopes[$sid];$op=self::pending($sid,true);
+            abort_unless($op&&(int)$op->id===(int)$v['id']&&!$s->machine_admission_enabled,409,'Maintenance changed');
+            if($op->state==='rotated'){
+                abort_unless($op->action==='rotate'&&(int)$op->new_token_seen_at>0,409,'Install new credential and wait for authenticated confirmation');
+                $machine=DB::table('v2_server_machine')->where('id',NativeProductMachine::id($s))->first();
+                abort_unless($machine&&$machine->is_active,409,'Native Machine disabled');
+                DB::table('xse_native_scopes')->where('id',$sid)->update(['machine_admission_enabled'=>(bool)$op->resume_admission]);
+                DB::table('xse_native_maintenance')->where('id',$op->id)->update(['state'=>'completed','finished_at'=>time()]);
+                return self::reply(['id'=>(int)$op->id,'state'=>'completed']);
+            }
+            abort_unless($op->state==='ready'&&time()-(int)$op->ack_at<=self::PROOF_TTL&&(int)$op->ack_at>0&&
+                self::nodes($s)===self::ids($op),409,'Fresh complete node drain proof required');
+            self::audit($s,self::ids($op));
+            if($op->action==='rotate'){
+                $token=bin2hex(random_bytes(32));
+                DB::table('xse_native_scopes')->where('id',$sid)->update(['token_hash'=>hash('sha256',$token)]);
+                DB::table('xse_native_maintenance')->where('id',$op->id)->update(['state'=>'rotated','new_token_seen_at'=>0]);
+                return self::reply(['id'=>(int)$op->id,'state'=>'rotated','token'=>$token,'scope_id'=>$sid]);
+            }
+            $q=DB::table('xse_native_nodes')->where('scope_id',$sid)->where('product_managed',true)->where('product_retired_at',0);
+            if($op->action==='migrate'){
+                [$target,$n]=self::target($scopes[(int)$op->target_scope_id],(int)$op->target_node_id,(int)$op->target_revision);
+                $q->where('node_id',$op->source_node_id);
+                abort_unless((clone $q)->exists(),409,'Source no longer available');
+                // Keep destination as a hidden, unused draft. The operator
+                // explicitly activates it after reviewing destination policy.
+                DB::table('xse_native_scopes')->where('id',$sid)->update(['machine_admission_enabled'=>(bool)$op->resume_admission]);
+            }
+            $q->update(['enabled'=>false,'product_retired_at'=>time(),'product_revision'=>DB::raw('product_revision + 1')]+NativeProductIngress::clearPublication());
+            DB::table('xse_native_maintenance')->where('id',$op->id)->update(['state'=>'completed','finished_at'=>time()]);
+            return self::reply(['id'=>(int)$op->id,'state'=>'completed','target_node_id'=>$op->target_node_id===null?null:(int)$op->target_node_id]);
+        },3);
+    }
+}

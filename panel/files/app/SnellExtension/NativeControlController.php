@@ -104,6 +104,7 @@ final class NativeControlController
             foreach($ids as $id){
                 $s=DB::table('xse_native_scopes')->where('id',$id)->lockForUpdate()->first();
                 abort_unless($s&&$s->kind==='machine'&&NativeProductMachine::id($s)!==null,409,'Managed Machine scope required');
+                NativeMaintenance::assertMutable($id);
                 $scopes[$id]=$s;
             }
             abort_unless($scopes[$targetId]->enabled&&NativeProductMachine::active($scopes[$targetId]),409,'Target Machine not admitting nodes');
@@ -162,6 +163,7 @@ final class NativeControlController
             abort_unless($s,404);
             $machineId=NativeProductMachine::id($s);
             if($product){
+                NativeMaintenance::assertMutable((int)$s->id);
                 abort_if($ingress&&$s->kind!=='node',422,'Ingress preview requires single-node scope');
                 abort_unless(($s->kind==='node'&&!$s->enabled)||($s->kind==='machine'&&$machineId!==null),409,
                     'Product requires fresh single-node or bound native Machine scope');
@@ -285,6 +287,26 @@ final class NativeControlController
             abort_unless($bindings->count()===count($ids),404,'Node outside billing scope');
             try{return self::reply(NativeBillingAudit::inspectLocked((int)$s->id,$ids,$v['month']??date('Y-m'),$pending));}
             catch(\DomainException $e){abort(409,'Billing evidence unavailable');}
+        },3);
+    }
+    public function maintenanceChallenge(Request $r)
+    {
+        return DB::transaction(function()use($r){
+            $s=self::scope($r,'maintenance-check',120);
+            abort_unless($s->kind==='machine'&&NativeProductMachine::id($s)!==null,409,'Managed Machine required');
+            return self::reply(NativeMaintenance::challenge($s));
+        },3);
+    }
+    public function maintenanceAck(Request $r)
+    {
+        $v=$r->validate(['challenge'=>'required|regex:/^[a-f0-9]{32}$/D','nodes'=>'present|array|max:64',
+            'nodes.*'=>'required|array:node_id,pending_reports,blocked_grants,capture_sequence,digest',
+            'nodes.*.node_id'=>'required|integer|min:1|distinct','nodes.*.pending_reports'=>'required|integer|in:0',
+            'nodes.*.blocked_grants'=>'required|integer|in:0','nodes.*.capture_sequence'=>'required|integer|min:1',
+            'nodes.*.digest'=>'required|regex:/^[a-f0-9]{64}$/D']);
+        return DB::transaction(function()use($r,$v){
+            $s=self::scope($r,'maintenance-ack',120);
+            return self::reply(NativeMaintenance::acknowledge($s,$v));
         },3);
     }
     public function snapshot(Request $r)
