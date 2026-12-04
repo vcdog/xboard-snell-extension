@@ -64,8 +64,16 @@
       <div id="xsem-native-secret" hidden><label>安装命令<textarea id="xsem-native-value" rows="3" readonly spellcheck="false" autocomplete="off"></textarea></label><button id="xsem-native-copy" type="button">复制原生命令</button></div>
     </article>
     <article class="xsem-card"><div class="xsem-head"><h4>安装 xboard-node-snell</h4><span id="xsem-scope" class="xsem-chip"></span></div><p id="xsem-snell-state"></p><p>独立 Scope 认证，不影响原生 Token。</p>
-      <button id="xsem-bootstrap" type="button" disabled>重置未使用的 Snell Token</button><small>仅首次启用或未使用凭证重置时返回安装凭证；已使用凭证不可直接轮换。</small>
+      <button id="xsem-bootstrap" type="button" disabled>重置未使用的 Snell Token</button><small>首次启用或未使用凭证可直接重置；已使用凭证请走下方排空维护。</small>
       <div id="xsem-snell-secret" hidden><label>安装命令<textarea id="xsem-snell-value" rows="3" readonly spellcheck="false" autocomplete="off"></textarea></label><button id="xsem-snell-copy" type="button">复制 Snell 命令</button></div>
+    </article>
+    <article id="xsem-maintenance" class="xsem-card" hidden>
+      <div class="xsem-head"><h4>Snell 安全维护</h4><span id="xsem-maintenance-state"></span></div>
+      <p id="xsem-maintenance-note"></p><small>维护暂停本机全部 Snell 接入，不影响原生 xboard-node。需要支持维护确认的新节点端。</small>
+      <div class="xsem-inline"><button id="xsem-maint-rotate" type="button">安全轮换 Token</button><button id="xsem-maint-retire" type="button">退役 Snell 扩展</button><button id="xsem-maint-finish" type="button" disabled>完成维护</button><button id="xsem-maint-reissue" type="button" hidden>补发 Token</button><button id="xsem-maint-cancel" type="button" hidden>取消维护</button></div>
+      <div id="xsem-rotation-secret" hidden><label>新 Snell Token（仅本次显示）<input id="xsem-rotation-token" readonly autocomplete="off" spellcheck="false"></label><button id="xsem-rotation-copy" type="button">复制新 Token</button>
+        <small id="xsem-rotation-command"></small><small>停止 Snell 服务，将新 Token 放入 root 专用 0600 文件，再执行更新命令。启动后刷新详情确认新认证。不要使用旧安装器重新绑定。</small>
+      </div>
     </article>
     <div id="xsem-secrets" hidden class="xsem-inline"><small>命令含认证凭证，请勿共享，使用后清除。</small><button id="xsem-clear" type="button">清除命令及 Token</button></div>
     <article class="xsem-card"><div class="xsem-head"><h4>关联节点</h4><div class="xsem-inline"><span id="xsem-node-count" class="xsem-chip"></span><span id="xsem-active-count" class="xsem-chip"></span><button id="xsem-associate" type="button">关联已有节点</button><a class="xsem-link" href="#/server/manage">前往节点管理 →</a></div></div>

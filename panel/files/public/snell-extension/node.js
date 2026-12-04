@@ -65,7 +65,7 @@
     const dialog=document.getElementById('xse-node-preview');
     if(!dialog||location.origin!==ORIGIN)return;
     const $=n=>document.getElementById('xsen-'+n),form=$('form');
-    let epoch=0,abort=null,busy=false,rows=[],machines=[],groups=[],scopes=[],page=1,sort=0,selection=new Set(),editing=null,copying=null,relocating=false,metadata=null,order=[];
+    let epoch=0,abort=null,busy=false,rows=[],machines=[],groups=[],scopes=[],page=1,sort=0,selection=new Set(),editing=null,copying=null,relocating=false,metadata=null,migrating=null,order=[];
     const live=()=>dialog.open&&parseRoute(location.origin,location.hash)!==null;
     const notice=s=>{$('notice').textContent=s;};
     async function request(route,data){
@@ -158,6 +158,7 @@
                 if(n.machine!==null&&!p.ingress_preview&&p.state!=='retired'){
                     button(actions,'复制',()=>openCopy(n,false));
                     if(p.state==='draft')button(actions,'迁移草稿',()=>openCopy(n,true));
+                    else if(['enabled','stopped'].includes(p.state))button(actions,'迁移已使用节点',()=>openMigration(n));
                 }
                 if(['draft','stopped'].includes(p.state)){button(actions,'启用',()=>mutate(n,'enable'));button(actions,'退役',()=>mutate(n,'retire'));}
                 if(p.state==='enabled'){button(actions,'停止',()=>mutate(n,'stop'));if(p.ingress_preview)button(actions,p.publication_enabled?'取消测试发布':'测试发布',()=>publication(n));}
@@ -171,7 +172,7 @@
         const {result,shown}=selectedRows();$('count').textContent='已选择 '+selection.size+' 项，共 '+result.length+' 项';
         $('all').checked=shown.length>0&&shown.every(n=>selection.has(n.id));$('all').indeterminate=shown.some(n=>selection.has(n.id))&&!$('all').checked;
     }
-    function resetEditor(){closeMetadata();editing=null;copying=null;relocating=false;form.reset();$('editor').hidden=true;$('list').hidden=false;$('copy-note').hidden=true;}
+    function resetEditor(){closeMetadata();closeMigration();editing=null;copying=null;relocating=false;form.reset();$('editor').hidden=true;$('list').hidden=false;$('copy-note').hidden=true;}
     function closeOrder(){order=[];$('order-editor').hidden=true;$('order-rows').replaceChildren();$('list').hidden=false;}
     function renderOrder(){
         const body=$('order-rows');body.replaceChildren();
@@ -245,6 +246,24 @@
         if(r.updated!==payload.length)throw Error('批量操作返回异常，请刷新核对');
         selection.clear();await refresh();notice('Snell 批量操作已完成');
     }
+    function closeMigration(){migrating=null;$('migrate-editor').hidden=true;$('migrate-target').replaceChildren();}
+    function openMigration(n){
+        resetEditor();closeOrder();migrating=n;
+        const target=$('migrate-target'),possible=rows.filter(x=>x.extension&&x.machine!==null&&x.machine!==n.machine&&x.product.state==='draft'&&!x.product.ingress_preview);
+        for(const x of possible)option(target,x.id,'#'+x.id+' '+x.name+' · SID:'+x.machine);
+        $('migrate-begin').disabled=!possible.length;
+        $('migrate-editor').hidden=false;$('list').hidden=true;
+        if(!possible.length)notice('没有目标草稿，请先使用复制功能');
+    }
+    $('migrate-cancel').addEventListener('click',()=>{if(!busy){closeMigration();$('list').hidden=false;}});
+    $('migrate-begin').addEventListener('click',()=>task(async()=>{
+        const source=migrating,target=rows.find(x=>x.id===Number($('migrate-target').value));
+        if(!source||!target?.extension||target.product.state!=='draft'||target.machine===source.machine)throw Error('目标草稿已变化，请刷新');
+        if(!window.confirm('暂停源 Machine 全部 Snell 节点并启动迁移维护？原生服务不受影响。'))return;
+        await product('/maintenance/begin',{scope_id:id(source.product.scope_id),action:'migrate',source_node_id:source.id,source_revision:id(source.product.revision),
+            target_scope_id:id(target.product.scope_id),target_node_id:target.id,target_revision:id(target.product.revision)});
+        closeMigration();$('list').hidden=false;await refresh();notice('迁移维护已启动，请在源服务器详情中查看并完成');
+    }));
     function closeMetadata(){
         metadata=null;$('meta-form').reset();$('meta-editor').hidden=true;
     }

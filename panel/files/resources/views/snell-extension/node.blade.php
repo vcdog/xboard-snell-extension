@@ -23,6 +23,12 @@
     <div class="xsen-scroll"><table><thead><tr><th>顺序</th><th>节点</th><th>类型</th><th>操作</th></tr></thead><tbody id="xsen-order-rows"></tbody></table></div>
     <div class="xsen-actions"><button id="xsen-order-save" type="button" class="xsen-primary">保存排序</button></div>
   </section>
+  <section id="xsen-migrate-editor" hidden>
+    <div class="xsen-head"><h3>迁移已使用 Snell 节点</h3><button id="xsen-migrate-cancel" type="button">取消</button></div>
+    <p>先复制源节点到目标服务器形成未激活草稿。启动维护会暂停源服务器全部 Snell 接入，待节点端排空及面板审计通过后，在服务器详情中完成迁移并激活目标。</p>
+    <label>目标草稿<select id="xsen-migrate-target"></select></label>
+    <button id="xsen-migrate-begin" type="button" class="xsen-primary">启动迁移维护</button>
+  </section>
   <section id="xsen-meta-editor" hidden>
     <div class="xsen-head"><h3>编辑节点名称及标签</h3><button id="xsen-meta-cancel" type="button">取消</button></div>
     <p>仅修改展示信息，不改变接入、权限组、倍率、协议、端口或计费。使用流量插件的已激活节点需额外审核。</p>

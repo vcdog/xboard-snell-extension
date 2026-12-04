@@ -117,6 +117,22 @@ async function main(){
                 const id=Number(url.searchParams.get('id')),panel=wrongNativeOrigin?'https://cloud.ijeko.com':ORIGIN;
                 await send(nativeResult({command:"curl -fsSL https://raw.githubusercontent.com/cedar2025/xboard-node/dev/install.sh | sudo bash -s -- --mode machine --panel '"+panel+"' --token '"+nativeToken+"' --machine-id "+id}));return;
             }
+            if(api==='/snell/product/maintenance/begin'){
+                const s=[...states.values()].find(x=>x.scope_id===body.scope_id);
+                if(!s||s.maintenance){await send({},409);return;}
+                s.maintenance={id:1,scope_id:body.scope_id,action:body.action,state:'draining',node_ids:s.nodes.map(n=>n.id),proof_fresh:false,new_token_seen_at:0};
+                s.admission_available=false;s.snell_enabled=false;await send(s.maintenance);return;
+            }
+            if(api==='/snell/product/maintenance/cancel'){
+                const s=[...states.values()].find(x=>x.scope_id===body.scope_id);
+                if(!s?.maintenance||s.maintenance.state==='rotated'){await send({},409);return;}
+                s.maintenance=null;s.admission_available=true;s.snell_enabled=true;await send({id:body.id,state:'cancelled'});return;
+            }
+            if(api==='/snell/product/maintenance/finish'){
+                const s=[...states.values()].find(x=>x.scope_id===body.scope_id);
+                if(!s?.maintenance||s.maintenance.state!=='ready'){await send({},409);return;}
+                s.maintenance.state='rotated';await send({id:body.id,state:'rotated',scope_id:body.scope_id,token:ROTATED});return;
+            }
             if(api==='/snell/product/machine/bootstrap-token'){
                 const s=states.get(body.machine_id);
                 await send(s?.bootstrap_rotation_available?{...s,token:ROTATED}:{},s?.bootstrap_rotation_available?200:409);return;
@@ -176,6 +192,10 @@ async function main(){
         assert.equal(nativeNodes.get(101).enabled,false);
         await page.getByRole('switch',{name:'激活节点 Snell fixture'}).click();await waitText('xsem-notice','节点配置已更新');await idle();
         assert.equal(states.get(7).nodes[0].activated,false);
+        await page.locator('#xsem-maint-rotate').click();await waitText('xsem-maintenance-state','等待节点排空');await idle();
+        assert.equal(await page.locator('#xsem-maint-finish').isDisabled(),true);
+        await page.locator('#xsem-maint-cancel').click();await waitText('xsem-notice','维护已取消');await idle();
+        assert.equal(states.get(7).maintenance,null);assert.equal(states.get(7).admission_available,true);
         await page.locator('#xsem-associate').click();await page.locator('#xsem-associate-box').waitFor({state:'visible'});await idle();
         await page.locator('#xsem-associate-select').selectOption('103');
         await page.locator('#xsem-associate-save').click();await waitText('xsem-notice','节点已关联');await idle();

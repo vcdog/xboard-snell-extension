@@ -121,6 +121,7 @@
             $(key+'-value').value='';$(key+'-secret').hidden=true;
         }
         $('native-token').value='';$('native-token-box').hidden=true;
+        $('rotation-token').value='';$('rotation-secret').hidden=true;$('rotation-command').textContent='';
         $('secrets').hidden=true;
     }
     function secret(kind,command){
@@ -131,7 +132,7 @@
         editing=null;editInitial=null;form.reset();$('editor').hidden=true;
     }
     function resetDetail(){
-        selected=null;detailState=null;clearSecret();$('nodes').replaceChildren();$('detail').hidden=true;
+        selected=null;detailState=null;clearSecret();$('maintenance').hidden=true;$('nodes').replaceChildren();$('detail').hidden=true;
         $('bootstrap').disabled=true;$('native-command').disabled=true;$('view-native-token').disabled=true;$('reset-native-token').disabled=true;
         $('associate-box').hidden=true;$('associate-select').replaceChildren();candidates=[];
         $('history-chart').replaceChildren();$('history-status').textContent='';$('history-legend').hidden=true;historyHours=6;
@@ -349,20 +350,53 @@
         const state={not_configured:'未配置',credential_disabled:'认证已禁用',never_seen:'尚未连接',online:'心跳在线',offline:'心跳离线'};
         $('snell-state').textContent=(state[s.snell_runtime_status]??'未知')+' · 最近心跳：'+date(s.snell_last_seen_at);
         $('scope').textContent='Scope：'+(s.scope_id??'未创建')+' · 接入：'+(s.admission_available?'允许':'关闭');
-        $('bootstrap').disabled=s.bootstrap_rotation_available!==true;
+        $('bootstrap').disabled=s.bootstrap_rotation_available!==true;renderMaintenance(s);
         $('native-command').disabled=false;$('view-native-token').disabled=false;$('reset-native-token').disabled=false;
         $('node-count').textContent=nodes.length+' 个节点';$('active-count').textContent=nodes.filter(n=>n.activated).length+' 个已激活';
         $('nodes').replaceChildren();
         for(const n of nodes){
             const tr=document.createElement('tr');for(const v of ['#'+n.id+' '+n.name,n.type,n.address])cell(tr,v);
             const td=document.createElement('td'),toggle=document.createElement('input');toggle.type='checkbox';toggle.setAttribute('role','switch');
-            toggle.setAttribute('aria-label','激活节点 '+n.name);toggle.checked=n.activated;toggle.disabled=n.extension&&!n.activated&&!s.admission_available;
+            toggle.setAttribute('aria-label','激活节点 '+n.name);toggle.checked=n.activated;toggle.disabled=n.extension&&(!!s.maintenance||!n.activated&&!s.admission_available);
             toggle.addEventListener('change',()=>{toggle.checked=n.activated;task(()=>nodeMutation(n));});td.append(toggle);tr.append(td);
             const ops=document.createElement('td');
             if(!n.extension)action(ops,'解除关联',()=>nodeMutation(n,true));else ops.textContent='独立 Scope';
             tr.append(ops);$('nodes').append(tr);
         }
         $('detail').hidden=false;
+    }
+    function renderMaintenance(s){
+        const op=s.maintenance??null;$('maintenance').hidden=s.scope_id==null;
+        $('maint-rotate').disabled=!!op||s.snell_runtime_status==='credential_disabled';
+        $('maint-retire').disabled=!!op||s.snell_runtime_status==='credential_disabled';
+        $('maint-cancel').hidden=!op||op.state==='rotated';
+        $('maint-reissue').hidden=!op||op.state!=='rotated'||!!op.new_token_seen_at;
+        $('maint-finish').disabled=!op||!(op.state==='ready'&&op.proof_fresh||op.state==='rotated'&&op.new_token_seen_at);
+        $('maint-finish').textContent=op?.action==='migrate'?'确认迁移并激活目标':op?.state==='rotated'?'恢复原接入状态':'完成维护';
+        $('maintenance-state').textContent=!op?'无待处理任务':({draining:'等待节点排空',ready:op.proof_fresh?'节点证据就绪':'证据过期，等待重新确认',rotated:'等待新 Token 认证'}[op.state]??op.state);
+        $('maintenance-note').textContent=op?'任务 #'+op.id+' · '+op.action+' · 历史账本 '+op.node_ids.length+' 个'+(op.target_node_id?' · 目标节点 #'+op.target_node_id:''):'安全维护在真实节点确认与面板账单审计通过后才允许完成。';
+    }
+    async function beginMaintenance(action){
+        if(!detailState?.scope_id||detailState.maintenance)throw Error('请刷新维护状态');
+        if(!window.confirm((action==='rotate'?'轮换已使用的 Snell Token':'退役 Snell 扩展')+'？将暂停本机全部 Snell 接入，原生服务不受影响。'))return;
+        await request('/snell/product/maintenance/begin',{scope_id:positive(detailState.scope_id),action});
+        await reloadDetail();notice('维护已启动，等待节点端排空确认');
+    }
+    async function finishMaintenance(reissue=false){
+        const s=detailState,op=s?.maintenance;
+        if(!op||!selected)throw Error('请刷新维护任务');
+        if(!window.confirm(reissue?'补发将使刚签发但未认证的 Token 失效，继续？':op.action==='migrate'?'确认旧节点账本排空后退役并激活目标？':'确认完成维护？'))return;
+        const mid=selected,hours=historyHours;
+        const r=await request('/snell/product/maintenance/finish',{scope_id:positive(s.scope_id),id:positive(op.id),reissue,activate_target:op.action==='migrate'});
+        if(r.state==='rotated'){
+            if(!/^[a-f0-9]{64}$/.test(r.token||'')||positive(r.scope_id)!==positive(s.scope_id))throw Error('新凭证返回异常');
+            if(live()&&!document.hidden){
+                $('rotation-token').value=r.token;$('rotation-secret').hidden=false;$('secrets').hidden=false;
+                $('rotation-command').textContent='sudo xbctl-snell bind rotate-token --scope-id '+positive(s.scope_id)+' --machine-id '+mid+' --token-file /root/snell-new-token --yes';
+            }
+            detailState={...s,maintenance:{...op,state:'rotated',new_token_seen_at:0}};renderMaintenance(detailState);
+            notice('新 Token 已签发，接入保持暂停，安装后刷新详情');
+        }else{await refresh();await showDetail(mid,null,hours);notice('维护已完成，历史结算证据保留');}
     }
     async function showDetail(id,bootstrap=null,hours=6){
         id=positive(id);resetEditor();resetDetail();selected=id;
@@ -460,6 +494,16 @@
         const r=await native('installCommand?id='+selected);
         secret('native',nativeCommand(r.command,selected,location.origin));
     }));
+    $('maint-rotate').addEventListener('click',()=>task(()=>beginMaintenance('rotate')));
+    $('maint-retire').addEventListener('click',()=>task(()=>beginMaintenance('retire')));
+    $('maint-finish').addEventListener('click',()=>task(()=>finishMaintenance(false)));
+    $('maint-reissue').addEventListener('click',()=>task(()=>finishMaintenance(true)));
+    $('maint-cancel').addEventListener('click',()=>task(async()=>{
+        const op=detailState?.maintenance;if(!op||!window.confirm('取消未完成维护并恢复原接入状态？'))return;
+        await request('/snell/product/maintenance/cancel',{scope_id:positive(detailState.scope_id),id:positive(op.id)});
+        await reloadDetail();notice('维护已取消');
+    }));
+    $('rotation-copy').addEventListener('click',()=>task(async()=>{const token=$('rotation-token').value;if(!token)throw Error('新凭证未显示');await navigator.clipboard.writeText(token);}));
     $('bootstrap').addEventListener('click',()=>task(async()=>{
         if(!selected||detailState?.bootstrap_rotation_available!==true)throw Error('已使用凭证不能直接轮换');
         if(!window.confirm('旧的未使用 Snell Token 将失效，继续？'))return;
