@@ -132,16 +132,17 @@
             }else toggle.addEventListener('change',()=>{toggle.checked=n.visible;task(()=>setNativeVisibility(n));});
             visibility.prepend(toggle);
             const name=cell(tr,n.name);chip(name,n.type==='snell'?'Snell V'+n.product.version:n.type);
-            if(n.extension)for(const tag of n.product.tags??[])chip(name,tag);
+            if(n.extension){for(const tag of n.product.tags??[])chip(name,tag);if(n.product.code)secondary(name,'自定义 ID: '+n.product.code);}
             const m=machines.find(m=>Number(m.id)===n.machine);
             const deployment=cell(tr,n.machine===null?'独立部署':m?.name??('SID:'+n.machine+'（记录不存在）'));
             if(n.extension){secondary(deployment,'xboard-node-snell');secondary(deployment,n.product.machine_admission_enabled===false?'接入关闭':'Scope '+n.product.scope_id);}
             else if(n.machine!==null){const age=Date.now()/1000-Number(m?.last_seen_at||0);secondary(deployment,!m||!m.is_active?'服务器不可用':Number(m.last_seen_at)>0&&age>=-5&&age<=120?'服务器在线':Number(m.last_seen_at)>0?'服务器离线':'从未上报');}
             const address=cell(tr,n.host+':'+n.port);secondary(address,'(内部端口 '+n.internal+')');
-            cell(tr,n.online===null?'—':n.online);cell(tr,n.rate?Number(n.rate).toFixed(2)+' x':'—');
+            cell(tr,n.online===null?'—':n.online);const rate=cell(tr,n.rate?Number(n.rate).toFixed(2)+' x':'—');if(n.extension&&n.product.rate_time_enable)secondary(rate,'分时倍率');
             const group=cell(tr,'');for(const gid of n.groups)chip(group,groups.find(g=>Number(g.id)===gid)?.name??('#'+gid));
             const usage=cell(tr,n.traffic);
             if(n.usage)secondary(usage,n.usage.conflict?'统计基线异常，待核对':'本期统计 '+n.usage.value);
+            if(n.extension&&BigInt(n.product.transfer_enable??0)>0n)secondary(usage,'上限 '+traffic(n.product.transfer_enable,0)+(n.product.limit_reached?' · 已达上限':''));
             const actions=cell(tr,'');
             if(!n.extension){
                 const a=document.createElement('a');a.href=NATIVE;a.textContent='原生编辑 ↗';actions.append(a);
@@ -265,7 +266,7 @@
         const isSnell=form.elements.type.value==='snell';$('native-form').hidden=isSnell;$('snell-fields').hidden=!isSnell;
         for(const e of $('snell-fields').querySelectorAll('input,select,button'))e.disabled=!isSnell;
         if(isSnell){form.elements.machine.disabled=!!editing;form.elements.host.disabled=!!editing;form.elements.port.disabled=!!editing;mode();
-            for(const k of ['rate','group_ids','version'])form.elements[k].disabled=!!copying;
+            for(const k of ['rate','group_ids','version','code','transfer_enable','rate_time_enable','rate_time_ranges'])form.elements[k].disabled=!!copying;
             if(copying)form.elements.mode.disabled=true;
         }
     }
@@ -275,17 +276,34 @@
         const ms=form.elements.machine;ms.replaceChildren();option(ms,'','请选择服务器');
         for(const s of eligible(scopes,machines)){const m=machines.find(m=>Number(m.id)===Number(s.native_machine_id));option(ms,s.id,m.name+' · SID:'+m.id);}
         if(editing&&!Array.from(ms.options).some(o=>Number(o.value)===Number(editing.scope_id)))option(ms,editing.scope_id,editing.native_machine_id?'已绑定 SID:'+editing.native_machine_id:'已绑定独立 Scope');
-        if(editing){ms.value=String(editing.scope_id);for(const k of ['name','rate','host','port','version','mode'])form.elements[k].value=String(editing[k]);}
+        if(editing){ms.value=String(editing.scope_id);for(const k of ['name','rate','host','port','version','mode'])form.elements[k].value=String(editing[k]);fillAdvanced(editing);}
         else if(machine){const scope=eligible(scopes,machines).find(s=>Number(s.native_machine_id)===machine);if(scope)ms.value=String(scope.id);else notice('当前服务器尚未启用 Snell，请先在服务器管理中启用。');}
         const gs=form.elements.group_ids;gs.replaceChildren();
         for(const g of groups){option(gs,g.id,g.name);gs.lastElementChild.selected=!!editing?.group_ids.includes(Number(g.id));}
         $('native-create').href=machine?'#/server/machine?xse-native=1':NATIVE;
         $('editor-title').textContent=editing?'编辑节点 #'+editing.node_id:'添加节点';$('editor').hidden=false;$('list').hidden=true;configureType();
     }
+    function fillAdvanced(p){
+        form.elements.code.value=p.code??'';
+        form.elements.transfer_enable.value=p.transfer_enable??'0';
+        form.elements.rate_time_enable.checked=!!p.rate_time_enable;
+        form.elements.rate_time_ranges.value=(p.rate_time_ranges??[]).map(r=>r.start+'-'+r.end+','+r.rate).join('\n');
+    }
+    function advanced(){
+        const e=form.elements,enabled=e.rate_time_enable.checked;
+        const ranges=e.rate_time_ranges.value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean).map(s=>{
+            const m=s.match(/^(\d{2}:\d{2})-(\d{2}:\d{2}),(\d{1,3}(?:\.\d{1,2})?)$/);
+            if(!m)throw Error('分时倍率格式错误，请使用 HH:MM-HH:MM,倍率');
+            return {start:m[1],end:m[2],rate:m[3]};
+        });
+        if(!/^\d+$/.test(e.transfer_enable.value)||BigInt(e.transfer_enable.value)>9223372036854775807n)throw Error('流量上限字节数无效');
+        if(enabled&&!ranges.length||!enabled&&ranges.length)throw Error('请核对分时倍率开关及时间段');
+        return {code:e.code.value.trim()||null,transfer_enable:e.transfer_enable.value,rate_time_enable:enabled,rate_time_ranges:ranges};
+    }
     async function openCopy(n,move){
         if(!n.extension||n.machine===null||n.product.ingress_preview||n.product.state==='retired'||move&&n.product.state!=='draft')throw Error('节点不支持此操作');
         await openEditor(null,n.machine);
-        copying=n.product;relocating=move;form.elements.type.disabled=true;
+        copying=n.product;relocating=move;form.elements.type.disabled=true;fillAdvanced(copying);form.elements.code.value='';
         form.elements.name.value=(n.name+(move?'（迁移）':'（副本）')).slice(0,100);
         form.elements.host.value=n.host;form.elements.port.value='';
         for(const k of ['rate','version','mode'])form.elements[k].value=String(copying[k]);
@@ -327,10 +345,10 @@
             if(!window.confirm(relocating?'确认创建新草稿并退役旧草稿？':'确认复制为新的未激活草稿？'))return;
             await product('/copy',{source_scope_id:id(copying.scope_id),source_node_id:id(copying.node_id),source_revision:id(copying.revision),
                 scope_id,name:p.name,host:form.elements.host.value.trim(),port:id(form.elements.port.value),relocate_draft:relocating});
-        }else if(editing){p.node_id=id(editing.node_id);p.revision=id(editing.revision);await product('/edit',p);}
+        }else if(editing){Object.assign(p,advanced());p.node_id=id(editing.node_id);p.revision=id(editing.revision);await product('/edit',p);}
         else{
             if(!eligible(scopes,machines).some(s=>Number(s.id)===scope_id))throw Error('服务器未启用 Snell 接入，请刷新');
-            p.host=form.elements.host.value.trim();p.port=id(form.elements.port.value);await product('/create',p);
+            p.host=form.elements.host.value.trim();p.port=id(form.elements.port.value);Object.assign(p,advanced());await product('/create',p);
         }
         resetEditor();try{await refresh();notice('草稿已保存');}catch(_){if(live())notice('草稿保存成功，但列表刷新失败；请勿重复提交。');}
     });});

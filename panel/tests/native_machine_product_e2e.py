@@ -370,6 +370,23 @@ items=[dict(x,revision=x["revision"]+1) for x in items]
 admin(batchpath,{"action":"stop","nodes":items})
 items=[dict(x,revision=x["revision"]+1) for x in items]
 check(admin(batchpath,{"action":"retire","nodes":items})["updated"]==2 and lookup(first["node_id"])["state"]=="retired","R4 batch retirement keeps tombstones")
+# R4.8 native draft policy and admission cap: use actual billing and schedule.
+policy_payload={"scope_id":ts,"name":"R4 timed capped node","host":"timed.example.invalid","port":48205,"version":6,"mode":"default","group_ids":[16],"rate":"1.00",
+    "code":"r4-timed","tags":["timed"],"rate_time_enable":True,"rate_time_ranges":[{"start":"00:00","end":"23:59","rate":"2.00"}],"transfer_enable":"2"}
+admin("/snell/product/create",dict(policy_payload,rate_time_ranges=[{"start":"00:00","end":"12:00","rate":1},{"start":"12:00","end":"23:59","rate":2}]),422)
+pn=admin("/snell/product/create",policy_payload)["node_id"]
+admin("/snell/product/create",dict(policy_payload,port=48206,host="duplicate-code.example.invalid"),409)
+pr=lookup(pn)
+check(pr["code"]=="r4-timed" and pr["tags"]==["timed"] and pr["rate_time_enable"] and pr["transfer_enable"]=="2","R4 native draft policy persists")
+admin("/snell/product/state",{"scope_id":ts,"node_id":pn,"revision":1,"action":"enable"})
+psnap=call(NODE+"/snapshot",dst["snell"]["token"],{"node_id":pn,"nonce":secrets.token_hex(16),"billing":True})
+check(len(psnap["users"])==1,"R4 capped node admits before threshold")
+preport={"node_id":pn,"report_id":secrets.token_hex(16),"rows":[{"user_id":14,"upload":1,"download":1}],"grants":{"14":psnap["users"][0]["grant_id"]},"isolate":True}
+check(call(NODE+"/settle",dst["snell"]["token"],preport)["charged"],"R4 scheduled native billing accepts report")
+check(lookup(pn)["limit_reached"] and pn not in call(NODE+"/inventory",dst["snell"]["token"],{})["nodes"],"R4 threshold removes admission")
+check(call(NODE+"/snapshot",dst["snell"]["token"],{"node_id":pn,"nonce":secrets.token_hex(16),"billing":True})["users"]==[],"R4 capped snapshot revokes authorization")
+check(call(NODE+"/settle",dst["snell"]["token"],preport)["status"]=="duplicate","R4 capped node retains receipt replay")
+admin("/snell/product/edit",dict(policy_payload,node_id=pn,revision=2,transfer_enable="0"),409)
 # Verify per-operation and per-scope Redis limiter isolation on a disposable Machine.
 machine2=admin("/server/machine/save",{"name":"isolated rate limit Machine"})["data"]["id"]
 scope2=admin("/snell/product/scope/create",{"name":"rate-limit isolation","kind":"machine","native_machine_id":machine2})

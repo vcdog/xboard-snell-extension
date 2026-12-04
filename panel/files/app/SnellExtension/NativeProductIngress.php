@@ -96,7 +96,7 @@ final class NativeProductIngress
                     $b=DB::table('xse_native_nodes')->where('node_id',$candidate->node_id)->lockForUpdate()->first();
                     if(!$b||!$b->product_managed||!$b->product_publish||!$b->enabled||!$b->billing_enabled||$b->product_retired_at||!self::readyFresh($b))return null;
                     $n=Server::where('type','snell')->lockForUpdate()->find($b->node_id);
-                    if(!$n||$n->show||$n->enabled||$n->machine_id||$n->parent_id||
+                    if(!$n||NativeProductPolicy::capped($n)||$n->show||$n->enabled||$n->machine_id||$n->parent_id||
                         ($n->protocol_settings['backend']??'')!=='native_preview'||!self::privateIPv4((string)$n->host)||
                         !hash_equals($b->endpoint_hash,hash('sha256',strtolower($n->host).':'.(int)$n->server_port))||
                         NativeStrictEvidence::nodeLocked((int)$n->id))return null;
@@ -113,7 +113,7 @@ final class NativeProductIngress
                     $psk=NativePSKPreview::psk((int)$n->id,(int)$u->id,(string)$u->uuid,Crypt::decryptString($b->derivation_key_enc));
                     $p=$n->protocol_settings;
                     return ['id'=>(int)$n->id,'type'=>'snell','name'=>'Snell UAT '.$n->id.' - '.$n->name,
-                        'host'=>$n->host,'port'=>(int)$n->server_port,'password'=>$psk,'rate'=>$n->getCurrentRate(),'tags'=>[],
+                        'host'=>$n->host,'port'=>(int)$n->server_port,'password'=>$psk,'rate'=>$n->getCurrentRate(),'tags'=>$n->tags??[],
                         'protocol_settings'=>['backend'=>'native_product_ingress','version'=>(int)$p['version'],'mode'=>(string)$p['mode'],
                             'surge'=>true,'mihomo'=>true,'shadow_tls'=>false]];
                 },1);

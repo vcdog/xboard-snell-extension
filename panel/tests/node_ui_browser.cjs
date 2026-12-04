@@ -146,10 +146,12 @@ async function main(){
         assert.equal(await page.locator('#xsen-snell-fields').isVisible(),false);
         await field('type').selectOption('snell');await field('name').fill('New Snell fixture');await field('host').fill('new.example.invalid');
         await field('port').fill('43311');await field('group_ids').selectOption('16');await field('version').selectOption('5');
+        await field('code').fill('r4-browser');await field('transfer_enable').fill('1048576');await field('rate_time_enable').check();await field('rate_time_ranges').fill('00:00-06:59,0.50');
         assert.equal(await field('mode').isDisabled(),true);
         if(process.env.XSE_UI_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.XSE_UI_SCREENSHOT_DIR,'node-snell-form.png')});
         await page.locator('#xsen-save').click();await wait('xsen-notice','草稿已保存');await idle();
         assert.equal(snell.at(-1).scope_id,9);assert.equal(snell.at(-1).version,5);assert.equal(snell.at(-1).state,'draft');
+        assert.equal(snell.at(-1).code,'r4-browser');assert.equal(snell.at(-1).transfer_enable,'1048576');assert.equal(snell.at(-1).rate_time_ranges[0].rate,'0.50');
         await row('New Snell fixture').getByRole('button',{name:'编辑'}).click();await page.locator('#xsen-editor').waitFor({state:'visible'});await idle();
         assert.equal(await field('host').isDisabled(),true);
         await field('name').fill('Renamed Snell fixture');await page.locator('#xsen-save').click();await wait('xsen-notice','草稿已保存');await idle();

@@ -70,7 +70,7 @@ final class NativeProductController
             ->where('n.type','snell')->where('b.node_id','>',(int)($v['after']??0))->orderBy('b.node_id')->limit($limit+1)
             ->get(['b.node_id','b.scope_id','b.enabled','b.billing_enabled','b.product_revision','b.product_activated_at',
                 'b.product_retired_at','b.product_ingress','b.product_publish','b.product_ready_at','s.enabled as scope_enabled','s.last_seen','s.native_machine_id','n.name','n.host','n.server_port','n.group_ids',
-                'n.rate','n.protocol_settings','n.port as public_port','n.sort','n.u','n.d','n.tags','s.machine_admission_enabled',
+                'n.rate','n.protocol_settings','n.port as public_port','n.sort','n.u','n.d','n.tags','n.code','n.transfer_enable','n.rate_time_enable','n.rate_time_ranges','s.machine_admission_enabled',
                 'ur.sequence as usage_sequence','ur.baseline_upload','ur.baseline_download','ur.recorded_at as usage_reset_at']);
         $more=$rows->count()>$limit;
         $rows=$rows->take($limit)->map(function($row){
@@ -84,15 +84,17 @@ final class NativeProductController
                 'machine_admission_enabled'=>(bool)$row->machine_admission_enabled,
                 'group_ids'=>array_map('intval',$groups??[]),'rate'=>(string)$row->rate,
                 'tags'=>json_decode($row->tags??'[]',true,512,JSON_THROW_ON_ERROR)??[],
+                'code'=>$row->code,'transfer_enable'=>(string)($row->transfer_enable??0),'limit_reached'=>NativeProductPolicy::capped($row),
+                'rate_time_enable'=>(bool)$row->rate_time_enable,'rate_time_ranges'=>json_decode($row->rate_time_ranges??'[]',true,512,JSON_THROW_ON_ERROR)??[],
                 'version'=>(int)$settings['version'],'mode'=>(string)$settings['mode'],
                 'revision'=>(int)$row->product_revision,'state'=>$row->product_retired_at?'retired':($row->enabled?'enabled':($row->product_activated_at?'stopped':'draft')),
                 'scope_enabled'=>(bool)$row->scope_enabled,'last_snapshot_at'=>(int)$row->last_seen,
                 'native_machine_id'=>$row->native_machine_id===null?null:(int)$row->native_machine_id,
                 'ingress_preview'=>(bool)$row->product_ingress,'ingress_ready_at'=>(int)$row->product_ready_at,
                 'publication_enabled'=>(bool)$row->product_publish,
-                'published'=>NativeProductIngress::publicationFresh($row)];
+                'published'=>!NativeProductPolicy::capped($row)&&NativeProductIngress::publicationFresh($row)];
         })->values()->all();
-        return self::reply(['nodes'=>$rows,'next_after'=>$more?end($rows)['node_id']:null]);
+        return self::reply(['nodes'=>$rows,'next_after'=>$more?end($rows)['node_id']:null,'time_rate_available'=>filter_var(config('snell-extension.native_time_rate',false),FILTER_VALIDATE_BOOLEAN)]);
     }
 
     /**
@@ -190,7 +192,8 @@ final class NativeProductController
         abort_if(trim($v['name'])!==$v['name']||preg_match('/[\x00-\x1f\x7f,=\[\]]/u',$v['name'])||
             ((int)$v['version']===5&&$v['mode']!=='default'),422,'Invalid name or mode');
         try{NativeBilling::rateUnits((string)$v['rate']);}catch(\DomainException $e){abort(422,'Invalid rate precision');}
-        return DB::transaction(function()use($v){
+        $advanced=NativeProductPolicy::validate($r);
+        return DB::transaction(function()use($v,$advanced){
             [$s,$b,$n]=self::locked($v);
             // No endpoint change, key rotation or billing reinterpretation
             // after first activation, even if no grant has arrived yet.
@@ -199,6 +202,7 @@ final class NativeProductController
                 DB::table('xse_native_receipts')->where('node_id',$n->id)->exists(),409,'Only unused drafts can be edited');
             $n->name=$v['name'];$n->group_ids=array_map('strval',$v['group_ids']);$n->rate=$v['rate'];
             $n->protocol_settings=['backend'=>'native_preview','version'=>(int)$v['version'],'mode'=>$v['mode']];
+            NativeProductPolicy::apply($n,$advanced);
             $n->saveQuietly();
             DB::table('xse_native_nodes')->where('node_id',$n->id)->increment('product_revision');
             return self::reply(['node_id'=>(int)$n->id,'revision'=>(int)$b->product_revision+1,'state'=>'draft']);
@@ -213,7 +217,7 @@ final class NativeProductController
             [$s,$b,$n]=self::locked($v);
             abort_unless($b->product_ingress,409,'Not a private ingress preview node');
             $publish=$v['action']==='publish';
-            if($publish)abort_unless(NativeProductIngress::subscriptionEnabled()&&$s->enabled&&$b->enabled&&$b->billing_enabled&&
+            if($publish)abort_unless(!NativeProductPolicy::capped($n)&&NativeProductIngress::subscriptionEnabled()&&$s->enabled&&$b->enabled&&$b->billing_enabled&&
                 NativeProductIngress::readyFresh($b),409,'Fresh applied ingress readiness required');
             $revision=(int)$b->product_revision+1;
             DB::table('xse_native_nodes')->where('node_id',$n->id)->update(['product_publish'=>$publish,'product_revision'=>$revision]);
@@ -273,6 +277,7 @@ final class NativeProductController
     private static function stateLocked(object $s,object $b,Server $n,string $action): array {
             $change=['product_revision'=>(int)$b->product_revision+1];
             if($action==='enable'){
+                abort_if(NativeProductPolicy::capped($n),409,'Node lifetime traffic limit reached');
                 if($b->product_ingress??false)abort_unless(NativeProductIngress::enabled(),409,'Restricted ingress disabled');
                 if(NativeProductMachine::id($s)!==null)
                     NativeProductMachine::assertPort($s,(int)$n->server_port,(int)$n->id);

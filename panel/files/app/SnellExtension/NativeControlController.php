@@ -127,7 +127,9 @@ final class NativeControlController
             $r->merge(['scope_id'=>$targetId,'name'=>$v['name'],'host'=>$v['host'],'port'=>$v['port'],
                 'group_ids'=>array_map('intval',$n->group_ids??[]),'rate'=>(string)$n->rate,
                 'version'=>(int)$n->protocol_settings['version'],'mode'=>(string)$n->protocol_settings['mode'],
-                'ingress_preview'=>false]);
+                'ingress_preview'=>false,'code'=>null,'tags'=>$n->tags??[],
+                'rate_time_enable'=>(bool)$n->rate_time_enable,'rate_time_ranges'=>$n->rate_time_enable?($n->rate_time_ranges??[]):[],
+                'transfer_enable'=>$n->transfer_enable??0]);
             $response=$this->createNode($r,true);
             $result=$response->getData(true);
             abort_unless($response->isSuccessful()&&($result['state']??null)==='draft'&&($result['node_id']??0)>0,409,'Copy creation failed');
@@ -154,7 +156,8 @@ final class NativeControlController
             abort_if(trim($v['name'])!==$v['name'],422,'Invalid name');
             try{NativeBilling::rateUnits((string)$v['rate']);}catch(\DomainException $e){abort(422,'Invalid rate precision');}
         }
-        $id=DB::transaction(function()use($v,$product,$ingress){
+        $advanced=$product?NativeProductPolicy::validate($r):[];
+        $id=DB::transaction(function()use($v,$product,$ingress,$advanced){
             $s=DB::table('xse_native_scopes')->where('id',$v['scope_id'])->lockForUpdate()->first();
             abort_unless($s,404);
             $machineId=NativeProductMachine::id($s);
@@ -176,6 +179,7 @@ final class NativeControlController
             // Never expose a preview node through existing subscriptions or machine sync.
             $n->show=false;$n->enabled=false;
             $n->protocol_settings=['backend'=>'native_preview','version'=>(int)$v['version'],'mode'=>$v['mode']];
+            if($product)NativeProductPolicy::apply($n,$advanced);
             $n->saveQuietly();
             $binding=['node_id'=>$n->id,'scope_id'=>$s->id,
                 'endpoint_hash'=>hash('sha256',$host.':'.(int)$v['port']),
@@ -312,7 +316,7 @@ final class NativeControlController
                 !NativePeriodFence::enabled()||!filter_var(config('snell-extension.native_billing_isolation',false),FILTER_VALIDATE_BOOLEAN)),409,'Quota preview not enabled');
             $users=[];
             // Authoritative native entitlement filter, including configured limits.
-            foreach(ServerService::getAvailableUsers($n) as $u){
+            foreach(($b->product_managed&&NativeProductPolicy::capped($n))?[]:ServerService::getAvailableUsers($n) as $u){
                 $uuid=(string)$u->uuid;
                 abort_unless(preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/D',$uuid),409,'Invalid user credential');
                 $users[]=['id'=>(int)$u->id,'uuid'=>$uuid,'speed_limit'=>(int)($u->speed_limit??0),'device_limit'=>(int)($u->device_limit??0)];

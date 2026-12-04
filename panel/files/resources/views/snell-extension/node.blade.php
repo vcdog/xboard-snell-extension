@@ -44,12 +44,16 @@
         <label>服务器<select name="machine" required></select><small>仅允许选择已启用 Snell 接入的原生服务器；不重复创建 Machine。</small></label>
         <label>倍率<input name="rate" type="number" min="0.01" max="100" step="0.01" value="1.00" required></label>
         <label>权限组<select name="group_ids" multiple size="6" required></select></label>
+        <label>自定义 ID（可选，不替换数据库主键）<input name="code" maxlength="64" pattern="[A-Za-z0-9_.-]+"></label>
+        <label>节点累计流量上限（字节，0 为不限）<input name="transfer_enable" type="text" inputmode="numeric" pattern="[0-9]+" value="0"><small>达到已结算上限后停止新增授权；已有连接及待结算流量仍可能超过上限。</small></label>
+        <label><input name="rate_time_enable" type="checkbox"> 启用分时倍率</label>
+        <label>分时倍率（每行 HH:MM-HH:MM,倍率）<textarea name="rate_time_ranges" rows="3" placeholder="00:00-06:59,0.50"></textarea><small>按面板时区，起止分钟均含；跨午夜拆成两段。需开启 XSE_NATIVE_TIME_RATE。</small></label>
         <h4>地址配置</h4>
         <div class="xsen-grid"><label>域名 / IPv4<input name="host" maxlength="253" required></label><label>端口<input name="port" type="number" min="1024" max="65535" required></label></div>
         <small>当前 Snell 接口仅支持相同的外部/内部端口，不支持动态端口范围。</small>
         <h4>协议配置</h4>
         <div class="xsen-grid"><label>Snell 版本<select name="version"><option value="6">Snell V6</option><option value="5">Snell V5</option></select></label><label>模式<select name="mode"><option value="default">default</option><option value="unshaped">unshaped</option></select></label></div>
-        <small>当前后端仅验收 V5/V6，V5 固定 default。节点使用独立用户凭证。未实现的自定义 ID、标签、动态倍率、流量上限及 Shadow-TLS 不提供虚假可写字段。</small>
+        <small>当前后端仅验收 V5/V6，V5 固定 default。节点使用独立用户凭证。标签使用名称及标签编辑入口；Shadow-TLS 暂未支持。</small>
         <p>提交创建草稿，不自动激活或公开订阅。仅从未激活的草稿可编辑；退役保留计费证据。</p>
         <button id="xsen-save" type="submit" class="xsen-primary">提交</button>
       </div>
