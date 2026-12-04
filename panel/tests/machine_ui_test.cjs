@@ -75,3 +75,13 @@ test('Snell history preserves measured zero, missing CPU, generation and server-
     assert.equal(p[0].rss,1);assert.equal(p[1].cpu,0);assert.equal(p[1].generation,2);assert.equal(p[1].rss,0);
     assert.throws(()=>ui.snellHistorySeries(data,8,1));
 });
+
+test('Snell fallback respects negotiated sampling cadence rather than native 120s',()=>{
+    const now=10000,m={id:7,is_active:true,last_seen_at:9000,servers_count:0,load_status:{cpu:1,updated_at:9000}};
+    const state={machine_id:7,scope_id:17,admission_available:true,snell_runtime_status:'online',snell_last_seen_at:9999,snell_nodes_count:1};
+    const load={cpu_basis_points:9000,observed_at:now-400,report_interval:300,cache_ttl:900};
+    assert.equal(ui.machineView(m,{...state,snell_load:load},now).loadSource,'snell');
+    assert.equal(ui.machineView(m,{...state,snell_load:load},now).high,true);
+    assert.equal(ui.machineView(m,{...state,snell_load:{...load,observed_at:now-901}},now).loadSource,'native');
+    assert.equal(ui.machineView(m,{...state,snell_load:{...load,cache_ttl:10000}},now).loadSource,'native');
+});

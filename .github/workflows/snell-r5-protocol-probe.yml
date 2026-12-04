@@ -35,6 +35,9 @@ jobs:
           cp tests/protocol_r5/r5_transport_probe_test.go "$RUNNER_TEMP/r5-core/protocol/snell/"
           cd "$RUNNER_TEMP/r5-core"
           bash scripts/snell-dev2-prepare-psk.sh
+          source="$(go mod download -json github.com/sagernet/sing-shadowtls@v0.2.1-0.20250503051639-fcd445d33c11 | python3 -c 'import json,sys; d=json.load(sys.stdin); assert not d.get("Error"); print(d["Dir"])')"
+          python3 "$GITHUB_WORKSPACE/tests/protocol_r5/prepare_shadowtls.py" "$source"
+          go mod edit -replace="github.com/sagernet/sing-shadowtls=$PWD/.snell-compat/sing-shadowtls"
       - name: ShadowTLS real loopback wrapper and inner authorization
         run: |
           cd "$RUNNER_TEMP/r5-core"

@@ -78,6 +78,12 @@
     }
     // Preview conventions, not assertions about unpublished React thresholds.
     const nativeFresh=(timestamp,now)=>number(timestamp)>0&&now-Number(timestamp)>=-5&&now-Number(timestamp)<=120;
+    function snellFresh(sample,now){
+        if(!sample||!Number.isInteger(sample.report_interval)||sample.report_interval<10||sample.report_interval>600||
+            sample.cache_ttl!==Math.max(300,sample.report_interval*3)||!(number(sample.observed_at)>0))return false;
+        const age=now-Number(sample.observed_at);
+        return age>=-5&&age<sample.cache_ttl&&age<=Math.max(120,sample.report_interval*2);
+    }
     function relative(timestamp,now=Date.now()/1000){
         if(!(number(timestamp)>0))return '-';
         const age=Math.max(0,now-Number(timestamp));
@@ -95,7 +101,7 @@
     function machineView(m,s,now=Date.now()/1000){
         const mid=positive(m.id);
         if(!s||positive(s.machine_id)!==mid)throw Error('服务器目录身份不一致，请刷新');
-        const active=!!m.is_active,snellLoad=snellHostLoad(s.snell_load),useSnell=!nativeFresh(m.load_status?.updated_at,now)&&snellLoad&&nativeFresh(snellLoad.updated_at,now);
+        const active=!!m.is_active,snellLoad=snellHostLoad(s.snell_load),useSnell=!nativeFresh(m.load_status?.updated_at,now)&&snellLoad&&snellFresh(s.snell_load,now);
         const load=loadMetrics(useSnell?snellLoad:m.load_status);
         const nativeOnline=active&&nativeFresh(m.last_seen_at,now);
         const snellOnline=active&&s.admission_available===true&&s.snell_runtime_status==='online'&&number(s.snell_last_seen_at)>0&&now-Number(s.snell_last_seen_at)>=-5&&now-Number(s.snell_last_seen_at)<=60;
@@ -103,7 +109,7 @@
         const state=!active?'disabled':nativeOnline||snellOnline?'online':last?'offline':'never';
         const nativeCount=number(m.servers_count),extensionCount=number(s.snell_nodes_count);
         if(nativeCount===null||extensionCount===null||!Number.isSafeInteger(nativeCount)||!Number.isSafeInteger(extensionCount))throw Error('节点统计格式无效');
-        const high=state==='online'&&nativeFresh(load.updated,now)&&[load.cpu,load.mem,load.disk].some(v=>v!==null&&v>=80);
+        const high=state==='online'&&(useSnell?snellFresh(s.snell_load,now):nativeFresh(load.updated,now))&&[load.cpu,load.mem,load.disk].some(v=>v!==null&&v>=80);
         return {id:mid,name:String(m.name??''),notes:String(m.notes??''),state,nativeOnline,snellOnline,snellEnabled:s.snell_enabled===true,scope:s.scope_id,
             last,load,high,loadSource:useSnell?'snell':'native',snellLoad:s.snell_load??null,nativeCount,extensionCount,count:nativeCount+extensionCount,machine:m};
     }
@@ -425,12 +431,12 @@
     }
     function renderSnellLoad(s){
         $('snell-load-card').hidden=s.scope_id==null;
-        const v=s.snell_load,host=snellHostLoad(v);
+        const v=s.snell_load,host=snellHostLoad(v),fresh=snellFresh(v,Date.now()/1000);
         $('snell-host').textContent=host?'主机 CPU '+(host.cpu===null?'—':host.cpu.toFixed(2)+'%')+' · MEM '+bytes(v.mem_used)+' / '+bytes(v.mem_total)+' · 状态文件系统 '+bytes(v.disk_used)+' / '+bytes(v.disk_total):'暂无有效 Snell 主机负载上报';
         $('snell-component').textContent=v?'Snell 组件 CPU '+(v.component_cpu_basis_points===null?'—':(v.component_cpu_basis_points/100).toFixed(2)+'%')+' · RSS '+(v.component_rss_bytes===null?'—':bytes(v.component_rss_bytes))+' · 子进程 '+v.child_processes:'组件负载未知';
         const n=v?.native_component;
         $('native-component').textContent=n?'原生组件 CPU '+(n.cpu_basis_points===null?'—':(n.cpu_basis_points/100).toFixed(2)+'%')+' · RSS '+bytes(n.rss_bytes)+' · 进程 '+n.processes:'原生组件负载未知（无有效只读采样）';
-        $('snell-load-freshness').textContent=v?'采样 '+date(v.observed_at)+' · 上报周期 '+v.report_interval+'s'+(v.history_available===false?' · 历史写入失败':''):'';
+        $('snell-load-freshness').textContent=v?'采样 '+date(v.observed_at)+' · 上报周期 '+v.report_interval+'s'+(fresh?'':' · 采样已过期，仅供参考')+(v.history_available===false?' · 历史写入失败':''):'';
     }
     function renderMaintenance(s){
         const op=s.maintenance??null;$('maintenance').hidden=s.scope_id==null;
