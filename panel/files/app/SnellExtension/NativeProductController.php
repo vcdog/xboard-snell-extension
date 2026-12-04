@@ -66,13 +66,16 @@ final class NativeProductController
             ->where('n.type','snell')->where('b.node_id','>',(int)($v['after']??0))->orderBy('b.node_id')->limit($limit+1)
             ->get(['b.node_id','b.scope_id','b.enabled','b.billing_enabled','b.product_revision','b.product_activated_at',
                 'b.product_retired_at','b.product_ingress','b.product_publish','b.product_ready_at','s.enabled as scope_enabled','s.last_seen','s.native_machine_id','n.name','n.host','n.server_port','n.group_ids',
-                'n.rate','n.protocol_settings']);
+                'n.rate','n.protocol_settings','n.port as public_port','n.sort','n.u','n.d','s.machine_admission_enabled']);
         $more=$rows->count()>$limit;
         $rows=$rows->take($limit)->map(function($row){
             $settings=json_decode($row->protocol_settings,true,512,JSON_THROW_ON_ERROR);
             $groups=json_decode($row->group_ids,true,512,JSON_THROW_ON_ERROR);
             return ['node_id'=>(int)$row->node_id,'scope_id'=>(int)$row->scope_id,'name'=>$row->name,'host'=>$row->host,
-                'port'=>(int)$row->server_port,'group_ids'=>array_map('intval',$groups??[]),'rate'=>(string)$row->rate,
+                'port'=>(int)$row->server_port,'public_port'=>(string)$row->public_port,'sort'=>$row->sort===null?null:(int)$row->sort,
+                'traffic_upload'=>(string)$row->u,'traffic_download'=>(string)$row->d,
+                'machine_admission_enabled'=>(bool)$row->machine_admission_enabled,
+                'group_ids'=>array_map('intval',$groups??[]),'rate'=>(string)$row->rate,
                 'version'=>(int)$settings['version'],'mode'=>(string)$settings['mode'],
                 'revision'=>(int)$row->product_revision,'state'=>$row->product_retired_at?'retired':($row->enabled?'enabled':($row->product_activated_at?'stopped':'draft')),
                 'scope_enabled'=>(bool)$row->scope_enabled,'last_snapshot_at'=>(int)$row->last_seen,

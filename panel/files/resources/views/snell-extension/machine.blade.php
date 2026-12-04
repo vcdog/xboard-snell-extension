@@ -29,8 +29,8 @@
     <article class="xsem-card xsem-overview">
       <div><div class="xsem-inline"><span id="xsem-sid" class="xsem-chip"></span><span id="xsem-online" class="xsem-chip"></span><span id="xsem-cpu-badge"></span></div>
       <p id="xsem-native-state"></p><p id="xsem-detail-state"></p><p id="xsem-notes"></p></div>
-      <div class="xsem-inline"><a class="xsem-primary" href="#/server/machine?xse-native=1">新增节点到此服务器 ↗</a><a class="xsem-link" href="#/server/manage">前往节点管理 ↗</a><button id="xsem-detail-refresh" type="button">刷新详情</button></div>
-      <small>新增节点暂返回原生页面，请选择当前 SID 的服务器；统一 Snell 创建表单待 R4.5。</small>
+      <div class="xsem-inline"><a id="xsem-add-node" class="xsem-primary" href="#/server/machine?xse-native=1">新增节点到此服务器 ↗</a><a id="xsem-manage-nodes" class="xsem-link" href="#/server/manage">前往节点管理 ↗</a><button id="xsem-detail-refresh" type="button">刷新详情</button></div>
+      <small id="xsem-add-node-note">新增节点暂返回原生页面，请选择当前 SID 的服务器。</small>
     </article>
     <div class="xsem-load-grid">
       <article class="xsem-card"><div class="xsem-head"><h4>负载趋势</h4><div class="xsem-inline" id="xsem-history-ranges" aria-label="负载趋势时间范围"><button type="button" data-hours="1" aria-pressed="false">1h</button><button type="button" data-hours="6" aria-pressed="true">6h</button><button type="button" data-hours="12" aria-pressed="false">12h</button><button type="button" data-hours="24" aria-pressed="false">24h</button></div></div>

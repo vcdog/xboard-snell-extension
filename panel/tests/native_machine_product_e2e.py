@@ -98,6 +98,9 @@ check(len(g)==1 and g[0]["id"]==14,"native group and synthetic billing allowlist
 check(snapshot(b)["version"]==5,"independent node configuration")
 check(all(n["native_machine_id"]==machine for n in admin("/snell/product/index")["nodes"] if n["node_id"] in (a,b)),
       "admin inventory identifies native Machine")
+node_row=next(n for n in admin("/snell/product/index")["nodes"] if n["node_id"]==a)
+check(node_row["public_port"]==str(node_row["port"]) and node_row["traffic_upload"].isdigit() and node_row["traffic_download"].isdigit() and node_row["machine_admission_enabled"] is True and "sort" in node_row and "token" not in node_row,
+      "R4 unified node catalog exposes native counter and endpoint metadata without credentials")
 check(admin("/server/machine/nodes?machine_id="+str(machine))["data"]==[],
       "ordinary machine dispatcher has no extension bindings")
 report={"node_id":a,"report_id":secrets.token_hex(16),"rows":[{"user_id":14,"upload":1,"download":1}],

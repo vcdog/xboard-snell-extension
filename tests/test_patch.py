@@ -221,6 +221,8 @@ class TestPatch(unittest.TestCase):
         self.assertIn("@include('snell-extension.machine')",(self.root/'resources/views/admin.blade.php').read_text())
         self.assertTrue((self.root/'resources/views/snell-extension/machine.blade.php').is_file())
         self.assertTrue((self.root/'public/snell-extension/machine.js').is_file())
+        self.assertIn("@include('snell-extension.node')",(self.root/'resources/views/admin.blade.php').read_text())
+        self.assertTrue((self.root/'public/snell-extension/node.js').is_file())
         self.assertIn('NativeMachineAdmin::save',(self.root/'app/Http/Controllers/V2/Admin/Server/MachineController.php').read_text())
         self.assertIn('/snell/product/machine/status',(self.root/'app/Http/Routes/V2/AdminRoute.php').read_text())
         reset=(self.root/'app/Services/TrafficResetService.php').read_text()

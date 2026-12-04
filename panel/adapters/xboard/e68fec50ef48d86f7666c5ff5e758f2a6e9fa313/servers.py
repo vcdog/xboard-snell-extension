@@ -43,4 +43,7 @@ def apply(patch):
     @if(filter_var(config('snell-extension.native_machine_integration', false), FILTER_VALIDATE_BOOLEAN) && filter_var(config('snell-extension.native_machine_ui_preview', false), FILTER_VALIDATE_BOOLEAN))
       @include('snell-extension.machine')
     @endif
+    @if(filter_var(config('snell-extension.native_machine_integration', false), FILTER_VALIDATE_BOOLEAN) && filter_var(config('snell-extension.native_node_ui_preview', false), FILTER_VALIDATE_BOOLEAN))
+      @include('snell-extension.node')
+    @endif
   @endif''')])

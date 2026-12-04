@@ -249,6 +249,10 @@
     }
     function renderDetail(m,s,nodes){
         $('detail-title').textContent=String(m.name);$('sid').textContent='SID:'+positive(m.id);
+        const unified=!!document.getElementById('xse-node-preview');
+        $('add-node').href=unified?'#/server/manage?xse-preview=1&machine='+positive(m.id)+'&create=1':'#/server/machine?xse-native=1';
+        $('manage-nodes').href=unified?'#/server/manage?xse-preview=1&machine='+positive(m.id):'#/server/manage';
+        $('add-node-note').textContent=unified?'新增节点时已选定当前服务器；原生协议仍使用原生表单。':'新增节点暂返回原生页面，请选择当前 SID 的服务器。';
         const online=!!s.machine_active&&Number(s.native_last_seen_at)>0&&Date.now()/1000-Number(s.native_last_seen_at)<=120;
         $('online').textContent=!s.machine_active?'已禁用':online?'在线':'离线';$('online').dataset.state=online?'online':'offline';
         $('detail-state').textContent='服务器 '+(s.machine_active?'启用':'禁用')+' · Snell 扩展 '+(s.snell_enabled?'启用':'关闭');
