@@ -176,6 +176,21 @@ async function main(){
         assert.equal(await page.locator('#xsem-cpu').textContent(),'0.0%');
         assert.match(await page.locator('#xsem-mem').textContent(),/256.00 MB/);
         assert.match(await page.locator('#xsem-snell-host').textContent(),/暂无有效/);
+        const now=Math.floor(Date.now()/1000);
+        states.get(7).snell_load={cpu_basis_points:1250,mem_used:512*1024**2,mem_total:1024**3,disk_used:2*1024**3,disk_total:12*1024**3,
+            component_cpu_basis_points:null,component_rss_bytes:32*1024**2,child_processes:1,observed_at:now,report_interval:60,cache_ttl:300};
+        const nativeLoad=machines.get(7).load_status;
+        machines.get(7).load_status={...nativeLoad,updated_at:now-600};
+        await page.locator('#xsem-detail-refresh').click();await idle();
+        assert.equal(await page.locator('#xsem-cpu').textContent(),'12.5%');
+        assert.match(await page.locator('#xsem-load-freshness').textContent(),/Snell 主机采样/);
+        assert.match(await page.locator('#xsem-snell-component').textContent(),/CPU —.*32.00 MB.*子进程 1/);
+        machines.get(7).load_status={...nativeLoad,updated_at:now};
+        await page.locator('#xsem-detail-refresh').click();await idle();
+        assert.equal(await page.locator('#xsem-cpu').textContent(),'0.0%');
+        assert.match(await page.locator('#xsem-load-freshness').textContent(),/原生主机采样/);
+        delete states.get(7).snell_load;
+        await page.locator('#xsem-detail-refresh').click();await idle();
         assert.match(await page.locator('#xsem-net').textContent(),/1.00 KB\/s/);
         assert.equal(await page.locator('#xsem-history-chart svg').count(),1);
         await page.locator('#xsem-history-ranges button[data-hours="24"]').click();
@@ -197,6 +212,13 @@ async function main(){
         assert.equal(await page.locator('#xsem-maint-finish').isDisabled(),true);
         await page.locator('#xsem-maint-cancel').click();await waitText('xsem-notice','维护已取消');await idle();
         assert.equal(states.get(7).maintenance,null);assert.equal(states.get(7).admission_available,true);
+        states.get(7).maintenance={id:2,action:'policy',state:'ready',proof_fresh:true,node_ids:[102],source_node_id:102,
+            policy_before:{rate:'1.00',transfer_enable:'0',rate_time_enable:false,rate_time_ranges:[]},
+            policy_after:{rate:'2.00',transfer_enable:'1024',rate_time_enable:true,rate_time_ranges:[{start:'00:00',end:'23:59',rate:'3.00'}]}};
+        await page.locator('#xsem-detail-refresh').click();await idle();
+        assert.match(await page.locator('#xsem-maintenance-note').textContent(),/原策略：倍率 1.00.*新策略：倍率 2.00.*00:00-23:59:3.00/);
+        assert.equal(await page.locator('#xsem-maint-finish').textContent(),'确认应用新计费策略');
+        await page.locator('#xsem-maint-cancel').click();await waitText('xsem-notice','维护已取消');await idle();
         await page.locator('#xsem-associate').click();await page.locator('#xsem-associate-box').waitFor({state:'visible'});await idle();
         await page.locator('#xsem-associate-select').selectOption('103');
         await page.locator('#xsem-associate-save').click();await waitText('xsem-notice','节点已关联');await idle();

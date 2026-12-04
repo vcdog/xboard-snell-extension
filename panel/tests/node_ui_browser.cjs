@@ -54,6 +54,11 @@ async function main(){
                 if(body.nodes.length!==all.length||body.nodes.some(e=>!all.some(n=>n.id===e.id&&n.type===e.type&&n.sort===e.sort&&n.revision===e.revision))){await send({},409);return;}
                 body.nodes.forEach((n,i)=>{all.find(x=>x.id===n.id).ref.sort=i+1;});await send({updated:all.length});return;
             }
+            if(api==='/snell/product/maintenance/begin'){
+                const n=snell.find(x=>x.node_id===body.source_node_id&&x.scope_id===body.scope_id&&x.revision===body.source_revision);
+                if(!n||n.state!=='enabled'||body.action!=='policy'){await send({},409);return;}
+                await send({id:99,state:'draining',policy_before:{rate:n.rate},policy_after:{rate:body.rate}});return;
+            }
             if(api==='/snell/product/metadata'){
                 const n=snell.find(x=>x.node_id===body.node_id&&x.scope_id===body.scope_id&&x.revision===body.revision);
                 if(!n||n.state==='retired'){await send({},409);return;}
@@ -181,6 +186,19 @@ async function main(){
         await page.getByRole('checkbox',{name:'选择节点 52',exact:true}).check();
         await page.locator('#xsen-batch').selectOption('snell-enable');await page.locator('#xsen-batch-run').click();await wait('xsen-notice','Snell 批量操作已完成');await idle();
         assert.equal(snell.find(n=>n.node_id===52).state,'enabled');
+        const priorRate=snell.find(n=>n.node_id===52).rate;
+        await row('Tagged copy').getByRole('button',{name:'安全计费变更',exact:true}).click();
+        await page.locator('#xsen-policy-editor').waitFor({state:'visible'});
+        await page.locator('#xsen-policy-form [name=rate]').fill('2.50');
+        await page.locator('#xsen-policy-form [name=transfer_enable]').fill('0');
+        await page.locator('#xsen-policy-form [name=rate_time_enable]').uncheck();
+        await page.locator('#xsen-policy-form [name=rate_time_ranges]').fill('');
+        await page.locator('#xsen-policy-form button[type=submit]').click();
+        await wait('xsen-notice','计费变更维护已启动');await idle();
+        const proposed=calls.find(c=>c.api==='/snell/product/maintenance/begin').body;
+        assert.equal(proposed.action,'policy');assert.equal(proposed.source_node_id,52);assert.equal(proposed.rate,'2.50');
+        assert.equal(proposed.transfer_enable,'0');assert.deepEqual(proposed.rate_time_ranges,[]);
+        assert.equal(snell.find(n=>n.node_id===52).rate,priorRate);
         assert.ok(calls.filter(c=>c.body!==null&&!c.api.startsWith('/snell/product/')).every(c=>['/server/manage/update','/server/manage/batchUpdate','/server/manage/resetTraffic','/server/manage/batchResetTraffic'].includes(c.api)&&(c.body.ids??[c.body.id]).every(id=>native.some(n=>n.id===id))));
         reject=true;await page.locator('#xsen-refresh').click();await wait('xsen-notice','权限不足');await idle();
         assert.equal(await page.locator('#xsen-rows tr').count(),0);
