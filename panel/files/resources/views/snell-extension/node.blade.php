@@ -10,12 +10,12 @@
       <label><span>服务器</span><select id="xsen-machine" aria-label="服务器"></select></label>
       <label><span>权限组</span><select id="xsen-group" aria-label="权限组"></select></label>
       <button id="xsen-refresh" type="button">刷新</button>
-      <select id="xsen-batch" aria-label="批量操作"><option value="">操作</option><option value="show">显示所选原生节点</option><option value="hide">隐藏所选原生节点</option></select><button id="xsen-batch-run" type="button">执行</button>
+      <select id="xsen-batch" aria-label="批量操作"><option value="">操作</option><option value="show">显示所选原生节点</option><option value="hide">隐藏所选原生节点</option><option value="enable">激活所选原生节点</option><option value="disable">停用所选原生节点</option><option value="reset">重置所选原生节点流量</option><option value="delete">删除所选独立原生节点</option></select><button id="xsen-batch-run" type="button">执行</button>
       <button id="xsen-sort-edit" type="button">编辑排序</button><a href="#/server/manage?xse-native=1">更多原生操作 ↗</a>
     </div>
     <div class="xsen-scroll"><table><thead><tr><th><input id="xsen-all" type="checkbox" aria-label="选择当前页全部"></th><th><button type="button" id="xsen-sort-id">节点ID ↕</button></th><th>显隐</th><th>节点</th><th>部署方式</th><th>地址</th><th>在线人数</th><th>倍率</th><th>权限组</th><th>流量使用</th><th>操作</th></tr></thead><tbody id="xsen-rows"></tbody></table></div>
     <footer class="xsen-toolbar xsen-footer"><span id="xsen-count"></span><label>每页显示<select id="xsen-size"><option>10</option><option>20</option><option selected>50</option><option>100</option><option>500</option></select></label><span id="xsen-page"></span><button id="xsen-first" type="button" aria-label="跳转到第一页">«</button><button id="xsen-prev" type="button" aria-label="上一页">‹</button><button id="xsen-next" type="button" aria-label="下一页">›</button><button id="xsen-last" type="button" aria-label="跳转到最后一页">»</button></footer>
-    <small>原生节点支持显隐及批量显隐；Snell 订阅发布与接入启停独立。混合批量操作禁止；完整原生编辑、复制、删除及流量重置仍使用原生页面。</small>
+    <small>原生节点支持显隐、批量启停及流量重置；独立原生节点支持复制与删除。Machine 关联节点须先解除关联再删除；Snell 发布、启停、退役使用独立接口，混合批量操作禁止。完整原生编辑仍使用原生页面。</small>
   </div>
   <section id="xsen-order-editor" hidden>
     <div class="xsen-head"><h3>编辑排序</h3><button id="xsen-order-cancel" type="button">取消</button></div>

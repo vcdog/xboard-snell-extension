@@ -21,7 +21,7 @@
     function normalize(native,snell){
         if(!Array.isArray(native)||!Array.isArray(snell))throw Error('节点列表格式异常');
         const seen=new Set();
-        return [...native.map(n=>({id:id(n.id),name:String(n.name??''),type:String(n.type??''),machine:n.machine_id==null||Number(n.machine_id)===0?null:id(n.machine_id),host:String(n.host??''),port:String(n.port??''),internal:String(n.server_port??''),groups:(Array.isArray(n.group_ids)?n.group_ids:[]).map(id),rate:String(n.rate??''),online:n.online??null,visible:!!n.show,traffic:traffic(n.u,n.d),extension:false,sort:n.sort})),
+        return [...native.map(n=>({id:id(n.id),name:String(n.name??''),type:String(n.type??''),machine:n.machine_id==null||Number(n.machine_id)===0?null:id(n.machine_id),host:String(n.host??''),port:String(n.port??''),internal:String(n.server_port??''),groups:(Array.isArray(n.group_ids)?n.group_ids:[]).map(id),rate:String(n.rate??''),online:n.online??null,visible:!!n.show,enabled:!!n.enabled,traffic:traffic(n.u,n.d),extension:false,sort:n.sort})),
             ...snell.map(n=>({id:id(n.node_id),name:String(n.name??''),type:'snell',machine:n.native_machine_id==null?null:id(n.native_machine_id),host:String(n.host??''),port:String(n.public_port??n.port??''),internal:String(n.port??''),groups:(n.group_ids??[]).map(id),rate:String(n.rate??''),online:null,visible:!!n.published,traffic:traffic(n.traffic_upload,n.traffic_download),extension:true,sort:n.sort,product:n}))].map(n=>{
                 if(seen.has(n.id)||(!n.extension&&n.type==='snell'))throw Error('原生与 Snell 节点身份冲突');
                 seen.add(n.id);return n;
@@ -132,7 +132,12 @@
             cell(tr,n.online===null?'—':n.online);cell(tr,n.rate?Number(n.rate).toFixed(2)+' x':'—');
             const group=cell(tr,'');for(const gid of n.groups)chip(group,groups.find(g=>Number(g.id)===gid)?.name??('#'+gid));
             cell(tr,n.traffic);const actions=cell(tr,'');
-            if(!n.extension){const a=document.createElement('a');a.href=NATIVE;a.textContent='原生操作 ↗';actions.append(a);}
+            if(!n.extension){
+                const a=document.createElement('a');a.href=NATIVE;a.textContent='原生编辑 ↗';actions.append(a);
+                button(actions,n.enabled?'停用':'激活',()=>nativeOperation(n,n.enabled?'disable':'enable'));
+                button(actions,'重置流量',()=>nativeOperation(n,'reset'));
+                if(n.machine===null){button(actions,'复制',()=>nativeOperation(n,'copy'));button(actions,'删除',()=>nativeOperation(n,'delete'));}
+            }
             else{
                 const p=n.product;
                 if(p.state==='draft')button(actions,'编辑',()=>openEditor(n));
@@ -184,16 +189,35 @@
         if(r.status!=='success'||r.data!==true)throw Error('原生显隐操作失败');
         await refresh();notice('节点显隐已更新');
     }
+    const nativeLabels={show:'显示',hide:'隐藏',enable:'激活',disable:'停用',reset:'重置流量',delete:'删除',copy:'复制'};
+    async function nativeOperation(n,action){
+        if(n.extension||!['enable','disable','reset','delete','copy'].includes(action))throw Error('请选择原生节点操作');
+        if(!window.confirm(nativeLabels[action]+'原生节点 #'+n.id+'？'+(action==='reset'?'仅清零原生节点流量计数，不重置用户额度。':action==='delete'?'删除不可撤销。':'')))return;
+        const current=(await native('/server/manage/getNodes')).find(row=>Number(row.id)===n.id&&row.type!=='snell');
+        if(!current||!!current.enabled!==n.enabled||(current.machine_id==null?null:Number(current.machine_id))!==n.machine)throw Error('节点状态已变化，请刷新');
+        if(['delete','copy'].includes(action)&&n.machine!==null)throw Error('请先解除服务器关联');
+        const route={enable:'update',disable:'update',reset:'resetTraffic',delete:'drop',copy:'copy'}[action],data={id:n.id};
+        if(action==='enable'||action==='disable')data.enabled=action==='enable';
+        const r=await request('/server/manage/'+route,data);
+        if(r.status!=='success'||r.data!==true)throw Error('原生节点操作失败');
+        await refresh();notice('原生节点操作已完成');
+    }
     async function batchVisibility(){
         const action=$('batch').value;
-        if(!['show','hide'].includes(action))throw Error('请选择批量操作');
-        const ids=nativeSelection(rows,selection);
-        if(!window.confirm((action==='show'?'显示':'隐藏')+'所选 '+ids.length+' 个原生节点？'))return;
+        if(!['show','hide','enable','disable','reset','delete'].includes(action))throw Error('请选择批量操作');
+        const ids=nativeSelection(rows,selection),chosen=rows.filter(n=>ids.includes(n.id));
+        if(action==='delete'&&chosen.some(n=>n.machine!==null))throw Error('请先解除所选节点的服务器关联');
+        if(!window.confirm(nativeLabels[action]+'所选 '+ids.length+' 个原生节点？'+(action==='reset'?'仅清零节点流量计数，不重置用户额度。':action==='delete'?'删除不可撤销。':'')))return;
         const current=await native('/server/manage/getNodes');
-        if(ids.some(k=>!current.some(n=>Number(n.id)===k&&n.type!=='snell')))throw Error('节点目录已变化，请刷新');
-        const r=await request('/server/manage/batchUpdate',{ids,show:action==='show'?1:0});
-        if(r.status!=='success'||r.data!==true)throw Error('原生批量显隐失败');
-        selection.clear();await refresh();notice('批量显隐已更新');
+        if(chosen.some(n=>!current.some(row=>Number(row.id)===n.id&&row.type!=='snell'&&
+            (row.machine_id==null?null:Number(row.machine_id))===n.machine)))throw Error('节点目录已变化，请刷新');
+        const data={ids};let route='batchUpdate';
+        if(action==='show'||action==='hide')data.show=action==='show'?1:0;
+        else if(action==='enable'||action==='disable')data.enabled=action==='enable';
+        else route=action==='reset'?'batchResetTraffic':'batchDelete';
+        const r=await request('/server/manage/'+route,data);
+        if(r.status!=='success'||r.data!==true)throw Error('原生批量操作失败');
+        selection.clear();await refresh();notice(action==='show'||action==='hide'?'批量显隐已更新':'原生批量操作已完成');
     }
     function configureType(){
         const isSnell=form.elements.type.value==='snell';$('native-form').hidden=isSnell;$('snell-fields').hidden=!isSnell;

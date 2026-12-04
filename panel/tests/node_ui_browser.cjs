@@ -34,7 +34,19 @@ async function main(){
             if(api==='/server/manage/update'||api==='/server/manage/batchUpdate'){
                 const ids=body.ids??[body.id];
                 if(ids.some(id=>!native.some(n=>n.id===id))){await send({},422);return;}
-                for(const n of native.filter(n=>ids.includes(n.id)))n.show=!!body.show;
+                for(const n of native.filter(n=>ids.includes(n.id))){if('show' in body)n.show=!!body.show;if('enabled' in body)n.enabled=!!body.enabled;}
+                await send({status:'success',data:true});return;
+            }
+            if(['/server/manage/resetTraffic','/server/manage/batchResetTraffic','/server/manage/drop','/server/manage/batchDelete','/server/manage/copy'].includes(api)){
+                const ids=body.ids??[body.id];
+                if(ids.some(id=>!native.some(n=>n.id===id))){await send({},422);return;}
+                if(api.endsWith('copy')){
+                    const n=native.find(n=>n.id===body.id);
+                    if(n.machine_id!==null){await send({},409);return;}
+                    native.push({...n,id:39,show:false,u:0,d:0});
+                }else if(api.endsWith('drop')||api.endsWith('batchDelete')){
+                    for(let i=native.length-1;i>=0;i--)if(ids.includes(native[i].id))native.splice(i,1);
+                }else for(const n of native.filter(n=>ids.includes(n.id))){n.u=0;n.d=0;}
                 await send({status:'success',data:true});return;
             }
             if(api==='/snell/product/sort'){
@@ -87,6 +99,15 @@ async function main(){
         await page.getByRole('checkbox',{name:'选择节点 38',exact:true}).check();
         await page.locator('#xsen-batch-run').click();await wait('xsen-notice','批量显隐已更新');await idle();
         assert.equal(native.every(n=>n.show),true);
+        await row('Native VLESS').getByRole('button',{name:'激活',exact:true}).click();await wait('xsen-notice','原生节点操作已完成');await idle();
+        assert.equal(native[0].enabled,true);
+        await page.getByRole('checkbox',{name:'选择节点 37',exact:true}).check();
+        await page.locator('#xsen-batch').selectOption('reset');await page.locator('#xsen-batch-run').click();await wait('xsen-notice','原生批量操作已完成');await idle();
+        assert.equal(native[0].u,0);assert.equal(native[0].d,0);assert.equal(snell[0].traffic_upload,'1024');
+        await page.getByRole('checkbox',{name:'选择节点 37',exact:true}).check();
+        await page.locator('#xsen-batch').selectOption('delete');await page.locator('#xsen-batch-run').click();await wait('xsen-notice','解除');await idle();
+        assert.equal(calls.some(c=>c.api==='/server/manage/batchDelete'),false);
+        await page.getByRole('checkbox',{name:'选择节点 37',exact:true}).uncheck();
         await page.locator('#xsen-sort-edit').click();await page.locator('#xsen-order-editor').waitFor({state:'visible'});await idle();
         await page.locator('#xsen-order-rows tr').filter({hasText:'Existing Snell'}).getByRole('button',{name:'上移'}).click();
         await page.locator('#xsen-order-save').click();await wait('xsen-notice','排序已保存');await idle();
@@ -122,7 +143,7 @@ async function main(){
         await row('Renamed Snell fixture').getByRole('button',{name:'停止'}).click();await wait('xsen-notice','节点配置已更新');await idle();
         await row('Renamed Snell fixture').getByRole('button',{name:'退役'}).click();await wait('xsen-notice','节点配置已更新');await idle();
         assert.equal(snell.find(n=>n.node_id===51).state,'retired');
-        assert.ok(calls.filter(c=>c.body!==null&&!c.api.startsWith('/snell/product/')).every(c=>['/server/manage/update','/server/manage/batchUpdate'].includes(c.api)&&(c.body.ids??[c.body.id]).every(id=>native.some(n=>n.id===id))));
+        assert.ok(calls.filter(c=>c.body!==null&&!c.api.startsWith('/snell/product/')).every(c=>['/server/manage/update','/server/manage/batchUpdate','/server/manage/resetTraffic','/server/manage/batchResetTraffic'].includes(c.api)&&(c.body.ids??[c.body.id]).every(id=>native.some(n=>n.id===id))));
         reject=true;await page.locator('#xsen-refresh').click();await wait('xsen-notice','权限不足');await idle();
         assert.equal(await page.locator('#xsen-rows tr').count(),0);
         await page.locator('#xsen-native').click();await page.locator('#xse-node-preview').waitFor({state:'hidden'});

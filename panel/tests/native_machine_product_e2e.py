@@ -276,9 +276,21 @@ link={"machine_id":lid,"node_id":ordinary,"action":"attach","expected_enabled":F
 call(ADMIN+linkpath,fixture["ordinary_token"],link,403)
 admin(linkpath,dict(link,node_id=reserved),404)
 admin(linkpath,dict(link,node_id=conflicting),409)
+# Original React endpoints cannot bypass the same reservation.
+admin("/server/manage/update",{"id":conflicting,"machine_id":lid},409)
+admin("/server/manage/batchUpdate",{"ids":[conflicting],"machine_id":lid},409)
+admin("/server/manage/save",{"name":"R4 conflicting native create","type":"vless","host":"native-conflict.example.invalid",
+    "port":"48221","server_port":48221,"rate":1,"show":False,"enabled":False,"machine_id":lid,
+    "group_ids":[16],"protocol_settings":{"tls":0,"network":"tcp"}},409)
 admin(linkpath,dict(link,expected_enabled=True),409)
 check(admin(linkpath,link)["machine_id"]==lid,"R4 native association uses locked Machine and scope")
 admin(linkpath,link,409)
+admin("/server/manage/copy",{"id":ordinary},409)
+admin("/server/manage/save",{"id":ordinary,"name":"R4 attach native","type":"vless","host":"native-link.example.invalid",
+    "port":"48221","server_port":48221,"rate":1,"show":False,"enabled":False,
+    "machine_id":lid,"group_ids":[16],"protocol_settings":{"tls":0,"network":"tcp"}},409)
+check(next(n for n in admin("/server/manage/getNodes")["data"] if n["id"]==ordinary)["server_port"] in (48222,"48222"),
+      "R4 native fallback rejects conflicting endpoint without mutation")
 admin("/server/machine/drop",{"id":lid},409)
 check(admin(linkpath,dict(link,action="detach"))["machine_id"] is None,"R4 native detach compare-and-set")
 admin(linkpath,dict(link,action="detach"),409)
@@ -313,6 +325,13 @@ admin(copy_path,move,409)
 admin("/snell/product/state",{"scope_id":ts,"node_id":copied["node_id"],"revision":1,"action":"enable"})
 admin(copy_path,dict(move,source_scope_id=ts,source_node_id=copied["node_id"],source_revision=2,scope_id=ss,port=48204),409)
 check(lookup(copied["node_id"])["state"]=="enabled","R4 activated source cannot be relocated")
+active_copy=admin(copy_path,dict(move,source_scope_id=ts,source_node_id=copied["node_id"],source_revision=2,
+    scope_id=ss,port=48204,name="R4 active source copy",relocate_draft=False))
+admin("/snell/product/state",{"scope_id":ss,"node_id":active_copy["node_id"],"revision":1,"action":"enable"})
+left=call(NODE+"/snapshot",dst["snell"]["token"],{"node_id":copied["node_id"],"nonce":secrets.token_hex(16),"billing":True})
+right=call(NODE+"/snapshot",src["snell"]["token"],{"node_id":active_copy["node_id"],"nonce":secrets.token_hex(16),"billing":True})
+check(left["derivation_key"]!=right["derivation_key"] and left["node_id"]!=right["node_id"] and
+      lookup(copied["node_id"])["state"]=="enabled","R4 activated source copy uses independent derivation credentials")
 # Verify per-operation and per-scope Redis limiter isolation on a disposable Machine.
 machine2=admin("/server/machine/save",{"name":"isolated rate limit Machine"})["data"]["id"]
 scope2=admin("/snell/product/scope/create",{"name":"rate-limit isolation","kind":"machine","native_machine_id":machine2})
