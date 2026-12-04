@@ -70,7 +70,7 @@ final class NativeProductController
             ->where('n.type','snell')->where('b.node_id','>',(int)($v['after']??0))->orderBy('b.node_id')->limit($limit+1)
             ->get(['b.node_id','b.scope_id','b.enabled','b.billing_enabled','b.product_revision','b.product_activated_at',
                 'b.product_retired_at','b.product_ingress','b.product_publish','b.product_ready_at','s.enabled as scope_enabled','s.last_seen','s.native_machine_id','n.name','n.host','n.server_port','n.group_ids',
-                'n.rate','n.protocol_settings','n.port as public_port','n.sort','n.u','n.d','s.machine_admission_enabled',
+                'n.rate','n.protocol_settings','n.port as public_port','n.sort','n.u','n.d','n.tags','s.machine_admission_enabled',
                 'ur.sequence as usage_sequence','ur.baseline_upload','ur.baseline_download','ur.recorded_at as usage_reset_at']);
         $more=$rows->count()>$limit;
         $rows=$rows->take($limit)->map(function($row){
@@ -83,6 +83,7 @@ final class NativeProductController
                 'usage_baseline_upload'=>(string)($row->baseline_upload??0),'usage_baseline_download'=>(string)($row->baseline_download??0),
                 'machine_admission_enabled'=>(bool)$row->machine_admission_enabled,
                 'group_ids'=>array_map('intval',$groups??[]),'rate'=>(string)$row->rate,
+                'tags'=>json_decode($row->tags??'[]',true,512,JSON_THROW_ON_ERROR)??[],
                 'version'=>(int)$settings['version'],'mode'=>(string)$settings['mode'],
                 'revision'=>(int)$row->product_revision,'state'=>$row->product_retired_at?'retired':($row->enabled?'enabled':($row->product_activated_at?'stopped':'draft')),
                 'scope_enabled'=>(bool)$row->scope_enabled,'last_snapshot_at'=>(int)$row->last_seen,
@@ -219,13 +220,58 @@ final class NativeProductController
             return self::reply(['node_id'=>(int)$n->id,'revision'=>$revision,'publication_enabled'=>$publish]);
         },3);
     }
+    /** Metadata-only edit after activation. No endpoint, entitlement or rate changes. */
+    public function metadata(Request $r) {
+        self::gate();
+        $v=$r->validate(['scope_id'=>'required|integer|min:1','node_id'=>'required|integer|min:1','revision'=>'required|integer|min:1',
+            'name'=>'required|string|max:100','tags'=>'present|array|max:20','tags.*'=>'required|string|max:32|distinct']);
+        abort_if(trim($v['name'])!==$v['name']||preg_match('/[\x00-\x1f\x7f,=\[\]]/u',$v['name']),422,'Invalid name');
+        foreach($v['tags'] as $tag)abort_if(trim($tag)!==$tag||preg_match('/[\x00-\x1f\x7f]/u',$tag),422,'Invalid tag');
+        return DB::transaction(function()use($v){
+            [$s,$b,$n]=self::locked($v);
+            // Reviewed traffic plugins may depend on name/tags. Never change
+            // their input while historical grant semantics could be affected.
+            try{$policy=NativeCompatibleRate::policy($n);}catch(\DomainException $e){abort(409,'Billing policy unavailable');}
+            abort_if($b->product_activated_at&&$policy['filters'],409,'Used node metadata with traffic filters requires drain/review');
+            $n->name=$v['name'];$n->tags=array_values($v['tags']);$n->saveQuietly();
+            DB::table('xse_native_nodes')->where('node_id',$n->id)->increment('product_revision');
+            return self::reply(['node_id'=>(int)$n->id,'revision'=>(int)$b->product_revision+1,'metadata_only'=>true]);
+        },3);
+    }
+
+    /** All-or-nothing, scope-ordered batch; reuse the exact single-node state gate. */
+    public function batchState(Request $r) {
+        self::gate();
+        $v=$r->validate(['action'=>'required|in:enable,stop,retire','nodes'=>'required|array|min:1|max:100',
+            'nodes.*'=>'required|array:scope_id,node_id,revision','nodes.*.scope_id'=>'required|integer|min:1',
+            'nodes.*.node_id'=>'required|integer|min:1|distinct','nodes.*.revision'=>'required|integer|min:1']);
+        return DB::transaction(function()use($v){
+            $nodes=$v['nodes'];
+            usort($nodes,fn($a,$b)=>((int)$a['scope_id']<=>(int)$b['scope_id'])?:((int)$a['node_id']<=>(int)$b['node_id']));
+            // Lock every participating scope first to serialize against copies.
+            $ids=array_values(array_unique(array_map(fn($n)=>(int)$n['scope_id'],$nodes)));
+            foreach($ids as $id)abort_unless(DB::table('xse_native_scopes')->where('id',$id)->lockForUpdate()->first(['id']),404);
+            $results=[];
+            foreach($nodes as $entry){
+                [$s,$b,$n]=self::locked($entry);
+                $results[]=self::stateLocked($s,$b,$n,$v['action']);
+            }
+            return self::reply(['updated'=>count($results),'nodes'=>$results]);
+        },3);
+    }
+
     public function state(Request $r) {
         self::gate();
         $v=$r->validate(['scope_id'=>'required|integer|min:1','node_id'=>'required|integer|min:1','revision'=>'required|integer|min:1',
             'action'=>'required|in:enable,stop,retire']);
         return DB::transaction(function()use($v){
             [$s,$b,$n]=self::locked($v);
-            $action=$v['action'];$change=['product_revision'=>(int)$b->product_revision+1];
+            return self::reply(self::stateLocked($s,$b,$n,$v['action']));
+        },3);
+    }
+
+    private static function stateLocked(object $s,object $b,Server $n,string $action): array {
+            $change=['product_revision'=>(int)$b->product_revision+1];
             if($action==='enable'){
                 if($b->product_ingress??false)abort_unless(NativeProductIngress::enabled(),409,'Restricted ingress disabled');
                 if(NativeProductMachine::id($s)!==null)
@@ -253,7 +299,6 @@ final class NativeProductController
                 }else $state=$b->product_activated_at?'stopped':'draft';
             }
             DB::table('xse_native_nodes')->where('node_id',$n->id)->update($change);
-            return self::reply(['node_id'=>(int)$n->id,'revision'=>$change['product_revision'],'state'=>$state,'published'=>false]);
-        },3);
+            return ['node_id'=>(int)$n->id,'revision'=>$change['product_revision'],'state'=>$state,'published'=>false];
     }
 }

@@ -10,7 +10,7 @@
       <label><span>服务器</span><select id="xsen-machine" aria-label="服务器"></select></label>
       <label><span>权限组</span><select id="xsen-group" aria-label="权限组"></select></label>
       <button id="xsen-refresh" type="button">刷新</button>
-      <select id="xsen-batch" aria-label="批量操作"><option value="">操作</option><option value="show">显示所选原生节点</option><option value="hide">隐藏所选原生节点</option><option value="enable">激活所选原生节点</option><option value="disable">停用所选原生节点</option><option value="reset">重置所选原生节点流量</option><option value="delete">删除所选独立原生节点</option></select><button id="xsen-batch-run" type="button">执行</button>
+      <select id="xsen-batch" aria-label="批量操作"><option value="">操作</option><option value="show">显示所选原生节点</option><option value="hide">隐藏所选原生节点</option><option value="enable">激活所选原生节点</option><option value="disable">停用所选原生节点</option><option value="reset">重置所选原生节点流量</option><option value="delete">删除所选独立原生节点</option><option value="snell-enable">启用所选 Snell 节点</option><option value="snell-stop">停止所选 Snell 节点</option><option value="snell-retire">退役所选 Snell 节点</option></select><button id="xsen-batch-run" type="button">执行</button>
       <button id="xsen-sort-edit" type="button">编辑排序</button><a href="#/server/manage?xse-native=1">更多原生操作 ↗</a>
     </div>
     <div class="xsen-scroll"><table><thead><tr><th><input id="xsen-all" type="checkbox" aria-label="选择当前页全部"></th><th><button type="button" id="xsen-sort-id">节点ID ↕</button></th><th>显隐</th><th>节点</th><th>部署方式</th><th>地址</th><th>在线人数</th><th>倍率</th><th>权限组</th><th>流量使用</th><th>操作</th></tr></thead><tbody id="xsen-rows"></tbody></table></div>
@@ -22,6 +22,15 @@
     <p>调整全部未退役节点的统一顺序，不受当前筛选和分页影响；只修改展示排序，不改变显隐、接入或计费。</p>
     <div class="xsen-scroll"><table><thead><tr><th>顺序</th><th>节点</th><th>类型</th><th>操作</th></tr></thead><tbody id="xsen-order-rows"></tbody></table></div>
     <div class="xsen-actions"><button id="xsen-order-save" type="button" class="xsen-primary">保存排序</button></div>
+  </section>
+  <section id="xsen-meta-editor" hidden>
+    <div class="xsen-head"><h3>编辑节点名称及标签</h3><button id="xsen-meta-cancel" type="button">取消</button></div>
+    <p>仅修改展示信息，不改变接入、权限组、倍率、协议、端口或计费。使用流量插件的已激活节点需额外审核。</p>
+    <form id="xsen-meta-form" autocomplete="off">
+      <label>节点名称<input name="name" required maxlength="100"></label>
+      <label>标签（每行一个，最多 20 个）<textarea name="tags" rows="5" maxlength="660"></textarea></label>
+      <button type="submit" class="xsen-primary">保存</button>
+    </form>
   </section>
   <section id="xsen-editor" hidden>
     <div class="xsen-head"><h3 id="xsen-editor-title">添加节点</h3><button id="xsen-cancel" type="button">取消</button></div>

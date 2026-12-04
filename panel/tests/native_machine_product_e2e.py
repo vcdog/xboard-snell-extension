@@ -346,6 +346,30 @@ left=call(NODE+"/snapshot",dst["snell"]["token"],{"node_id":copied["node_id"],"n
 right=call(NODE+"/snapshot",src["snell"]["token"],{"node_id":active_copy["node_id"],"nonce":secrets.token_hex(16),"billing":True})
 check(left["derivation_key"]!=right["derivation_key"] and left["node_id"]!=right["node_id"] and
       lookup(copied["node_id"])["state"]=="enabled","R4 activated source copy uses independent derivation credentials")
+# R4.6 atomic bulk state and safe metadata editing, using isolated copy nodes.
+batchpath="/snell/product/state/batch"
+first=lookup(copied["node_id"]);second=lookup(active_copy["node_id"])
+items=[{"scope_id":n["scope_id"],"node_id":n["node_id"],"revision":n["revision"]} for n in (first,second)]
+call(ADMIN+batchpath,fixture["ordinary_token"],{"action":"stop","nodes":items},403)
+bad=[dict(x) for x in items];bad[-1]["revision"]+=1
+admin(batchpath,{"action":"stop","nodes":bad},409)
+check(lookup(first["node_id"])["state"]=="enabled" and lookup(second["node_id"])["state"]=="enabled","R4 batch stale revision rolls back every node")
+admin(batchpath,{"action":"retire","nodes":items},409)
+check(admin(batchpath,{"action":"stop","nodes":items})["updated"]==2,"R4 cross-Machine batch stop")
+check(lookup(first["node_id"])["state"]=="stopped" and lookup(second["node_id"])["state"]=="stopped","R4 stopped nodes retain distinct scopes")
+stopped=lookup(first["node_id"])
+meta={"scope_id":stopped["scope_id"],"node_id":stopped["node_id"],"revision":stopped["revision"],"name":"R4 renamed used node","tags":["UAT","Snell"]}
+call(ADMIN+"/snell/product/metadata",fixture["ordinary_token"],meta,403)
+admin("/snell/product/metadata",dict(meta,revision=meta["revision"]+1),409)
+check(admin("/snell/product/metadata",dict(meta,rate=99,group_ids=[17],port=1234))["metadata_only"],"R4 used node metadata update")
+edited=lookup(first["node_id"])
+check(edited["tags"]==["UAT","Snell"] and edited["rate"]==stopped["rate"] and edited["port"]==stopped["port"] and edited["group_ids"]==stopped["group_ids"] and edited["traffic_upload"]==stopped["traffic_upload"],"R4 metadata cannot mutate billing or endpoint")
+items=[{"scope_id":n["scope_id"],"node_id":n["node_id"],"revision":n["revision"]} for n in (edited,lookup(second["node_id"]))]
+check(admin(batchpath,{"action":"enable","nodes":items})["updated"]==2,"R4 batch reactivation")
+items=[dict(x,revision=x["revision"]+1) for x in items]
+admin(batchpath,{"action":"stop","nodes":items})
+items=[dict(x,revision=x["revision"]+1) for x in items]
+check(admin(batchpath,{"action":"retire","nodes":items})["updated"]==2 and lookup(first["node_id"])["state"]=="retired","R4 batch retirement keeps tombstones")
 # Verify per-operation and per-scope Redis limiter isolation on a disposable Machine.
 machine2=admin("/server/machine/save",{"name":"isolated rate limit Machine"})["data"]["id"]
 scope2=admin("/snell/product/scope/create",{"name":"rate-limit isolation","kind":"machine","native_machine_id":machine2})

@@ -65,7 +65,7 @@
     const dialog=document.getElementById('xse-node-preview');
     if(!dialog||location.origin!==ORIGIN)return;
     const $=n=>document.getElementById('xsen-'+n),form=$('form');
-    let epoch=0,abort=null,busy=false,rows=[],machines=[],groups=[],scopes=[],page=1,sort=0,selection=new Set(),editing=null,copying=null,relocating=false,order=[];
+    let epoch=0,abort=null,busy=false,rows=[],machines=[],groups=[],scopes=[],page=1,sort=0,selection=new Set(),editing=null,copying=null,relocating=false,metadata=null,order=[];
     const live=()=>dialog.open&&parseRoute(location.origin,location.hash)!==null;
     const notice=s=>{$('notice').textContent=s;};
     async function request(route,data){
@@ -132,6 +132,7 @@
             }else toggle.addEventListener('change',()=>{toggle.checked=n.visible;task(()=>setNativeVisibility(n));});
             visibility.prepend(toggle);
             const name=cell(tr,n.name);chip(name,n.type==='snell'?'Snell V'+n.product.version:n.type);
+            if(n.extension)for(const tag of n.product.tags??[])chip(name,tag);
             const m=machines.find(m=>Number(m.id)===n.machine);
             const deployment=cell(tr,n.machine===null?'独立部署':m?.name??('SID:'+n.machine+'（记录不存在）'));
             if(n.extension){secondary(deployment,'xboard-node-snell');secondary(deployment,n.product.machine_admission_enabled===false?'接入关闭':'Scope '+n.product.scope_id);}
@@ -151,6 +152,7 @@
             else{
                 const p=n.product;
                 if(p.state==='draft')button(actions,'编辑',()=>openEditor(n));
+                if(p.state!=='retired')button(actions,'名称及标签',()=>openMetadata(n));
                 if(p.state!=='retired'&&Number.isSafeInteger(p.usage_reset_sequence)&&!n.usage?.conflict)button(actions,'重置统计',()=>resetUsage(n));
                 if(n.machine!==null&&!p.ingress_preview&&p.state!=='retired'){
                     button(actions,'复制',()=>openCopy(n,false));
@@ -168,7 +170,7 @@
         const {result,shown}=selectedRows();$('count').textContent='已选择 '+selection.size+' 项，共 '+result.length+' 项';
         $('all').checked=shown.length>0&&shown.every(n=>selection.has(n.id));$('all').indeterminate=shown.some(n=>selection.has(n.id))&&!$('all').checked;
     }
-    function resetEditor(){editing=null;copying=null;relocating=false;form.reset();$('editor').hidden=true;$('list').hidden=false;$('copy-note').hidden=true;}
+    function resetEditor(){closeMetadata();editing=null;copying=null;relocating=false;form.reset();$('editor').hidden=true;$('list').hidden=false;$('copy-note').hidden=true;}
     function closeOrder(){order=[];$('order-editor').hidden=true;$('order-rows').replaceChildren();$('list').hidden=false;}
     function renderOrder(){
         const body=$('order-rows');body.replaceChildren();
@@ -215,6 +217,7 @@
     }
     async function batchVisibility(){
         const action=$('batch').value;
+        if(action.startsWith('snell-'))return batchSnell(action.slice(6));
         if(!['show','hide','enable','disable','reset','delete'].includes(action))throw Error('请选择批量操作');
         const ids=nativeSelection(rows,selection),chosen=rows.filter(n=>ids.includes(n.id));
         if(action==='delete'&&chosen.some(n=>n.machine!==null))throw Error('请先解除所选节点的服务器关联');
@@ -230,6 +233,34 @@
         if(r.status!=='success'||r.data!==true)throw Error('原生批量操作失败');
         selection.clear();await refresh();notice(action==='show'||action==='hide'?'批量显隐已更新':'原生批量操作已完成');
     }
+    async function batchSnell(action){
+        const chosen=[...selection].map(k=>rows.find(n=>n.id===k));
+        if(!['enable','stop','retire'].includes(action)||!chosen.length||chosen.length>100||
+            chosen.some(n=>!n?.extension||n.product.state==='retired'||(action==='retire'&&n.product.state==='enabled')))
+            throw Error('请选择 1–100 个符合条件的 Snell 节点；退役前必须停止，不允许混合批量操作');
+        if(!window.confirm(({enable:'启用',stop:'停止',retire:'退役'}[action])+' '+chosen.length+' 个 Snell 节点？全部成功或全部回滚，退役不代表结算完成。'))return;
+        const payload=chosen.map(n=>({scope_id:id(n.product.scope_id),node_id:n.id,revision:id(n.product.revision)}));
+        const r=await product('/state/batch',{action,nodes:payload});
+        if(r.updated!==payload.length)throw Error('批量操作返回异常，请刷新核对');
+        selection.clear();await refresh();notice('Snell 批量操作已完成');
+    }
+    function closeMetadata(){
+        metadata=null;$('meta-form').reset();$('meta-editor').hidden=true;
+    }
+    function openMetadata(n){
+        resetEditor();closeOrder();metadata=n.product;
+        const f=$('meta-form');f.elements.name.value=n.name;f.elements.tags.value=(metadata.tags??[]).join('\n');
+        $('list').hidden=true;$('meta-editor').hidden=false;
+    }
+    $('meta-cancel').addEventListener('click',()=>{if(!busy){closeMetadata();$('list').hidden=false;}});
+    $('meta-form').addEventListener('submit',e=>{e.preventDefault();task(async()=>{
+        const p=metadata;if(!p)throw Error('请重新选择节点');
+        const f=$('meta-form'),tags=f.elements.tags.value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean);
+        if(tags.length>20||tags.some(t=>t.length>32)||new Set(tags).size!==tags.length)throw Error('标签数量、长度或重复项不符合要求');
+        const r=await product('/metadata',{scope_id:id(p.scope_id),node_id:id(p.node_id),revision:id(p.revision),name:f.elements.name.value.trim(),tags});
+        if(r.metadata_only!==true)throw Error('编辑返回异常，请刷新核对');
+        closeMetadata();$('list').hidden=false;await refresh();notice('节点名称及标签已更新');
+    });});
     function configureType(){
         const isSnell=form.elements.type.value==='snell';$('native-form').hidden=isSnell;$('snell-fields').hidden=!isSnell;
         for(const e of $('snell-fields').querySelectorAll('input,select,button'))e.disabled=!isSnell;
