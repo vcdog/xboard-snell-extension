@@ -271,6 +271,16 @@ class TestPatch(unittest.TestCase):
         r=self.run_patch('--check-restore');self.assertNotEqual(r.returncode,0)
         self.assertIn('changed since patch',r.stderr)
         self.assertIn('external edit',modified.read_text())
+    def test_restore_refuses_truncated_manifest(self):
+        r=self.run_patch('--apply');self.assertEqual(r.returncode,0,r.stderr)
+        path=self.backup/'manifest.json';manifest=json.loads(path.read_text())
+        before={p:(self.root/p).read_bytes() for p in manifest['files']}
+        del manifest['files'][next(iter(manifest['files']))]
+        path.write_text(json.dumps(manifest))
+        for flag in ('--check-restore','--restore'):
+            r=self.run_patch(flag);self.assertNotEqual(r.returncode,0)
+            self.assertIn('incomplete source restore manifest',r.stderr)
+        self.assertEqual(before,{p:(self.root/p).read_bytes() for p in before})
     def test_fail_closed(self):
         f=self.root/'app/Models/Server.php';f.write_text(f.read_text().replace('TYPE_MIERU','TYPE_CHANGED'));before=f.read_bytes();r=self.run_patch('--apply');self.assertNotEqual(r.returncode,0);self.assertEqual(f.read_bytes(),before);self.assertFalse(self.backup.exists())
     def test_restore_refuses_external_edit(self):

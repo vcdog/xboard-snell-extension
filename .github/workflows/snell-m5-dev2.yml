@@ -48,6 +48,7 @@ jobs:
         run: docker run --rm --network none --entrypoint sh local/xboard-test-snell-uat:ci -ec 'php -v; test -f /www/config/snell-extension.php; test -f /www/public/snell-extension/product.js; test -f /opt/xse-panel-manifest.json; test -f /opt/xse-compatibility.json'
       - run: php panel/tests/native_receipt_sqlite_test.php upstream-panel
       - run: php panel/tests/native_policy_sqlite_test.php upstream-panel
+      - run: php panel/tests/native_exit_preflight_test.php upstream-panel
       - run: php panel/tests/native_billing_db_test.php upstream-panel sqlite
         env:
           XSE_CI_REDIS: '1'

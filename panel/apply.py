@@ -34,6 +34,12 @@ def restore_plan(root, backup):
     files=manifest.get('files')
     if not isinstance(files,dict) or not files:
         raise ValueError('empty or invalid source restore manifest')
+    identity=manifest.get('compatibility')
+    if not isinstance(identity,dict) or identity.get('upstream_commit')!=manifest.get('baseline') or identity.get('status')!='source_preflight_passed':
+        raise ValueError('missing or inconsistent source backup identity')
+    original_count=sum(isinstance(m,dict) and m.get('original') is True for m in files.values())
+    if type(identity.get('patched_files')) is not int or type(identity.get('additive_files')) is not int or original_count!=identity['patched_files'] or len(files)-original_count!=identity['additive_files']:
+        raise ValueError('incomplete source restore manifest; counts differ from installation preflight')
     for rel,m in files.items():
         if not isinstance(m,dict) or type(m.get('original')) is not bool:
             raise ValueError(f'invalid backup metadata: {rel}')
