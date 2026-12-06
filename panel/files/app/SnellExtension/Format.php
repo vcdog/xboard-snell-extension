@@ -23,7 +23,7 @@ final class Format
         [$name,$host,$port,$psk,$v,$mode,$p]=$f;
         $managed=in_array($p['backend']??'',['native_product_ingress','native_network'],true);
         if(($p['backend']??'')==='native_shadowtls_lab')return null;
-        if($managed&&(!in_array($v,[5,6],true)||!empty($p['shadow_tls'])))return null;
+        if($managed&&(!in_array($v,[5,6],true)||(!empty($p['shadow_tls'])&&($p['backend']??'')!=='native_network')))return null;
         $line="$name = snell, $host, $port, psk=$psk, version=$v, ".($managed?'reuse=false, tfo=false, udp-relay=false':'reuse=true, tfo=true');
         if ($v===6) $line.=", mode=$mode";
         if (!empty($p['shadow_tls'])) $line.=', shadow-tls-version=3, shadow-tls-sni='.$p['shadow_host'].', shadow-tls-password='.$p['shadow_password'];
@@ -34,7 +34,7 @@ final class Format
         $f=self::fields($s); if (!$f) return null;
         [$name,$host,$port,$psk,$v,$mode,$p]=$f;
         $managed=in_array($p['backend']??'',['native_product_ingress','native_network'],true);
-        if($managed&&(!in_array($v,[5,6],true)||!empty($p['shadow_tls'])))return null;
+        if($managed&&(!in_array($v,[5,6],true)||(!empty($p['shadow_tls'])&&($p['backend']??'')!=='native_network')))return null;
         $lab=($p['backend']??'')==='native_shadowtls_lab';
         if($lab&&($host!=='127.0.0.1'||!in_array($v,[5,6],true)||empty($p['shadow_tls'])||
             !preg_match('/^[a-f0-9]{64}$/D',$psk)||!preg_match('/^[a-f0-9]{64}$/D',(string)$p['shadow_password'])||
@@ -45,7 +45,7 @@ final class Format
         if (!empty($p['shadow_tls'])) {
             $out['client-fingerprint']='chrome';
             $out['obfs-opts']=['mode'=>'shadow-tls','host'=>$p['shadow_host'],'password'=>$p['shadow_password'],'version'=>3,'alpn'=>['h2','http/1.1']];
-            if($lab)$out['obfs-opts']['skip-cert-verify']=false;
+            if($lab||($p['backend']??'')==='native_network')$out['obfs-opts']['skip-cert-verify']=false;
         }
         return $out;
     }

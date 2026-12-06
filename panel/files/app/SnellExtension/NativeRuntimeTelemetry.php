@@ -60,15 +60,16 @@ final class NativeRuntimeTelemetry
                 (int)$b->product_revision===$watch['runtime_revision']&&$watch['runtime_allowed'],409,'Watch generation changed');
         }
         $configured=NativeShadowTLS::publicView($node);$applied=$metrics['applied_transport']??null;
+        $network=(bool)($b->product_network??false);$transportEnabled=$network?NativeShadowTLS::networkEnabled():NativeShadowTLS::enabled();
         if($applied!==null){
             abort_unless(self::validAppliedTransport($applied)&&$metrics['kernel_status']&&
-                NativeShadowTLS::enabled()&&$applied['generation']===$configured['generation']&&
+                $transportEnabled&&$applied['generation']===$configured['generation']&&
                 $applied['mode']===($configured['enabled']?'shadowtls-v3':'snell'),409,'Applied transport generation changed');
         }
         if($configured['enabled']){
-            abort_unless(NativeShadowTLS::enabled()&&$metrics!==null&&
+            abort_unless($transportEnabled&&$metrics!==null&&
                 (!$metrics['kernel_status']||$applied!==null)&&NativeShadowTLS::admissible($s,$node,(int)$n->server_port,
-                    ['handshake_port'=>$configured['handshake_port'],'target_port'=>$configured['target_port']]),409,'ShadowTLS runtime evidence unavailable');
+                    $network?null:['handshake_port'=>$configured['handshake_port'],'target_port'=>$configured['target_port']],$network?NativeShadowTLS::configuredNetwork($node):null),409,'ShadowTLS runtime evidence unavailable');
         }
         return self::record($s,$n,(int)$b->product_revision,$users,$connections,$metrics,$transport);
     }

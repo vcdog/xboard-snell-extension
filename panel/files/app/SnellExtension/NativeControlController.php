@@ -220,17 +220,17 @@ final class NativeControlController
     public function inventory(Request $r)
     {
         return DB::transaction(function()use($r){
-            $s=self::scope($r,'inventory',120);$lab=NativeShadowTLS::lab($r,$s);$network=NativeNetworkMode::requested($r,$s,$lab);
+            $s=self::scope($r,'inventory',120);$lab=NativeShadowTLS::lab($r,$s);$network=NativeNetworkMode::requested($r,$s,$lab);$networkShadow=NativeShadowTLS::networkPolicy($r,$s,$network);
             $nodes=DB::table('xse_native_nodes')->where('scope_id',$s->id)->where('enabled',true)->orderBy('node_id')->pluck('node_id')->map(fn($id)=>(int)$id)->all();
             if(NativeProductMachine::id($s)!==null){
                 // This is admission inventory only; the settlement credential
                 // stays valid when the original Machine is disabled/deleted.
-                $nodes=NativeProductMachine::inventory($s,$nodes,$lab,$network);
+                $nodes=NativeProductMachine::inventory($s,$nodes,$lab,$network,$networkShadow);
             }
             // Machine mode polls inventory even before child nodes exist.
             DB::table('xse_native_scopes')->where('id',$s->id)->update(['last_seen'=>time()]);
             return self::reply(['scope_id'=>(int)$s->id,'kind'=>$s->kind,'nodes'=>$nodes]+
-                (NativeProductMachine::id($s)!==null?['native_machine_id'=>NativeProductMachine::id($s)]:[])+($lab!==null?['transport_contract'=>1]:[])+($network?['network_contract'=>1]:[]));
+                (NativeProductMachine::id($s)!==null?['native_machine_id'=>NativeProductMachine::id($s)]:[])+($lab!==null?['transport_contract'=>1]:($networkShadow!==null?['transport_contract'=>2]:[]))+($network?['network_contract'=>1]:[]));
         });
     }
     /** Read-only, scope-bound native statistics; no grants, user data or receipt mutation. */
@@ -376,7 +376,7 @@ final class NativeControlController
         self::gate();
         $v=$r->validate(['node_id'=>'required|integer|min:1','nonce'=>'required|regex:/^[a-f0-9]{32}$/D','billing'=>'sometimes|boolean','reset_drain'=>'sometimes|boolean','quota_reservation'=>'sometimes|boolean','quota_instance'=>'sometimes|regex:/^[a-f0-9]{32}$/D','ingress_ip'=>'sometimes|required|string|max:15']);
         return DB::transaction(function()use($r,$v){
-            $s=self::scope($r,'snapshot',240);$lab=NativeShadowTLS::lab($r,$s);$network=NativeNetworkMode::requested($r,$s,$lab);
+            $s=self::scope($r,'snapshot',240);$lab=NativeShadowTLS::lab($r,$s);$network=NativeNetworkMode::requested($r,$s,$lab);$networkShadow=NativeShadowTLS::networkPolicy($r,$s,$network);
             $b=DB::table('xse_native_nodes')->where('scope_id',$s->id)->where('node_id',$v['node_id'])->where('enabled',true)->first();
             abort_unless($b,404);
             $n=Server::where('type','snell')->lockForUpdate()->find($b->node_id);
@@ -399,7 +399,7 @@ final class NativeControlController
             abort_if(!$quota&&isset($v['quota_instance']),422,'Unexpected quota instance');
             abort_if($quota&&(!NativeQuotaReservation::enabled()||!NativeResetBarrier::enabled()||
                 !NativePeriodFence::enabled()||!filter_var(config('snell-extension.native_billing_isolation',false),FILTER_VALIDATE_BOOLEAN)),409,'Quota preview not enabled');
-            $shadow=NativeShadowTLS::offer($s,$b,$n,$lab,!empty($v['billing']),$strict);
+            $shadow=NativeShadowTLS::offer($s,$b,$n,$lab,!empty($v['billing']),$strict,$networkShadow);
             $users=[];
             // Authoritative native entitlement filter, including configured limits.
             foreach(($b->product_managed&&NativeProductPolicy::capped($n))?[]:ServerService::getAvailableUsers($n) as $u){
@@ -430,9 +430,9 @@ final class NativeControlController
             if($network){$reply['network_contract']=1;
                 if(NativeNetworkSubscription::offerLocked($s,$b,$n,$v['nonce'],$users,$now))$reply['network_subscription_ready']=true;
             }
-            if($lab!==null){$reply['transport_contract']=1;$reply['transport_generation']=NativeShadowTLS::publicView((int)$n->id)['generation'];}
+            if($lab!==null||$networkShadow!==null){$reply['transport_contract']=$networkShadow!==null?2:1;$reply['transport_generation']=NativeShadowTLS::publicView((int)$n->id)['generation'];}
             if($shadow!==null){$reply['shadowtls']=$shadow;
-                if(NativeShadowTLSSubscription::offerLocked($s,$b,$n,$v['nonce'],$users,$now))$reply['shadowtls_subscription_ready']=true;
+                if(!$network&&NativeShadowTLSSubscription::offerLocked($s,$b,$n,$v['nonce'],$users,$now))$reply['shadowtls_subscription_ready']=true;
             }
             if($quota)$reply['quota_instance']=$v['quota_instance'];
             if(!empty($v['reset_drain'])){

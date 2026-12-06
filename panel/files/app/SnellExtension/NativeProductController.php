@@ -89,7 +89,7 @@ final class NativeProductController
                 'code'=>$row->code,'transfer_enable'=>(string)($row->transfer_enable??0),'limit_reached'=>NativeProductPolicy::capped($row),
                 'rate_time_enable'=>(bool)$row->rate_time_enable,'rate_time_ranges'=>json_decode($row->rate_time_ranges??'[]',true,512,JSON_THROW_ON_ERROR)??[],
                 'version'=>(int)$settings['version'],'mode'=>(string)$settings['mode'],
-                'shadowtls_available'=>NativeShadowTLS::enabled()&&$row->native_machine_id!==null&&!$row->product_ingress&&!$row->product_network,
+                'shadowtls_available'=>($row->product_network?NativeShadowTLS::networkEnabled():NativeShadowTLS::enabled())&&$row->native_machine_id!==null&&!$row->product_ingress,
                 'shadowtls'=>$shadow,
                 'shadowtls_publication'=>NativeShadowTLSSubscription::view((int)$row->scope_id,(int)$row->node_id,(int)$row->product_revision,(int)$row->runtime_generation,$shadow,
                     (bool)$row->enabled&&!(bool)$row->product_retired_at&&(bool)$row->scope_enabled&&(bool)$row->machine_admission_enabled&&(bool)$row->native_machine_active&&!NativeProductPolicy::capped($row)),

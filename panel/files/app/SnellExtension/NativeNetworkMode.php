@@ -62,7 +62,6 @@ final class NativeNetworkMode
         abort_unless($configured===$requested,409,'Network mode contract mismatch');
         if(!$configured)return;
         abort_unless(self::enabled()&&NativeProductMachine::active($s)&&$b->product_managed&&
-            !$b->product_ingress&&self::validHost((string)$n->host)&&
-            !NativeShadowTLS::publicView((int)$n->id)['enabled'],409,'Network node unavailable');
+            !$b->product_ingress&&self::validHost((string)$n->host),409,'Network node unavailable');
     }
 }

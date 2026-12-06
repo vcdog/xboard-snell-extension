@@ -30,8 +30,7 @@ final class NativeNetworkSubscription
             ($n->protocol_settings['backend']??'')==='native_preview'&&NativeNetworkMode::validHost((string)$n->host)&&
             (string)$n->port===(string)$n->server_port&&hash_equals($b->endpoint_hash,hash('sha256',strtolower($n->host).':'.(int)$n->server_port))&&
             !NativeProductPolicy::capped($n)&&!NativeStrictEvidence::nodeLocked((int)$n->id)&&
-            !NativeShadowTLS::publicView((int)$n->id)['enabled']&&
-            in_array((int)$n->id,NativeProductMachine::inventory($s,[(int)$n->id],null,true),true);
+            in_array((int)$n->id,NativeProductMachine::inventory($s,[(int)$n->id],null,true,NativeShadowTLS::configuredNetwork((int)$n->id)),true);
     }
     private static function read(string $key): ?array {
         try{$v=Cache::get($key);}catch(\Throwable $e){return null;}
@@ -108,11 +107,16 @@ final class NativeNetworkSubscription
                     $g=DB::table('xse_native_billing_grants')->where('grant_id',$grant)->where('scope_id',$s->id)->first();
                     if(!$g||!NativeBilling::isCurrentCompatibleGrantLocked($u,$g,$n))return null;
                     $psk=NativePSKPreview::psk((int)$n->id,(int)$u->id,(string)$u->uuid,Crypt::decryptString($b->derivation_key_enc));
-                    $p=$n->protocol_settings;
+                    $p=$n->protocol_settings;$transport=NativeShadowTLS::configuredNetwork((int)$n->id);$outer=null;
+                    if($transport!==null){
+                        $record=DB::table('xse_shadowtls_transport')->where('node_id',$n->id)->where('scope_id',$s->id)->where('enabled',true)->first();
+                        if(!$record)return null;$outer=Crypt::decryptString($record->outer_key_enc);
+                        if(!preg_match('/^[a-f0-9]{64}$/D',$outer)||hash_equals($outer,$psk))return null;
+                    }
                     return ['id'=>(int)$n->id,'type'=>'snell','name'=>'Snell '.$n->id.' - '.$n->name,
                         'host'=>$n->host,'port'=>(int)$n->server_port,'password'=>$psk,'rate'=>$n->getCurrentRate(),'tags'=>$n->tags??[],
                         'protocol_settings'=>['backend'=>'native_network','version'=>(int)$p['version'],'mode'=>(string)$p['mode'],
-                            'surge'=>$surge,'mihomo'=>$meta,'shadow_tls'=>false]];
+                            'surge'=>$surge,'mihomo'=>$meta,'shadow_tls'=>$transport!==null]+($transport!==null?['shadow_host'=>$transport['sni'],'shadow_password'=>$outer]:[])];
                 },1);
                 if($entry!==null)$out[]=$entry;
             }catch(\DomainException|\InvalidArgumentException|\JsonException|\Illuminate\Contracts\Encryption\DecryptException $e){continue;}

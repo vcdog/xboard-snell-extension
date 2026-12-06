@@ -42,7 +42,7 @@ final class NativeProductMachine
         abort_unless(self::available($scope,$port,$nodeId),409,'Machine listener port already reserved');
     }
 
-    public static function inventory(object $scope,array $ids,?array $lab=null,bool $network=false): array
+    public static function inventory(object $scope,array $ids,?array $lab=null,bool $network=false,?array $networkShadow=null): array
     {
         abort_unless(count($ids)<=self::MAX_NODES,409,'Native Machine inventory exceeds node capacity');
         if(!self::active($scope)||($network&&!NativeNetworkMode::enabled()))return [];
@@ -54,7 +54,7 @@ final class NativeProductMachine
         $result=[];
         foreach($rows as $row)
             if(!NativeProductPolicy::capped($row)&&self::available($scope,(int)$row->server_port,(int)$row->node_id)&&
-                NativeShadowTLS::admissible($scope,(int)$row->node_id,(int)$row->server_port,$lab))$result[]=(int)$row->node_id;
+                NativeShadowTLS::admissible($scope,(int)$row->node_id,(int)$row->server_port,$lab,$networkShadow))$result[]=(int)$row->node_id;
         return $result;
     }
 }

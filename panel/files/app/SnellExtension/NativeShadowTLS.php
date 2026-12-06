@@ -16,6 +16,28 @@ final class NativeShadowTLS
             filter_var(config('snell-extension.native_preview',false),FILTER_VALIDATE_BOOLEAN)&&
             filter_var(config('snell-extension.native_product_admin',false),FILTER_VALIDATE_BOOLEAN);
     }
+    public static function networkEnabled(): bool {
+        return NativeNetworkMode::enabled()&&filter_var(config('snell-extension.native_shadowtls_network',false),FILTER_VALIDATE_BOOLEAN)&&
+            filter_var(config('snell-extension.native_preview',false),FILTER_VALIDATE_BOOLEAN)&&
+            filter_var(config('snell-extension.native_product_admin',false),FILTER_VALIDATE_BOOLEAN);
+    }
+    private static function validSNI(string $sni): bool {
+        return strlen($sni)<=253&&preg_match('/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D',$sni)&&
+            !filter_var($sni,FILTER_VALIDATE_IP)&&!preg_match('/^[0-9.]+$/D',$sni);
+    }
+    public static function networkPolicy(Request $r,object $s,bool $network): ?array {
+        if(!$r->has('network_shadowtls'))return null;
+        abort_unless($network&&self::networkEnabled()&&$s->kind==='machine'&&NativeProductMachine::id($s)!==null,409,'Normal network ShadowTLS unavailable');
+        $v=$r->validate(['network_shadowtls'=>'required|array:handshake_port,sni',
+            'network_shadowtls.handshake_port'=>'required|integer|between:1024,65535','network_shadowtls.sni'=>'required|string|max:253']);
+        $port=(int)$v['network_shadowtls']['handshake_port'];$sni=$v['network_shadowtls']['sni'];
+        abort_unless(self::validSNI($sni),422,'Invalid TLS backend certificate name');
+        return ['handshake_port'=>$port,'sni'=>$sni];
+    }
+    public static function configuredNetwork(int $node): ?array {
+        $r=self::row($node);
+        return $r&&$r->enabled&&$r->target_port===null?['handshake_port'=>(int)$r->handshake_port,'sni'=>(string)$r->sni]:null;
+    }
     public static function lab(Request $r,object $s): ?array {
         if(!$r->has('shadowtls_lab'))return null;
         abort_unless(self::enabled()&&$s->kind==='machine'&&NativeProductMachine::id($s)!==null,409,'ShadowTLS lab unavailable');
@@ -27,22 +49,21 @@ final class NativeShadowTLS
         return ['handshake_port'=>$a,'target_port'=>$b];
     }
     public static function proposal(Request $r): array {
-        abort_unless(self::enabled(),404);
+        abort_unless(self::enabled()||self::networkEnabled(),404);
         abort_if($r->hasAny(['password','outer_password','outer_key_enc','shadow_password','host','port','version','mode',
             'rate','rate_time_enable','rate_time_ranges','transfer_enable','group_ids']),422,'Only local transport metadata is editable');
-        $v=$r->validate(['shadowtls_enabled'=>'required|boolean','rotate_password'=>'sometimes|boolean',
+        $v=$r->validate(['shadowtls_enabled'=>'required|boolean','rotate_password'=>'sometimes|boolean','network_transport'=>'sometimes|boolean',
             'handshake_port'=>'nullable|integer|between:1024,65535','target_port'=>'nullable|integer|between:1024,65535',
             'sni'=>'nullable|string|max:253']);
-        $enabled=(bool)$v['shadowtls_enabled'];$rotate=(bool)($v['rotate_password']??false);
+        $enabled=(bool)$v['shadowtls_enabled'];$rotate=(bool)($v['rotate_password']??false);$network=(bool)($v['network_transport']??false);
         if(!$enabled){
             abort_if($rotate||isset($v['handshake_port'])||isset($v['target_port'])||isset($v['sni']),422,'Disabled transport requires empty fixture fields');
-            return ['enabled'=>false,'handshake_port'=>null,'target_port'=>null,'sni'=>null,'rotate_password'=>false];
+            return ['enabled'=>false,'handshake_port'=>null,'target_port'=>null,'sni'=>null,'rotate_password'=>false]+($network?['network_transport'=>true]:[]);
         }
-        $a=(int)($v['handshake_port']??0);$b=(int)($v['target_port']??0);$sni=(string)($v['sni']??'');
-        abort_unless($a>=1024&&$b>=1024&&$a!==$b&&
-            preg_match('/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D',$sni)&&
-            !filter_var($sni,FILTER_VALIDATE_IP),422,'Invalid local fixture metadata');
-        return ['enabled'=>true,'handshake_port'=>$a,'target_port'=>$b,'sni'=>$sni,'rotate_password'=>$rotate];
+        $a=(int)($v['handshake_port']??0);$b=isset($v['target_port'])?(int)$v['target_port']:null;$sni=(string)($v['sni']??'');
+        abort_unless($a>=1024&&($network?$b===null:($b!==null&&$b>=1024&&$a!==$b))&&self::validSNI($sni),
+            422,'Invalid ShadowTLS backend metadata');
+        return ['enabled'=>true,'handshake_port'=>$a,'target_port'=>$b,'sni'=>$sni,'rotate_password'=>$rotate]+($network?['network_transport'=>true]:[]);
     }
     private static function row(int $node): ?object {
         return DB::table('xse_shadowtls_transport')->where('node_id',$node)->first();
@@ -50,7 +71,7 @@ final class NativeShadowTLS
     public static function publicView(int $node): array {
         $r=self::row($node);
         return ['enabled'=>(bool)($r->enabled??false),'handshake_port'=>$r&&$r->enabled?(int)$r->handshake_port:null,
-            'target_port'=>$r&&$r->enabled?(int)$r->target_port:null,'sni'=>$r&&$r->enabled?$r->sni:null,
+            'target_port'=>$r&&$r->enabled&&$r->target_port!==null?(int)$r->target_port:null,'sni'=>$r&&$r->enabled?$r->sni:null,
             'generation'=>(int)($r->generation??0)];
     }
     private static function liveRows(int $scope) {
@@ -68,17 +89,29 @@ final class NativeShadowTLS
         // A Machine may share the exact same pair of operator-owned fixtures.
         // Different pairs, or swapping handshake and echo, are forbidden.
         return !self::liveRows((int)$s->id)->where('t.node_id','!=',$node)
-            ->where(fn($q)=>$q->where('t.handshake_port','!=',$a)->orWhere('t.target_port','!=',$b))->exists();
+            ->where(fn($q)=>$q->where('t.handshake_port','!=',$a)->orWhereNull('t.target_port')->orWhere('t.target_port','!=',$b))->exists();
+    }
+    private static function networkPortsAvailable(object $s,int $node,int $listen,int $a,string $sni): bool {
+        if($a<1024||$a>65535||$listen===$a||!self::validSNI($sni))return false;
+        if(DB::table('v2_server')->where('machine_id',NativeProductMachine::id($s))->where('server_port',$a)->exists())return false;
+        if(DB::table('xse_native_nodes as b')->join('v2_server as n','n.id','=','b.node_id')
+            ->where('b.scope_id',$s->id)->where('n.server_port',$a)->exists())return false;
+        return !self::liveRows((int)$s->id)->where('t.node_id','!=',$node)
+            ->where(fn($q)=>$q->where('t.handshake_port','!=',$a)->orWhereNotNull('t.target_port')->orWhere('t.sni','!=',$sni))->exists();
     }
     public static function assertCandidate(object $s,object $b,Server $n,array $p): void {
-        abort_unless(self::enabled()&&$s->kind==='machine'&&NativeProductMachine::id($s)!==null&&
-            $b->product_managed&&!$b->product_ingress&&!($b->product_network??false)&&!$b->product_retired_at,409,'Managed local Machine required');
+        $network=(bool)($b->product_network??false);
+        abort_unless(($network?self::networkEnabled():self::enabled())&&$network===(bool)($p['network_transport']??false)&&
+            $s->kind==='machine'&&NativeProductMachine::id($s)!==null&&
+            $b->product_managed&&!$b->product_ingress&&!$b->product_retired_at,409,'Matching managed transport profile required');
         $old=self::publicView((int)$n->id);
         $same=true;foreach(['enabled','handshake_port','target_port','sni'] as $k)if($old[$k]!==$p[$k])$same=false;
         abort_if(($p['rotate_password']&&!$old['enabled'])||($same&&!$p['rotate_password']),422,'No transport change');
         if($p['enabled']){
-            abort_unless((string)$n->host==='127.0.0.1'&&self::portsAvailable($s,(int)$n->id,(int)$n->server_port,$p['handshake_port'],$p['target_port']),
-                409,'Loopback endpoint and free local fixture ports required');
+            abort_unless($network?($p['target_port']===null&&NativeNetworkMode::validHost((string)$n->host)&&
+                self::networkPortsAvailable($s,(int)$n->id,(int)$n->server_port,$p['handshake_port'],$p['sni'])):
+                ((string)$n->host==='127.0.0.1'&&$p['target_port']!==null&&self::portsAvailable($s,(int)$n->id,(int)$n->server_port,$p['handshake_port'],$p['target_port'])),
+                409,'Matching endpoint and free operator TLS backend ports required');
         }
     }
     private static function apply(object $s,object $b,Server $n,array $p,int $operator): array {
@@ -127,10 +160,13 @@ final class NativeShadowTLS
         return ['id'=>(int)$op->id,'state'=>'completed','node_id'=>(int)$n->id,'revision'=>(int)$b->product_revision+1,
             'policy_generation'=>(int)$b->policy_generation+1,'shadowtls'=>$view];
     }
-    public static function admissible(object $s,int $node,int $port,?array $lab): bool {
-        if($lab!==null&&in_array($port,array_values($lab),true))return false;
+    public static function admissible(object $s,int $node,int $port,?array $lab,?array $network=null): bool {
+        if(($lab!==null&&in_array($port,array_values($lab),true))||($network!==null&&$port===$network['handshake_port']))return false;
         $r=self::row($node);
         if(!$r||!$r->enabled)return true;
+        if($r->target_port===null)return self::networkEnabled()&&$network!==null&&$lab===null&&(int)$r->scope_id===(int)$s->id&&
+            (int)$r->handshake_port===$network['handshake_port']&&(string)$r->sni===$network['sni']&&
+            self::networkPortsAvailable($s,$node,$port,$network['handshake_port'],$network['sni']);
         return self::enabled()&&$lab!==null&&(int)$r->scope_id===(int)$s->id&&
             (int)$r->handshake_port===$lab['handshake_port']&&(int)$r->target_port===$lab['target_port']&&
             self::portsAvailable($s,$node,$port,$lab['handshake_port'],$lab['target_port']);
@@ -138,18 +174,23 @@ final class NativeShadowTLS
     public static function assertActivation(object $s,object $b,Server $n): void {
         $r=self::row((int)$n->id);
         if(!$r||!$r->enabled)return;
-        abort_unless((string)$n->host==='127.0.0.1'&&$b->product_managed&&!$b->product_ingress&&
-            self::admissible($s,(int)$n->id,(int)$n->server_port,['handshake_port'=>(int)$r->handshake_port,'target_port'=>(int)$r->target_port]),
+        $network=(bool)($b->product_network??false);
+        $lab=$network?null:['handshake_port'=>(int)$r->handshake_port,'target_port'=>(int)$r->target_port];
+        $policy=$network?self::configuredNetwork((int)$n->id):null;
+        abort_unless(($network?($policy!==null&&NativeNetworkMode::validHost((string)$n->host)):($r->target_port!==null&&(string)$n->host==='127.0.0.1'))&&
+            $b->product_managed&&!$b->product_ingress&&self::admissible($s,(int)$n->id,(int)$n->server_port,$lab,$policy),
             409,'Configured ShadowTLS transport unavailable');
     }
-    public static function offer(object $s,object $b,Server $n,?array $lab,bool $billing,bool $strict): ?array {
-        abort_unless(self::admissible($s,(int)$n->id,(int)$n->server_port,$lab),409,'Local ShadowTLS capability or port approval required');
+    public static function offer(object $s,object $b,Server $n,?array $lab,bool $billing,bool $strict,?array $network=null): ?array {
+        abort_unless(self::admissible($s,(int)$n->id,(int)$n->server_port,$lab,$network),409,'Matching ShadowTLS capability or port approval required');
         $r=self::row((int)$n->id);
         if(!$r||!$r->enabled)return null;
-        abort_unless($billing&&!$strict&&$b->product_managed&&!$b->product_ingress&&(string)$n->host==='127.0.0.1'&&
-            $s->kind==='machine'&&NativeProductMachine::active($s),409,'Restricted ShadowTLS accounting required');
+        $isNetwork=$r->target_port===null;
+        abort_unless($billing&&!$strict&&$b->product_managed&&!$b->product_ingress&&
+            $isNetwork===(bool)($b->product_network??false)&&($isNetwork?NativeNetworkMode::validHost((string)$n->host):(string)$n->host==='127.0.0.1')&&
+            $s->kind==='machine'&&NativeProductMachine::active($s),409,'Compatible ShadowTLS accounting required');
         try{$key=Crypt::decryptString($r->outer_key_enc);}catch(\Throwable $e){abort(409,'Transport credential unavailable');}
         abort_unless(preg_match('/^[a-f0-9]{64}$/D',$key),409,'Invalid transport credential');
-        return ['password'=>$key,'handshake_port'=>(int)$r->handshake_port,'target_port'=>(int)$r->target_port];
+        return ['password'=>$key,'handshake_port'=>(int)$r->handshake_port]+($isNetwork?['network'=>true,'sni'=>(string)$r->sni]:['target_port'=>(int)$r->target_port]);
     }
 }
