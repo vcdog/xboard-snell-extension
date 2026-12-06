@@ -178,6 +178,21 @@ x,y=normal_sub("meta"),normal_sub("meta",True)
 check(a in x and b not in x and b in y and a not in y and outer in x and outer in y and outer not in [a,b] and "shadow-tls" in x and policy["sni"] in x,
       "C4 original subscription carries wrapped profiles and distinct inner credentials")
 check(s["derivation_key"] not in x+y,"C4 derivation key never published")
-state(4,"stop");check(a not in normal_sub("meta"),"C4 stop removes wrapped profile without fallback")
-state(5,"retire")
+# A previously published wrapper must not silently turn into a plain profile
+# when an operator changes transport through audited Machine maintenance.
+op=admin("/maintenance/begin",{"scope_id":sid,"action":"transport","source_node_id":nid,"source_revision":4,
+    "shadowtls_enabled":False,"network_transport":True})
+check(a not in normal_sub("meta"),"C4 maintenance immediately fences wrapped publication")
+ch=call(NODE+"/maintenance/check",token,{})
+call(NODE+"/maintenance/ack",token,{"challenge":ch["challenge"],"nodes":[
+    {"node_id":n,"pending_reports":0,"blocked_grants":0,"capture_sequence":1,"digest":"d"*64} for n in ch["node_ids"]]})
+done=admin("/maintenance/finish",{"scope_id":sid,"id":op["id"]})
+check(done["state"]=="completed" and done["revision"]==5 and not done["shadowtls"]["enabled"],"C4 audited transport change")
+s=network_snapshot([14,15]);ack(s,[14,15])
+check(a not in normal_sub("meta"),"C4 fresh readiness cannot silently republish changed transport")
+publish(5,"publish");s=network_snapshot([14,15]);ack(s,[14,15])
+plain=normal_sub("meta")
+check(a in plain and outer not in plain,"C4 explicit publication delivers new plain transport")
+state(6,"stop");check(a not in normal_sub("meta"),"C4 stop removes profile")
+state(7,"retire")
 print("PASS C4 normal-network ShadowTLS contract and subscription gates",flush=True)

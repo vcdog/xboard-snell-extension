@@ -153,8 +153,11 @@ final class NativeShadowTLS
         $view=self::apply($s,$b,$n,$after,(int)$op->operator_id);
         // Fence old grants after the authenticated complete drain and
         // lifetime audit; rate, counters, receipts and PSK remain unchanged.
-        DB::table('xse_native_nodes')->where('node_id',$n->id)->update([
-            'product_revision'=>(int)$b->product_revision+1,'policy_generation'=>(int)$b->policy_generation+1]);
+        $changes=['product_revision'=>(int)$b->product_revision+1,'policy_generation'=>(int)$b->policy_generation+1];
+        // A network transport change invalidates the operator's previous publication
+        // decision; fresh readiness alone must never publish a different wrapper.
+        if($b->product_network)$changes['product_publish']=false;
+        DB::table('xse_native_nodes')->where('node_id',$n->id)->update($changes);
         DB::table('xse_native_scopes')->where('id',$s->id)->update(['machine_admission_enabled'=>(bool)$op->resume_admission]);
         DB::table('xse_native_maintenance')->where('id',$op->id)->update(['state'=>'completed','finished_at'=>time()]);
         return ['id'=>(int)$op->id,'state'=>'completed','node_id'=>(int)$n->id,'revision'=>(int)$b->product_revision+1,
