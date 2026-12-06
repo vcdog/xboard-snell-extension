@@ -70,7 +70,7 @@ final class NativeProductController
             ->join('v2_server as n','n.id','=','b.node_id')->where('b.product_managed',true)
             ->where('n.type','snell')->where('b.node_id','>',(int)($v['after']??0))->orderBy('b.node_id')->limit($limit+1)
             ->get(['b.node_id','b.scope_id','b.enabled','b.billing_enabled','b.product_revision','b.product_activated_at',
-                'b.policy_generation','b.product_retired_at','b.product_ingress','b.product_publish','b.product_ready_at','s.enabled as scope_enabled','s.last_seen','s.runtime_generation','s.native_machine_id','n.name','n.host','n.server_port','n.group_ids',
+                'b.policy_generation','b.product_retired_at','b.product_ingress','b.product_network','b.product_publish','b.product_ready_at','s.enabled as scope_enabled','s.last_seen','s.runtime_generation','s.native_machine_id','n.name','n.host','n.server_port','n.group_ids',
                 'n.rate','n.protocol_settings','n.port as public_port','n.sort','n.u','n.d','n.tags','n.code','n.transfer_enable','n.rate_time_enable','n.rate_time_ranges','s.machine_admission_enabled',
                 'm.is_active as native_machine_active','ur.sequence as usage_sequence','ur.baseline_upload','ur.baseline_download','ur.recorded_at as usage_reset_at']);
         $more=$rows->count()>$limit;
@@ -89,7 +89,7 @@ final class NativeProductController
                 'code'=>$row->code,'transfer_enable'=>(string)($row->transfer_enable??0),'limit_reached'=>NativeProductPolicy::capped($row),
                 'rate_time_enable'=>(bool)$row->rate_time_enable,'rate_time_ranges'=>json_decode($row->rate_time_ranges??'[]',true,512,JSON_THROW_ON_ERROR)??[],
                 'version'=>(int)$settings['version'],'mode'=>(string)$settings['mode'],
-                'shadowtls_available'=>NativeShadowTLS::enabled()&&$row->native_machine_id!==null&&!$row->product_ingress,
+                'shadowtls_available'=>NativeShadowTLS::enabled()&&$row->native_machine_id!==null&&!$row->product_ingress&&!$row->product_network,
                 'shadowtls'=>$shadow,
                 'shadowtls_publication'=>NativeShadowTLSSubscription::view((int)$row->scope_id,(int)$row->node_id,(int)$row->product_revision,(int)$row->runtime_generation,$shadow,
                     (bool)$row->enabled&&!(bool)$row->product_retired_at&&(bool)$row->scope_enabled&&(bool)$row->machine_admission_enabled&&(bool)$row->native_machine_active&&!NativeProductPolicy::capped($row)),
@@ -98,7 +98,7 @@ final class NativeProductController
                 'runtime'=>NativeRuntimeTelemetry::read((int)$row->scope_id,(int)$row->node_id,(int)$row->product_revision,(int)$row->runtime_generation,
                     (bool)$row->enabled&&!(bool)$row->product_retired_at&&(bool)$row->scope_enabled&&(bool)$row->machine_admission_enabled&&(bool)$row->native_machine_active&&!NativeProductPolicy::capped($row)),
                 'native_machine_id'=>$row->native_machine_id===null?null:(int)$row->native_machine_id,
-                'ingress_preview'=>(bool)$row->product_ingress,'ingress_ready_at'=>(int)$row->product_ready_at,
+                'network_mode'=>(bool)$row->product_network,'ingress_preview'=>(bool)$row->product_ingress,'ingress_ready_at'=>(int)$row->product_ready_at,
                 'publication_enabled'=>(bool)$row->product_publish,
                 'published'=>!NativeProductPolicy::capped($row)&&NativeProductIngress::publicationFresh($row)];
         })->values()->all();
@@ -307,6 +307,7 @@ final class NativeProductController
     public static function stateLocked(object $s,object $b,Server $n,string $action): array {
             $change=['product_revision'=>(int)$b->product_revision+1];
             if($action==='enable'){
+                if($b->product_network??false)abort_unless(NativeNetworkMode::enabled()&&NativeProductMachine::active($s)&&NativeNetworkMode::validHost((string)$n->host),409,'Managed network mode disabled');
                 NativeShadowTLS::assertActivation($s,$b,$n);
                 abort_if(NativeProductPolicy::capped($n),409,'Node lifetime traffic limit reached');
                 if($b->product_ingress??false)abort_unless(NativeProductIngress::enabled(),409,'Restricted ingress disabled');

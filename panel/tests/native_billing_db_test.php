@@ -859,5 +859,10 @@ $blocked=false;try{$pubMigration->down();}catch(RuntimeException $e){$blocked=tr
 check($blocked&&Schema::hasTable('xse_shadowtls_publications'),'R5 publication rollback preserves decision evidence');
 DB::table('xse_shadowtls_publications')->where('node_id',999)->delete();$pubMigration->down();$pubMigration->up();
 check($evidence()===$beforeTransport,'R5 publication migration reapply preserves ledger');
+$networkMigration=require $argv[1].'/database/migrations/2026_12_06_000029_add_xse_network_mode.php';
+$networkMigration->up();
+check(Schema::hasColumn('xse_native_nodes','product_network')&&$evidence()===$beforeTransport,'C2 additive network mode migration preserves ledger');
+$networkMigration->down();$networkMigration->up();
+check($evidence()===$beforeTransport,'C2 unused migration rollback preserves ledger');
 echo "PASS $driver transactional billing suite\n";
 if($driver==='mysql'){echo "PASS actual database version $version\n";}

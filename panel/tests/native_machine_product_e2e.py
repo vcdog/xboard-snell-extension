@@ -611,3 +611,25 @@ admin("/server/machine/drop",{"id":machine2},409)
 admin("/server/machine/save",{"id":machine2,"name":"isolated rate limit Machine","is_active":False})
 print("PASS native API rate-limit scope and operation isolation",flush=True)
 print("PASS M6.5 native Machine binding, admission, retired-slot replacement and historical billing",flush=True)
+
+# C2: two explicit runtime profiles on one test Machine. No public publishing.
+net_machine=admin("/server/machine/save",{"name":"C2 network contract fixture"})["data"]["id"]
+net_scope=admin("/snell/product/scope/create",{"name":"C2 network","kind":"machine","native_machine_id":net_machine})
+ns,nt=net_scope["scope_id"],net_scope["token"]
+legacy_draft={"scope_id":ns,"name":"C2 legacy","host":"c2-lab.example.invalid","port":48301,"version":6,"mode":"default","group_ids":[16],"rate":1}
+admin("/snell/product/create",dict(legacy_draft,network_mode=True,host="127.0.0.1"),422)
+legacy=admin("/snell/product/create",legacy_draft)["node_id"]
+network=admin("/snell/product/create",dict(legacy_draft,name="C2 normal",host="c2-network.example.invalid",port=48302,network_mode=True))["node_id"]
+for nid in [legacy,network]:
+    admin("/snell/product/state",{"scope_id":ns,"node_id":nid,"revision":1,"action":"enable"})
+check(call(NODE+"/inventory",nt,{})["nodes"]==[legacy],"C2 legacy runtime cannot admit network nodes")
+inv=call(NODE+"/inventory",nt,{"network_contract":1})
+check(inv["nodes"]==[network] and inv["network_contract"]==1,"C2 negotiated inventory admits only configured network nodes")
+call(NODE+"/inventory",nt,{"network_contract":2},422)
+call(NODE+"/snapshot",nt,{"node_id":network,"nonce":secrets.token_hex(16),"billing":True},409)
+call(NODE+"/snapshot",nt,{"node_id":legacy,"nonce":secrets.token_hex(16),"billing":True,"network_contract":1},409)
+response=call(NODE+"/snapshot",nt,{"node_id":network,"nonce":secrets.token_hex(16),"billing":True,"network_contract":1})
+check(response["network_contract"]==1 and response["node_id"]==network,"C2 scoped billing snapshot negotiates network mode")
+for nid in [legacy,network]:
+    admin("/snell/product/state",{"scope_id":ns,"node_id":nid,"revision":2,"action":"stop"})
+check(call(NODE+"/inventory",nt,{"network_contract":1})["nodes"]==[],"C2 stopping nodes revokes network admission")

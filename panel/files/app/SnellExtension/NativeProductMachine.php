@@ -42,13 +42,13 @@ final class NativeProductMachine
         abort_unless(self::available($scope,$port,$nodeId),409,'Machine listener port already reserved');
     }
 
-    public static function inventory(object $scope,array $ids,?array $lab=null): array
+    public static function inventory(object $scope,array $ids,?array $lab=null,bool $network=false): array
     {
         abort_unless(count($ids)<=self::MAX_NODES,409,'Native Machine inventory exceeds node capacity');
         if(!self::active($scope))return [];
         $rows=DB::table('xse_native_nodes as b')->join('v2_server as n','n.id','=','b.node_id')
             ->where('b.scope_id',$scope->id)->whereIn('b.node_id',$ids)->where('b.product_managed',true)
-            ->where('b.product_retired_at',0)->where('n.type','snell')->where('n.show',false)
+            ->where('b.product_retired_at',0)->where('b.product_network',$network)->where('n.type','snell')->where('n.show',false)
             ->where('n.enabled',false)->whereNull('n.machine_id')->whereNull('n.parent_id')
             ->orderBy('b.node_id')->get(['b.node_id','n.server_port','n.u','n.d','n.transfer_enable']);
         $result=[];

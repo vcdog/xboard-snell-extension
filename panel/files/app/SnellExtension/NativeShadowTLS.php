@@ -72,7 +72,7 @@ final class NativeShadowTLS
     }
     public static function assertCandidate(object $s,object $b,Server $n,array $p): void {
         abort_unless(self::enabled()&&$s->kind==='machine'&&NativeProductMachine::id($s)!==null&&
-            $b->product_managed&&!$b->product_ingress&&!$b->product_retired_at,409,'Managed local Machine required');
+            $b->product_managed&&!$b->product_ingress&&!($b->product_network??false)&&!$b->product_retired_at,409,'Managed local Machine required');
         $old=self::publicView((int)$n->id);
         $same=true;foreach(['enabled','handshake_port','target_port','sni'] as $k)if($old[$k]!==$p[$k])$same=false;
         abort_if(($p['rotate_password']&&!$old['enabled'])||($same&&!$p['rotate_password']),422,'No transport change');

@@ -129,7 +129,7 @@ final class NativeControlController
             $r->merge(['scope_id'=>$targetId,'name'=>$v['name'],'host'=>$v['host'],'port'=>$v['port'],
                 'group_ids'=>array_map('intval',$n->group_ids??[]),'rate'=>(string)$n->rate,
                 'version'=>(int)$n->protocol_settings['version'],'mode'=>(string)$n->protocol_settings['mode'],
-                'ingress_preview'=>false,'code'=>null,'tags'=>$n->tags??[],
+                'ingress_preview'=>false,'network_mode'=>(bool)($b->product_network??false),'code'=>null,'tags'=>$n->tags??[],
                 'rate_time_enable'=>(bool)$n->rate_time_enable,'rate_time_ranges'=>$n->rate_time_enable?($n->rate_time_ranges??[]):[],
                 'transfer_enable'=>$n->transfer_enable??0]);
             $response=$this->createNode($r,true);
@@ -149,20 +149,22 @@ final class NativeControlController
             'port'=>'required|integer|between:1024,65535','version'=>'required|integer|in:5,6',
             'mode'=>'required|in:default,unshaped',
             'group_ids'=>'required|array|min:1|max:50','group_ids.*'=>'required|integer|min:1|distinct|exists:v2_server_group,id',
-            'rate'=>'required|numeric|min:0.01|max:100','ingress_preview'=>'sometimes|boolean',
+            'rate'=>'required|numeric|min:0.01|max:100','ingress_preview'=>'sometimes|boolean','network_mode'=>'sometimes|boolean',
         ]);
         abort_if(preg_match('/[\x00-\x1f\x7f,=\[\]]/u',$v['name']) || ((int)$v['version']===5 && $v['mode']!=='default'),422,'Invalid name or mode');
-        $ingress=!empty($v['ingress_preview']);
+        $ingress=!empty($v['ingress_preview']);$network=!empty($v['network_mode']);
+        abort_if($network&&(!$product||$ingress||!NativeNetworkMode::enabled()||!NativeNetworkMode::validHost($v['host'])),422,'Managed network mode unavailable or invalid endpoint');
         abort_if($ingress&&(!$product||!NativeProductIngress::enabled()||!NativeProductIngress::privateIPv4($v['host'])),422,'Restricted private ingress unavailable');
         if($product){
             abort_if(trim($v['name'])!==$v['name'],422,'Invalid name');
             try{NativeBilling::rateUnits((string)$v['rate']);}catch(\DomainException $e){abort(422,'Invalid rate precision');}
         }
         $advanced=$product?NativeProductPolicy::validate($r):[];
-        $id=DB::transaction(function()use($v,$product,$ingress,$advanced){
+        $id=DB::transaction(function()use($v,$product,$ingress,$advanced,$network){
             $s=DB::table('xse_native_scopes')->where('id',$v['scope_id'])->lockForUpdate()->first();
             abort_unless($s,404);
             $machineId=NativeProductMachine::id($s);
+            abort_if($network&&($s->kind!=='machine'||$machineId===null),422,'Normal network requires native Machine');
             if($product){
                 NativeMaintenance::assertMutable((int)$s->id);
                 abort_if($ingress&&$s->kind!=='node',422,'Ingress preview requires single-node scope');
@@ -187,7 +189,7 @@ final class NativeControlController
             $binding=['node_id'=>$n->id,'scope_id'=>$s->id,
                 'endpoint_hash'=>hash('sha256',$host.':'.(int)$v['port']),
                 'derivation_key_enc'=>Crypt::encryptString(bin2hex(random_bytes(32)))];
-            if($product)$binding+=['product_managed'=>true,'product_revision'=>1,'product_ingress'=>$ingress];
+            if($product)$binding+=['product_managed'=>true,'product_revision'=>1,'product_ingress'=>$ingress,'product_network'=>$network];
             DB::table('xse_native_nodes')->insert($binding);
             return (int)$n->id;
         });
@@ -218,17 +220,17 @@ final class NativeControlController
     public function inventory(Request $r)
     {
         return DB::transaction(function()use($r){
-            $s=self::scope($r,'inventory',120);$lab=NativeShadowTLS::lab($r,$s);
+            $s=self::scope($r,'inventory',120);$lab=NativeShadowTLS::lab($r,$s);$network=NativeNetworkMode::requested($r,$s,$lab);
             $nodes=DB::table('xse_native_nodes')->where('scope_id',$s->id)->where('enabled',true)->orderBy('node_id')->pluck('node_id')->map(fn($id)=>(int)$id)->all();
             if(NativeProductMachine::id($s)!==null){
                 // This is admission inventory only; the settlement credential
                 // stays valid when the original Machine is disabled/deleted.
-                $nodes=NativeProductMachine::inventory($s,$nodes,$lab);
+                $nodes=NativeProductMachine::inventory($s,$nodes,$lab,$network);
             }
             // Machine mode polls inventory even before child nodes exist.
             DB::table('xse_native_scopes')->where('id',$s->id)->update(['last_seen'=>time()]);
             return self::reply(['scope_id'=>(int)$s->id,'kind'=>$s->kind,'nodes'=>$nodes]+
-                (NativeProductMachine::id($s)!==null?['native_machine_id'=>NativeProductMachine::id($s)]:[])+($lab!==null?['transport_contract'=>1]:[]));
+                (NativeProductMachine::id($s)!==null?['native_machine_id'=>NativeProductMachine::id($s)]:[])+($lab!==null?['transport_contract'=>1]:[])+($network?['network_contract'=>1]:[]));
         });
     }
     /** Read-only, scope-bound native statistics; no grants, user data or receipt mutation. */
@@ -374,7 +376,7 @@ final class NativeControlController
         self::gate();
         $v=$r->validate(['node_id'=>'required|integer|min:1','nonce'=>'required|regex:/^[a-f0-9]{32}$/D','billing'=>'sometimes|boolean','reset_drain'=>'sometimes|boolean','quota_reservation'=>'sometimes|boolean','quota_instance'=>'sometimes|regex:/^[a-f0-9]{32}$/D','ingress_ip'=>'sometimes|required|string|max:15']);
         return DB::transaction(function()use($r,$v){
-            $s=self::scope($r,'snapshot',240);$lab=NativeShadowTLS::lab($r,$s);
+            $s=self::scope($r,'snapshot',240);$lab=NativeShadowTLS::lab($r,$s);$network=NativeNetworkMode::requested($r,$s,$lab);
             $b=DB::table('xse_native_nodes')->where('scope_id',$s->id)->where('node_id',$v['node_id'])->where('enabled',true)->first();
             abort_unless($b,404);
             $n=Server::where('type','snell')->lockForUpdate()->find($b->node_id);
@@ -383,6 +385,7 @@ final class NativeControlController
                 abort_unless($b->product_managed,409,'Managed Machine required');
                 NativeProductMachine::assertPort($s,(int)$n->server_port,(int)$n->id);
             }
+            NativeNetworkMode::assertSnapshot($s,$b,$n,$network);
             NativeProductIngress::assertSnapshot($s,$b,$n,$v['ingress_ip']??null);
             $p=$n->protocol_settings;
             try{$strict=NativeBillingMode::assertConfiguration();}
@@ -424,6 +427,7 @@ final class NativeControlController
                 NativeProductIngress::offerLocked($b,$v['nonce'],$users,$now);
                 $reply['ingress_ip']=(string)$n->host;
             }
+            if($network)$reply['network_contract']=1;
             if($lab!==null){$reply['transport_contract']=1;$reply['transport_generation']=NativeShadowTLS::publicView((int)$n->id)['generation'];}
             if($shadow!==null){$reply['shadowtls']=$shadow;
                 if(NativeShadowTLSSubscription::offerLocked($s,$b,$n,$v['nonce'],$users,$now))$reply['shadowtls_subscription_ready']=true;

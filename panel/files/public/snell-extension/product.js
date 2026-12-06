@@ -121,7 +121,7 @@ if(typeof document!=='undefined')(()=>{
     }
     function resetForm(){
         edit=null;form.reset();form.elements.scope_id.disabled=false;form.elements.host.disabled=false;form.elements.port.disabled=false;
-        form.elements.ingress_preview.disabled=false;$('save').textContent='创建草稿';modeChanged();choices();
+        form.elements.ingress_preview.disabled=false;form.elements.network_mode.disabled=false;$('save').textContent='创建草稿';modeChanged();choices();
     }
     function modeChanged(){
         const v=form.elements.version.value;
@@ -142,6 +142,7 @@ if(typeof document!=='undefined')(()=>{
         for(const o of form.elements.group_ids.options)o.selected=row.group_ids.includes(Number(o.value));
         form.elements.scope_id.disabled=true;form.elements.host.disabled=true;form.elements.port.disabled=true;
         form.elements.ingress_preview.checked=!!row.ingress_preview;form.elements.ingress_preview.disabled=true;
+        form.elements.network_mode.checked=!!row.network_mode;form.elements.network_mode.disabled=true;
         modeChanged();$('save').textContent='保存草稿';form.scrollIntoView({block:'nearest'});
     }
     function action(td,label,fn){
@@ -155,7 +156,7 @@ if(typeof document!=='undefined')(()=>{
             for(const value of [row.node_id+' · '+row.name,(row.native_machine_id??'单节点')+' / '+row.scope_id,
                 row.host+':'+row.port,'V'+row.version+' / '+row.mode+' / '+row.rate,
                 (row.group_ids??[]).map(id=>resources.group.find(g=>Number(g.id)===Number(id))?.name??('ID '+id)).join('、')||'—',
-                (row.traffic_upload??'—')+' / '+(row.traffic_download??'—'),row.state+(row.ingress_preview?(row.published?' · 测试发布':row.ingress_ready_at?' · 曾就绪':' · 私网测试'):''), 
+                (row.traffic_upload??'—')+' / '+(row.traffic_download??'—'),row.state+(row.network_mode?' · 网络模式':'')+(row.ingress_preview?(row.published?' · 测试发布':row.ingress_ready_at?' · 曾就绪':' · 私网测试'):''), 
                 row.last_snapshot_at?new Date(row.last_snapshot_at*1000).toLocaleString():'—']){
                 const td=document.createElement('td');td.textContent=String(value);tr.append(td);
             }
@@ -246,7 +247,8 @@ if(typeof document!=='undefined')(()=>{
                 version:Number(form.elements.version.value),mode:form.elements.mode.value,rate:form.elements.rate.value,
                 group_ids:Array.from(form.elements.group_ids.selectedOptions,o=>xsePositive(o.value))};
             if(edit){data.node_id=edit.node_id;data.revision=edit.revision;await request('/edit',data);}
-            else{data.host=form.elements.host.value.trim();data.port=xsePositive(form.elements.port.value);data.ingress_preview=form.elements.ingress_preview.checked;await request('/create',data);}
+            else{data.host=form.elements.host.value.trim();data.port=xsePositive(form.elements.port.value);data.ingress_preview=form.elements.ingress_preview.checked;data.network_mode=form.elements.network_mode.checked;
+                if(data.ingress_preview&&data.network_mode)throw Error('网络模式与私网实验模式互斥');await request('/create',data);}
             resetForm();await refresh();
         },e.submitter);
     });

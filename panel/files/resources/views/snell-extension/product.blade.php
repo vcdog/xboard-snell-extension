@@ -47,6 +47,7 @@
                     <label>名称<input name="name" required maxlength="100"></label>
                     <label>域名 / IPv4<input name="host" required maxlength="253"></label>
                     <label>端口<input name="port" type="number" min="1024" max="65535" required></label>
+                    <label>正常网络模式<input name="network_mode" type="checkbox">仅已启用网络模式的 Machine，需匹配新版独立节点组件</label>
                     <label>受控私网测试入口<input name="ingress_preview" type="checkbox">仅独立节点、私有 IPv4 与实验回显目标</label>
                     <label>版本<select name="version"><option value="6">Snell V6</option><option value="5">Snell V5</option></select></label>
                     <label>模式<select name="mode"><option value="default">default</option><option value="unshaped">unshaped</option></select></label>
