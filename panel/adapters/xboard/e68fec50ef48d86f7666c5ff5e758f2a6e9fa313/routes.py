@@ -58,6 +58,7 @@ def apply(patch):
         $router->post('server/snell/native/billing/summary', [\\App\\SnellExtension\\NativeControlController::class, 'billingSummary']);
         $router->post('server/snell/native/billing/reconcile', [\\App\\SnellExtension\\NativeControlController::class, 'billingReconcile']);
         $router->post('server/snell/native/snapshot', [\\App\\SnellExtension\\NativeControlController::class, 'snapshot']);
+        $router->post('server/snell/native/network/ready', [\\App\\SnellExtension\\NativeControlController::class, 'networkReady']);
         $router->post('server/snell/native/ingress/ready', [\\App\\SnellExtension\\NativeControlController::class, 'ingressReady']);
         $router->post('server/snell/native/shadowtls/ready', [\\App\\SnellExtension\\NativeControlController::class, 'shadowTLSReady']);
         $router->post('server/snell/native/devices', [\\App\\SnellExtension\\NativeControlController::class, 'devices']);

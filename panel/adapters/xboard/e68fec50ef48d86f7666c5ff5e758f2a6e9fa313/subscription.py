@@ -10,11 +10,12 @@ def apply(patch):
         if ($xseNativeSubscription) {
             $managed = array_merge(
                 \\App\\SnellExtension\\NativeProductIngress::subscriptionNodes($request, $user),
-                \\App\\SnellExtension\\NativeShadowTLSSubscription::subscriptionNodes($request, $user));
+                \\App\\SnellExtension\\NativeShadowTLSSubscription::subscriptionNodes($request, $user),
+                \\App\\SnellExtension\\NativeNetworkSubscription::subscriptionNodes($request, $user, $protocolClassName));
             $serversFiltered = array_merge($serversFiltered, $this->filterServers($managed, $requestedTypes, $filterKeywords));
         }'''),
         ('        return $protocolInstance->handle();', '''        $response = $protocolInstance->handle();
-        if ($request->query('snell_preview') === '1' || $request->query('snell_shadowtls_preview') === '1') {
+        if ($request->query('snell_preview') === '1' || $request->query('snell_shadowtls_preview') === '1' || ($xseNativeSubscription && \\App\\SnellExtension\\NativeNetworkSubscription::enabled())) {
             if (is_string($response)) $response = response($response);
             if ($response instanceof \\Symfony\\Component\\HttpFoundation\\Response) {
                 $response->headers->set('Cache-Control', 'no-store, private');
@@ -28,7 +29,7 @@ def apply(patch):
         ('        Server::TYPE_HTTP,','        Server::TYPE_HTTP,\n        Server::TYPE_SNELL,'),
         ('        foreach ($servers as $item) {', '''        foreach ($servers as $item) {
             if (($item['type'] ?? '') === 'snell') {
-                if (request()->query('snell') === '1' && !empty($item['protocol_settings']['surge'])) {
+                if ((request()->query('snell') === '1' || ($item['protocol_settings']['backend'] ?? '') === 'native_network') && !empty($item['protocol_settings']['surge'])) {
                     $line = \\App\\SnellExtension\\Format::surge($item);
                     if ($line !== null) {
                         $proxies .= $line;
@@ -41,7 +42,7 @@ def apply(patch):
         ('        Server::TYPE_MIERU,','        Server::TYPE_MIERU,\n        Server::TYPE_SNELL,'),
         ('        foreach ($servers as $item) {', '''        foreach ($servers as $item) {
             if (($item['type'] ?? '') === 'snell') {
-                if (request()->query('snell') === '1' && !empty($item['protocol_settings']['mihomo'])) {
+                if ((request()->query('snell') === '1' || ($item['protocol_settings']['backend'] ?? '') === 'native_network') && !empty($item['protocol_settings']['mihomo'])) {
                     $entry = \\App\\SnellExtension\\Format::mihomo($item);
                     if ($entry !== null) {
                         $proxy[] = $entry;

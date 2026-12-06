@@ -21,7 +21,7 @@ final class Format
     {
         $f=self::fields($s); if (!$f) return null;
         [$name,$host,$port,$psk,$v,$mode,$p]=$f;
-        $managed=($p['backend']??'')==='native_product_ingress';
+        $managed=in_array($p['backend']??'',['native_product_ingress','native_network'],true);
         if(($p['backend']??'')==='native_shadowtls_lab')return null;
         if($managed&&(!in_array($v,[5,6],true)||!empty($p['shadow_tls'])))return null;
         $line="$name = snell, $host, $port, psk=$psk, version=$v, ".($managed?'reuse=false, tfo=false, udp-relay=false':'reuse=true, tfo=true');
@@ -33,7 +33,7 @@ final class Format
     {
         $f=self::fields($s); if (!$f) return null;
         [$name,$host,$port,$psk,$v,$mode,$p]=$f;
-        $managed=($p['backend']??'')==='native_product_ingress';
+        $managed=in_array($p['backend']??'',['native_product_ingress','native_network'],true);
         if($managed&&(!in_array($v,[5,6],true)||!empty($p['shadow_tls'])))return null;
         $lab=($p['backend']??'')==='native_shadowtls_lab';
         if($lab&&($host!=='127.0.0.1'||!in_array($v,[5,6],true)||empty($p['shadow_tls'])||

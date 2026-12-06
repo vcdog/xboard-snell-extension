@@ -98,3 +98,52 @@ check(psk not in sub("meta"),"stop clears publication and readiness")
 node("/ingress/ready",{"nonce":nonce,"listen_ip":"10.20.30.40","user_ids":[14]},409)
 state(6,"retire")
 print("PASS actual native subscription gate and lifecycle; separate runtime fixture verifies wire readiness",flush=True)
+
+# C3: ordinary paid users (including ID 15 outside the old synthetic list)
+# receive distinct keys through their original native subscription address.
+machine=call("/api/v2/xse-ci-admin/server/machine/save",f["admin_token"],{"name":"C3 network fixture"})["data"]["id"]
+scope=admin("/scope/create",{"name":"C3 normal subscription","kind":"machine","native_machine_id":machine})
+sid,token=scope["scope_id"],scope["token"]
+draft={"scope_id":sid,"name":"C3 normal network","host":"c3.example.invalid","port":48319,"version":6,
+       "mode":"default","group_ids":[16],"rate":1,"network_mode":True}
+nid=admin("/create",draft)["node_id"]
+state(1,"enable")
+publish(2,"publish",409)
+def normal_sub(flag,ordinary=False,extra=None):
+    t=f["ordinary_subscription_token"] if ordinary else f["subscription_token"]
+    return call("/s/"+urllib.parse.quote(t,safe="")+"?"+urllib.parse.urlencode(dict({"flag":flag},**(extra or {}))),raw=True)
+def network_snapshot(expected_ids):
+    nonce=secrets.token_hex(16)
+    s=node("/snapshot",{"nonce":nonce,"billing":True,"network_contract":1})
+    check(s["network_subscription_ready"] and [u["id"] for u in s["users"]]==expected_ids,"C3 native group authorization outside synthetic list")
+    return s
+def ack(s,ids,expected=200):
+    return node("/network/ready",{"nonce":s["nonce"],"user_ids":ids},expected)
+def key(s,uid):
+    u=next(u for u in s["users"] if u["id"]==uid)
+    return hmac.new(bytes.fromhex(s["derivation_key"]),f"xboard-snell/psk/v1:{nid}:{uid}:{u['uuid']}".encode(),hashlib.sha256).hexdigest()
+s=network_snapshot([14,15]);ack(s,[14,99999],409);ack(s,[14,15])
+check(key(s,14) not in normal_sub("meta"),"C3 no subscription without explicit publication")
+publish(2,"publish")
+# Publication revision changes the readiness key; old ACK cannot survive it.
+ack(s,[14,15],409)
+s=network_snapshot([14,15]);ack(s,[14,15])
+a,b=key(s,14),key(s,15)
+x,y=normal_sub("meta"),normal_sub("meta",True)
+check(a in x and b not in x and b in y and a not in y and s["derivation_key"] not in x+y,"C3 native subscription distinct credentials without preview flags")
+check(a in normal_sub("surge") and a not in normal_sub("v2ray") and a not in normal_sub("meta",extra={"types":"vless"}) and a not in normal_sub("meta",extra={"snell":"0"}),"C3 protocol selection, native types and opt-out respected")
+report={"node_id":nid,"report_id":secrets.token_hex(16),"rows":[{"user_id":15,"upload":2,"download":3}],"grants":{"15":next(u["grant_id"] for u in s["users"] if u["id"]==15)},"isolate":True}
+check(call(NODE+"/settle",token,report)["charged"] and call(NODE+"/settle",token,report)["status"]=="duplicate","C3 ordinary user shared native ledger and idempotent replay")
+ack(s,[])
+check(a not in normal_sub("meta") and b not in normal_sub("meta",True),"C3 readiness revocation removes both credentials")
+s=network_snapshot([14,15]);ack(s,[14,15])
+publish(3,"unpublish")
+check(a not in normal_sub("meta"),"C3 unpublish retains settlement but removes subscription")
+state(4,"stop");state(5,"retire")
+check(call(NODE+"/settle",token,report)["status"]=="duplicate","C3 retirement preserves paid receipt replay")
+# Native group 17 has no eligible product user.
+other=admin("/create",dict(draft,name="C3 wrong group",host="c3-other.example.invalid",port=48320,group_ids=[17]))["node_id"]
+nid=other
+state(1,"enable");s=network_snapshot([]);ack(s,[]);publish(2,"publish",409)
+state(2,"stop");state(3,"retire")
+print("PASS C3 ordinary native subscription, group eligibility, credential isolation and receipt replay",flush=True)

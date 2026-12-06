@@ -98,9 +98,10 @@ final class NativeProductController
                 'runtime'=>NativeRuntimeTelemetry::read((int)$row->scope_id,(int)$row->node_id,(int)$row->product_revision,(int)$row->runtime_generation,
                     (bool)$row->enabled&&!(bool)$row->product_retired_at&&(bool)$row->scope_enabled&&(bool)$row->machine_admission_enabled&&(bool)$row->native_machine_active&&!NativeProductPolicy::capped($row)),
                 'native_machine_id'=>$row->native_machine_id===null?null:(int)$row->native_machine_id,
-                'network_mode'=>(bool)$row->product_network,'ingress_preview'=>(bool)$row->product_ingress,'ingress_ready_at'=>(int)$row->product_ready_at,
+                'network_mode'=>(bool)$row->product_network,'network_ready'=>$row->product_network&&NativeNetworkSubscription::catalogReady($row),
+                 'ingress_preview'=>(bool)$row->product_ingress,'ingress_ready_at'=>(int)$row->product_ready_at,
                 'publication_enabled'=>(bool)$row->product_publish,
-                'published'=>!NativeProductPolicy::capped($row)&&NativeProductIngress::publicationFresh($row)];
+                'published'=>!NativeProductPolicy::capped($row)&&($row->product_network?((bool)$row->product_publish&&NativeNetworkSubscription::catalogReady($row)):NativeProductIngress::publicationFresh($row))];
         })->values()->all();
         return self::reply(['nodes'=>$rows,'next_after'=>$more?end($rows)['node_id']:null,'time_rate_available'=>filter_var(config('snell-extension.native_time_rate',false),FILTER_VALIDATE_BOOLEAN)]);
     }
@@ -244,10 +245,13 @@ final class NativeProductController
             'action'=>'required|in:publish,unpublish']);
         return DB::transaction(function()use($v){
             [$s,$b,$n]=self::locked($v);
-            abort_unless($b->product_ingress,409,'Not a private ingress preview node');
+            abort_unless($b->product_ingress||($b->product_network??false),409,'Not a managed publication node');
             $publish=$v['action']==='publish';
-            if($publish)abort_unless(!NativeProductPolicy::capped($n)&&NativeProductIngress::subscriptionEnabled()&&$s->enabled&&$b->enabled&&$b->billing_enabled&&
-                NativeProductIngress::readyFresh($b),409,'Fresh applied ingress readiness required');
+            if($publish){
+                if($b->product_network??false)abort_unless(NativeNetworkSubscription::ready($s,$b,$n),409,'Fresh applied network readiness required');
+                else abort_unless(!NativeProductPolicy::capped($n)&&NativeProductIngress::subscriptionEnabled()&&$s->enabled&&$b->enabled&&$b->billing_enabled&&
+                    NativeProductIngress::readyFresh($b),409,'Fresh applied ingress readiness required');
+            }
             $revision=(int)$b->product_revision+1;
             DB::table('xse_native_nodes')->where('node_id',$n->id)->update(['product_publish'=>$publish,'product_revision'=>$revision]);
             return self::reply(['node_id'=>(int)$n->id,'revision'=>$revision,'publication_enabled'=>$publish]);
@@ -315,8 +319,9 @@ final class NativeProductController
                     NativeProductMachine::assertPort($s,(int)$n->server_port,(int)$n->id);
                 abort_unless(filter_var(config('snell-extension.native_billing_preview',false),FILTER_VALIDATE_BOOLEAN)&&
                     filter_var(config('snell-extension.native_billing_isolation',false),FILTER_VALIDATE_BOOLEAN)&&
-                    preg_match('/^[1-9][0-9]*(?:\s*,\s*[1-9][0-9]*)*$/D',trim((string)config('snell-extension.native_billing_users',''))),
-                    409,'Explicit synthetic billing users and isolated billing required');
+                    ((!empty($b->product_network)&&NativeNetworkMode::groupUsers())||
+                        preg_match('/^[1-9][0-9]*(?:\s*,\s*[1-9][0-9]*)*$/D',trim((string)config('snell-extension.native_billing_users','')))),
+                    409,'Explicit admission profile and isolated billing required');
                 abort_if(NativeStrictEvidence::nodeLocked((int)$n->id),409,'Strict evidence prevents compatible activation');
                 try{NativeCompatibleRate::policy($n);NativeBillingMode::requireLedger(false);}
                 catch(\DomainException $e){abort(409,'Billing policy unavailable');}

@@ -156,7 +156,7 @@ if(typeof document!=='undefined')(()=>{
             for(const value of [row.node_id+' · '+row.name,(row.native_machine_id??'单节点')+' / '+row.scope_id,
                 row.host+':'+row.port,'V'+row.version+' / '+row.mode+' / '+row.rate,
                 (row.group_ids??[]).map(id=>resources.group.find(g=>Number(g.id)===Number(id))?.name??('ID '+id)).join('、')||'—',
-                (row.traffic_upload??'—')+' / '+(row.traffic_download??'—'),row.state+(row.network_mode?' · 网络模式':'')+(row.ingress_preview?(row.published?' · 测试发布':row.ingress_ready_at?' · 曾就绪':' · 私网测试'):''), 
+                (row.traffic_upload??'—')+' / '+(row.traffic_download??'—'),row.state+(row.network_mode?(row.published?' · 已发布':row.network_ready?' · 网络就绪':' · 网络模式'):'')+(row.ingress_preview?(row.published?' · 测试发布':row.ingress_ready_at?' · 曾就绪':' · 私网测试'):''), 
                 row.last_snapshot_at?new Date(row.last_snapshot_at*1000).toLocaleString():'—']){
                 const td=document.createElement('td');td.textContent=String(value);tr.append(td);
             }
@@ -169,10 +169,10 @@ if(typeof document!=='undefined')(()=>{
             if(row.state==='draft')action(td,'编辑',()=>{editDraft(row);});
             if(row.state==='draft'||row.state==='stopped')action(td,'启用',()=>mutate('enable'));
             if(row.state==='enabled')action(td,'停止',()=>mutate('stop'));
-            if(row.state==='enabled'&&row.ingress_preview){
+            if(row.state==='enabled'&&(row.ingress_preview||row.network_mode)){
                 const operation=row.publication_enabled?'unpublish':'publish';
-                action(td,row.publication_enabled?'取消测试发布':'测试发布',async()=>{
-                    if(!window.confirm('仅发布给合成测试用户，且要求短时就绪。继续？'))return;
+                action(td,row.network_mode?(row.publication_enabled?'取消订阅发布':'发布至订阅'):(row.publication_enabled?'取消测试发布':'测试发布'),async()=>{
+                    if(!window.confirm(row.network_mode?'按原生权限组发布，要求节点已应用最新授权。继续？':'仅发布给合成测试用户，且要求短时就绪。继续？'))return;
                     await request('/publication',{scope_id:row.scope_id,node_id:row.node_id,revision:row.revision,action:operation});
                     resetForm();await refresh();
                 });

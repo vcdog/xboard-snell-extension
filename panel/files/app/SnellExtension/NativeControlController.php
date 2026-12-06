@@ -427,7 +427,9 @@ final class NativeControlController
                 NativeProductIngress::offerLocked($b,$v['nonce'],$users,$now);
                 $reply['ingress_ip']=(string)$n->host;
             }
-            if($network)$reply['network_contract']=1;
+            if($network){$reply['network_contract']=1;
+                if(NativeNetworkSubscription::offerLocked($s,$b,$n,$v['nonce'],$users,$now))$reply['network_subscription_ready']=true;
+            }
             if($lab!==null){$reply['transport_contract']=1;$reply['transport_generation']=NativeShadowTLS::publicView((int)$n->id)['generation'];}
             if($shadow!==null){$reply['shadowtls']=$shadow;
                 if(NativeShadowTLSSubscription::offerLocked($s,$b,$n,$v['nonce'],$users,$now))$reply['shadowtls_subscription_ready']=true;
@@ -448,6 +450,17 @@ final class NativeControlController
         return DB::transaction(function()use($r,$v){
             $s=self::scope($r,'shadowtls-ready',240);
             NativeShadowTLSSubscription::readyLocked($s,$v);
+            return self::reply(['ok'=>true]);
+        },1);
+    }
+    public function networkReady(Request $r)
+    {
+        self::gate();abort_if(strlen($r->getContent())>65536,413);
+        $v=$r->validate(['node_id'=>'required|integer|min:1','nonce'=>'required|regex:/^[a-f0-9]{32}$/D',
+            'user_ids'=>'present|array|max:2000','user_ids.*'=>'required|integer|min:1|distinct']);
+        return DB::transaction(function()use($r,$v){
+            $s=self::scope($r,'network-ready',240);
+            NativeNetworkSubscription::readyLocked($s,$v);
             return self::reply(['ok'=>true]);
         },1);
     }

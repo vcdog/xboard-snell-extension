@@ -90,12 +90,6 @@ final class NativeBilling
             &&is_string($g->period_hash)&&hash_equals($g->period_hash,self::period($u));
     }
 
-    private static function allowUser(int $uid): bool {
-        // Explicit synthetic UAT user allowlist, independent of native group.
-        $ids=explode(',',(string)config('snell-extension.native_billing_users',''));
-        return in_array((string)$uid,array_map('trim',$ids),true);
-    }
-
     /** Caller holds authenticated scope lock and has obtained native eligible users. */
     public static function issueLocked(object $binding,Server $node,array $users,bool $reservationCapable=false,?string $quotaInstance=null): array {
         // Lock the authoritative node before registering its rate epoch.
@@ -116,7 +110,7 @@ final class NativeBilling
         // Stable grants across refreshes; users outside explicit UAT list are not served.
         foreach($users as $entry){
             $uid=(int)$entry['id'];
-            if(!self::allowUser($uid))continue;
+            if(!NativeNetworkMode::admitUser($binding,$uid))continue;
             $u=DB::table('v2_user')->where('id',$uid)->lockForUpdate()->first();
             if(!$u||!hash_equals((string)$u->uuid,(string)$entry['uuid'])||$u->banned
                 ||($u->expired_at!==null&&(int)$u->expired_at<time())
@@ -230,7 +224,7 @@ final class NativeBilling
         // Canonical ascending user IDs give cross-scope row lock order.
         foreach(json_decode($payload,true,512,JSON_THROW_ON_ERROR) as $r){
             $uid=$r['user_id'];
-            if(!self::allowUser($uid))throw new \DomainException('User not in isolated billing allowlist');
+            if(!NativeNetworkMode::historicalBinding($b,$uid))throw new \DomainException('User outside billing admission profile');
             // Same user -> grant lock order as issuance and reset barriers.
             $u=DB::table('v2_user')->where('id',$uid)->lockForUpdate()->first();
             $g=DB::table('xse_native_billing_grants')->where('grant_id',$r['grant_id'])->where('scope_id',$scope)
@@ -320,7 +314,8 @@ final class NativeBilling
     // Called only by the authenticated historical review transaction,
     // after scope, server, grant and user locks. Never touch v2_user.u/d.
     public static function postHistoricalLocked(object $node,object $grant,array $row,int $day,int $now,?array $adjustment=null): array {
-        if(!self::allowUser((int)$row['user_id'])||$node->type!=='snell'||
+        $binding=DB::table('xse_native_nodes')->where('node_id',$node->id)->where('scope_id',$grant->scope_id)->first();
+        if(!$binding||!NativeNetworkMode::historicalBinding($binding,(int)$row['user_id'])||$node->type!=='snell'||
             (int)$grant->node_id!==(int)$node->id||(int)$grant->user_id!==(int)$row['user_id'])
             throw new \DomainException('Historical review outside isolated allowlist or grant');
         $policy=$grant->settlement_policy_hash??null;

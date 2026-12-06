@@ -4,6 +4,8 @@ namespace App\SnellExtension;
 
 use App\Models\Server;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /** Explicit normal-network candidate, separate from all legacy lab modes. */
 final class NativeNetworkMode
@@ -13,6 +15,31 @@ final class NativeNetworkMode
             filter_var(config('snell-extension.native_network',false),FILTER_VALIDATE_BOOLEAN)&&
             filter_var(config('snell-extension.native_machine_integration',false),FILTER_VALIDATE_BOOLEAN)&&
             !NativeBillingMode::assertConfiguration();
+    }
+    public static function groupUsers(): bool {
+        try {
+            return self::enabled()&&filter_var(config('snell-extension.native_preview',false),FILTER_VALIDATE_BOOLEAN)&&
+                filter_var(config('snell-extension.native_billing_preview',false),FILTER_VALIDATE_BOOLEAN)&&
+                filter_var(config('snell-extension.native_billing_isolation',false),FILTER_VALIDATE_BOOLEAN)&&
+                filter_var(config('snell-extension.native_network_group_auth',false),FILTER_VALIDATE_BOOLEAN);
+        }catch(\DomainException $e){return false;}
+    }
+    public static function allowListed(int $uid): bool {
+        return $uid>0&&in_array((string)$uid,array_map('trim',explode(',',(string)config('snell-extension.native_billing_users',''))),true);
+    }
+    public static function admitUser(object $binding,int $uid): bool {
+        return $uid>0&&((!empty($binding->product_network)&&self::groupUsers())||self::allowListed($uid));
+    }
+    // Settlement still accepts already issued scoped immutable grants when
+    // the publication/group-auth flag is disabled; it never issues new grants.
+    public static function historicalBinding(object $binding,int $uid): bool {
+        return $uid>0&&(!empty($binding->product_network)||self::allowListed($uid));
+    }
+    public static function resetNeedsLock(int $uid): bool {
+        if(self::allowListed($uid)||self::groupUsers())return true;
+        return Schema::hasColumn('xse_native_nodes','product_network')&&
+            DB::table('xse_native_billing_grants as g')->join('xse_native_nodes as b','b.node_id','=','g.node_id')
+                ->where('g.user_id',$uid)->where('b.product_network',true)->exists();
     }
     public static function validHost(string $host): bool {
         $host=strtolower($host);

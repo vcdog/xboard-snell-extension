@@ -35,8 +35,7 @@ final class NativeWatchState
         $strict=NativeBillingMode::assertConfiguration();
         if($strict&&$n->rate_time_enable)throw new \DomainException('Strict watch requires fixed rate');
         $policy=$strict?null:NativeCompatibleRate::policy($n);
-        $allowed=array_map('trim',explode(',',(string)config('snell-extension.native_billing_users','')));
-        $users=ServerService::getAvailableUsers($n)->filter(fn($u)=>in_array((string)$u->id,$allowed,true))->sortBy('id')->values();
+        $users=ServerService::getAvailableUsers($n)->filter(fn($u)=>NativeNetworkMode::admitUser($b,(int)$u->id))->sortBy('id')->values();
         if($users->count()>2000)throw new \DomainException('Watch user capacity');
         $ids=$users->pluck('id')->all();
         // Usage changes do not cause a hint on every report: availability

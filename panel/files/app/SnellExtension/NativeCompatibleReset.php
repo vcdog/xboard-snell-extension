@@ -18,7 +18,7 @@ final class NativeCompatibleReset
         return config('snell-extension.billing_mode',NativeBillingMode::COMPATIBLE)===NativeBillingMode::COMPATIBLE&&
             filter_var(config('snell-extension.native_preview',false),FILTER_VALIDATE_BOOLEAN)&&
             filter_var(config('snell-extension.native_billing_preview',false),FILTER_VALIDATE_BOOLEAN)&&
-            in_array((string)$uid,array_map('trim',explode(',',(string)config('snell-extension.native_billing_users',''))),true);
+            NativeNetworkMode::resetNeedsLock($uid);
     }
     public static function refreshLocked(User $user): void {
         if(DB::connection()->transactionLevel()<1)throw new \LogicException('Native reset requires transaction');

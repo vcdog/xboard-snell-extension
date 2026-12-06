@@ -53,7 +53,6 @@ final class NativeDeviceAdapter
         // A stopped or capped managed node may only clear its own fields
         // using a known grant. Never return global device state to it.
         $eligible=$admission?ServerService::getAvailableUsers($n)->keyBy('id'):collect();
-        $allowed=array_map('trim',explode(',',(string)config('snell-extension.native_billing_users','')));
         $parsed=[];$count=0;
         // Validate the entire request before any Redis side effect.
         foreach($rows as $r){
@@ -80,7 +79,7 @@ final class NativeDeviceAdapter
             // A known revoked user may clear ONLY this node's own IPs.
             // New observations require current native eligibility, allowlist,
             // current period and no old strict evidence.
-            $ok=$admission&&$u&&in_array((string)$uid,$allowed,true)&&$eligible->has($uid)&&
+            $ok=$admission&&$u&&NativeNetworkMode::admitUser($b,$uid)&&$eligible->has($uid)&&
                 !$u->banned&&($u->expired_at===null||(int)$u->expired_at>=time())&&
                 (int)$u->u<(int)$u->transfer_enable&&(int)$u->d<(int)$u->transfer_enable-(int)$u->u&&
                 in_array((string)$u->group_id,array_map('strval',$n->group_ids??[]),true)&&
