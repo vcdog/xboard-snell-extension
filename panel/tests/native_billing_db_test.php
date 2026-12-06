@@ -770,7 +770,7 @@ $evidence=function(){
     foreach(['xse_native_scopes'=>'id','xse_native_nodes'=>'node_id','xse_native_receipts'=>'id',
         'xse_native_billing_grants'=>'grant_id','xse_native_quota_reservations'=>'grant_id','v2_user'=>'id'] as $table=>$key){
         $out[$table]=DB::table($table)->orderBy($key)->get()->map(function($row){
-            $row=(array)$row;unset($row['machine_admission_enabled']);ksort($row);return $row;
+            $row=(array)$row;unset($row['machine_admission_enabled'],$row['product_network']);ksort($row);return $row;
         })->all();
     }
     return $out;
@@ -861,8 +861,18 @@ DB::table('xse_shadowtls_publications')->where('node_id',999)->delete();$pubMigr
 check($evidence()===$beforeTransport,'R5 publication migration reapply preserves ledger');
 $networkMigration=require $argv[1].'/database/migrations/2026_12_06_000029_add_xse_network_mode.php';
 $networkMigration->up();
-check(Schema::hasColumn('xse_native_nodes','product_network')&&$evidence()===$beforeTransport,'C2 additive network mode migration preserves ledger');
+check(Schema::hasColumn('xse_native_nodes','product_network')&&
+    !DB::table('xse_native_nodes')->where('product_network',true)->exists()&&$evidence()===$beforeTransport,
+    'C2 additive network mode defaults off and preserves every prior ledger field');
+DB::table('xse_native_nodes')->where('node_id',11)->update(['product_network'=>true]);
+$blocked=false;try{$networkMigration->down();}catch(RuntimeException $e){$blocked=str_contains($e->getMessage(),'Refusing to discard managed network-mode evidence');if(!$blocked)throw $e;}
+check($blocked&&Schema::hasColumn('xse_native_nodes','product_network')&&
+    (bool)DB::table('xse_native_nodes')->where('node_id',11)->value('product_network')&&$evidence()===$beforeTransport,
+    'C2 rollback refuses to discard network-mode evidence');
+// Reset the synthetic flag only in the disposable migration fixture.
+DB::table('xse_native_nodes')->where('node_id',11)->update(['product_network'=>false]);
 $networkMigration->down();$networkMigration->up();
-check($evidence()===$beforeTransport,'C2 unused migration rollback preserves ledger');
+check(!DB::table('xse_native_nodes')->where('product_network',true)->exists()&&$evidence()===$beforeTransport,
+    'C2 unused migration rollback preserves ledger');
 echo "PASS $driver transactional billing suite\n";
 if($driver==='mysql'){echo "PASS actual database version $version\n";}
