@@ -118,7 +118,8 @@ def verify_elf_header(header, architecture):
          "compiled ELF architecture mismatch")
 
 
-def verify_archive(path, expected, compiled_architecture=None):
+def verify_archive(path, expected, compiled_architecture=None, extra_payload=()):
+    payload = PAYLOAD | set(extra_payload)
     need(path.is_file() and not path.is_symlink(), "archive must be a regular file")
     need(0 < path.stat().st_size <= MAX_ARCHIVE, "archive size out of bounds")
     with path.open("rb") as raw:
@@ -127,7 +128,7 @@ def verify_archive(path, expected, compiled_architecture=None):
         with zipfile.ZipFile(raw) as archive:
             entries = archive.infolist()
             names = [entry.filename for entry in entries]
-            need(len(names) == len(set(names)) and set(names) == PAYLOAD | {"SHA256SUMS.txt"},
+            need(len(names) == len(set(names)) and set(names) == payload | {"SHA256SUMS.txt"},
                  "archive file list mismatch")
             need(sum(entry.file_size for entry in entries) <= MAX_UNPACKED,
                  "unpacked size out of bounds")
@@ -143,9 +144,9 @@ def verify_archive(path, expected, compiled_architecture=None):
                 match = re.fullmatch(r"([0-9a-f]{64})  ([A-Za-z0-9_.-]+)", line)
                 need(match is not None, "malformed checksum entry")
                 digest, name = match.groups()
-                need(name in PAYLOAD and name not in checks, "unexpected checksum entry")
+                need(name in payload and name not in checks, "unexpected checksum entry")
                 checks[name] = digest
-            need(set(checks) == PAYLOAD, "incomplete checksum list")
+            need(set(checks) == payload, "incomplete checksum list")
             for name, digest in checks.items():
                 with archive.open(name) as stream:
                     need(sha256(stream) == digest, "payload checksum mismatch: " + name)

@@ -1193,5 +1193,44 @@
         "production_ready": false
       }
     }
+  },
+  "r5_consolidation": {
+    "stage": "c4_ci_accepted_c6_exact_closeout_pending",
+    "branch": "feature/snell-m69-r5-consolidation",
+    "upstream": "e68fec50ef48d86f7666c5ff5e758f2a6e9fa313",
+    "panel": "23f5daa25214a011f457aeba5e3ef2071719d507",
+    "node": "a474cfbcdd7fd87aecbd96eedbe9322fc56b6dd5",
+    "core": "2195fa289c26ed3c6fd2fe9a6a7a600aeca3b9c0",
+    "panel_ci": {
+      "build": 47647140230,
+      "matrix": 47647140151,
+      "browser": 47647140120,
+      "managed": 47647140248,
+      "http": 47647140129
+    },
+    "prior_package": {
+      "panel": "3af8ecce1d0a16d3811cb71af6116f489a7f2b9d",
+      "run_id": 47646927237,
+      "artifacts": {
+        "linux-amd64": {
+          "id": 15987175294,
+          "sha256": "115423abb79ceac1cc699e9df4a1b1c41137332e2d59a483ac496839709dc3ed"
+        },
+        "linux-arm64": {
+          "id": 15986304104,
+          "sha256": "06a7d38cd767a9b5d87820e70ae36c312c4637755a2372c1e58abf6eb7719cd8"
+        }
+      }
+    },
+    "panel_ci_verified": true,
+    "prior_package_ci_verified": true,
+    "prior_archive_download_verified": false,
+    "exact_closeout_verified": false,
+    "arm64_runtime_verified": false,
+    "live_uat_verified": false,
+    "production_ready": false,
+    "release_published": false,
+    "closeout_workflow": ".github/workflows/snell-r5-closeout.yml",
+    "note": "Historical accepted evidence, not a claim that this lock-file commit was itself accepted. The closeout workflow produces the exact current commit evidence and verified ZIP archives."
   }
 }

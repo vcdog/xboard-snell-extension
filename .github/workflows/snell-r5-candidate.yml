@@ -2,8 +2,6 @@ name: Snell R5 independent executable candidate
 on:
   push:
     branches: ["feature/snell-m69-r5-shadowtls", "feature/snell-m69-r5-consolidation"]
-    paths:
-      - '.github/workflows/snell-r5-candidate.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -75,3 +73,55 @@ jobs:
           retention-days: 14
       - if: always()
         run: git -C candidate-node diff --exit-code -- go.mod go.sum
+
+  arm64-runtime:
+    name: ARM64 native executable and systemd lifecycle
+    needs: node-package
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: vcdog/Xboard-Node
+          ref: a474cfbcdd7fd87aecbd96eedbe9322fc56b6dd5
+          path: candidate-node
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: xboard-node-snell-r5-linux-arm64-unpublished
+          path: ${{ runner.temp }}/xse-arm64-actual
+      - name: Verify and execute the exact cross-built ARM64 binaries on native hardware
+        working-directory: candidate-node
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          test "$(git rev-parse HEAD)" = a474cfbcdd7fd87aecbd96eedbe9322fc56b6dd5
+          bundle="$RUNNER_TEMP/xse-arm64-actual"
+          (cd "$bundle" && sha256sum -c SHA256SUMS.txt)
+          python3 - "$bundle/candidate-provenance.json" <<'PY'
+          import json,os,sys
+          d=json.load(open(sys.argv[1]))
+          assert d["architecture"]=="linux-arm64" and d["panel_workflow"]==os.environ["GITHUB_SHA"]
+          assert d["run_id"]==int(os.environ["GITHUB_RUN_ID"])
+          assert d["node"]=="a474cfbcdd7fd87aecbd96eedbe9322fc56b6dd5" and d["core"]=="2195fa289c26ed3c6fd2fe9a6a7a600aeca3b9c0"
+          PY
+          chmod 0755 "$bundle/xboard-node-snell" "$bundle/xbctl-snell" "$bundle/install.sh"
+          "$bundle/xboard-node-snell" version | grep -Fx 'xboard-node-snell m6-preview a474cfbcdd7fd87aecbd96eedbe9322fc56b6dd5'
+          "$bundle/xbctl-snell" version | grep -Fx 'xbctl-snell m6-preview a474cfbcdd7fd87aecbd96eedbe9322fc56b6dd5'
+          # The pinned install fixture was written for the AMD64 runner.
+          # Adapt only the synthetic test provenance field, never the executables.
+          python3 - "$RUNNER_TEMP/arm64-test-install.sh" <<'PY'
+          import pathlib,sys
+          s=pathlib.Path("deploy/snell/test-install.sh").read_text()
+          anchor='"architecture":"linux-amd64"'
+          assert s.count(anchor)==1
+          pathlib.Path(sys.argv[1]).write_text(s.replace(anchor,'"architecture":"linux-arm64"'))
+          PY
+          fixture="$RUNNER_TEMP/arm64-fixture-bundle"
+          mkdir -m 700 "$fixture"
+          for name in xboard-node-snell xbctl-snell install.sh xboard-node-snell.service snell-m6-executable.md; do
+            cp "$bundle/$name" "$fixture/"
+          done
+          (cd "$fixture" && sha256sum xboard-node-snell install.sh xbctl-snell xboard-node-snell.service snell-m6-executable.md > SHA256SUMS.txt)
+          sudo env GITHUB_ACTIONS=true XSE_INSTALL_CI=1 bash "$RUNNER_TEMP/arm64-test-install.sh" "$fixture"
+          echo 'PASS native ARM64 install, service start/stop, paired upgrade/rollback and state-preserving uninstall'

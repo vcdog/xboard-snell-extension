@@ -9,6 +9,7 @@ test:
 	python3 tests/test_patch.py
 	python3 tests/test_upstream_watch.py
 	python3 tests/test_m6_release_gate.py
+	python3 tests/test_r5_closeout.py
 	node --check panel/files/public/snell-extension/app.js
 	node --check panel/files/public/snell-extension/product.js
 	node --test panel/tests/product_ui_test.cjs

@@ -1,0 +1,26 @@
+name: Snell R5 exact candidate acceptance
+on:
+  push:
+    branches: ["feature/snell-m69-r5-consolidation"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify all six workflows and exact downloaded architecture archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/r5-ci-closeout.py --panel "$GITHUB_SHA" --output "$RUNNER_TEMP/r5-verified" --wait 3000
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xboard-snell-r5-ci-accepted-uat-unpublished
+          path: ${{ runner.temp }}/r5-verified
+          if-no-files-found: error
+          retention-days: 14
