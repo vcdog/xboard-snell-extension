@@ -65,18 +65,27 @@ function xseNetworkIP(ip){
     if(a.some(n=>n>255)||ip!=='0.0.0.0'&&(a[0]===0||a[0]===127||a[0]>=224||a[0]===169&&a[1]===254))throw Error('无效的网络监听地址');
     return ip;
 }
-function xseCandidateInstallCommand(panel,token,scopeId,machineId,settings,ip){
+function xseTLSBackend(port,sni){
+    if(!port&&!sni)return null;
+    const p=xsePositive(port);
+    if(p<1024||p>65535||typeof sni!=='string'||sni.length>253||!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(sni)||/^[0-9.]+$/.test(sni))
+        throw Error('无效的本机 TLS 服务端口或证书域名');
+    return {handshake_port:p,sni};
+}
+function xseCandidateInstallCommand(panel,token,scopeId,machineId,settings,ip,tls=null){
     const pinned=xseCandidateSettings(settings.tag,settings.node,settings.core);
     if(!pinned||!/^[a-f0-9]{64}$/.test(token))throw Error('候选安装凭证无效');
     const origin=xseHTTPSOrigin(panel),sid=xsePositive(scopeId),mid=xsePositive(machineId);
     const address=xseNetworkIP(ip);
     const installer='https://raw.githubusercontent.com/vcdog/Xboard-Node/'+pinned.node+'/deploy/snell/install-snell.sh';
     const q=v=>"'"+String(v).replace(/'/g,"'\\''")+"'";
+    const backend=tls?xseTLSBackend(tls.handshake_port,tls.sni):null;
     return 'curl -fsSL --proto =https '+q(installer)+' | sudo bash -s -- --panel '+q(origin)+
         ' --token '+q(token)+' --scope-id '+sid+' --machine-id '+mid+' --candidate-tag '+q(pinned.tag)+
-        ' --expected-node '+q(pinned.node)+' --expected-core '+q(pinned.core)+' --network-listen-ip '+q(address);
+        ' --expected-node '+q(pinned.node)+' --expected-core '+q(pinned.core)+' --network-listen-ip '+q(address)+
+        (backend?' --shadowtls-handshake-port '+backend.handshake_port+' --shadowtls-sni '+q(backend.sni):'');
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={xseProductBase,xsePositive,xseNext,xseInstallCommand,xseReadAdminToken,xseHTTPSOrigin,xseAdminAllowed,xseUATInstallerAllowed,xseCandidateSettings,xseNetworkIP,xseCandidateInstallCommand};
+if(typeof module!=='undefined'&&module.exports)module.exports={xseProductBase,xsePositive,xseNext,xseInstallCommand,xseReadAdminToken,xseHTTPSOrigin,xseAdminAllowed,xseUATInstallerAllowed,xseCandidateSettings,xseNetworkIP,xseCandidateInstallCommand,xseTLSBackend};
 if(typeof document!=='undefined')(()=>{
     const $=id=>document.getElementById('xse-product-'+id);
     const dialog=$('dialog'),launcher=$('open');if(!dialog||!launcher)return;
@@ -87,7 +96,7 @@ if(typeof document!=='undefined')(()=>{
         const allowed=installerAvailable();let normal=false;
         try{normal=candidate()!==null;}catch(_){}
         $('install-submit').disabled=!allowed;$('install-gate').hidden=allowed;
-        $('network-install').hidden=!normal;
+        $('network-install').hidden=!normal;$('tls-install').hidden=!normal;
     }
     let token='',epoch=0,busy=false,edit=null,resources={group:[],machine:[],scope:[]};
     const notice=message=>{$('notice').textContent=message;};
@@ -181,7 +190,7 @@ if(typeof document!=='undefined')(()=>{
         for(const row of nodes){
             const tr=document.createElement('tr');
             for(const value of [row.node_id+' · '+row.name,(row.native_machine_id??'单节点')+' / '+row.scope_id,
-                row.host+':'+row.port,'V'+row.version+' / '+row.mode+' / '+row.rate,
+                row.host+':'+row.port,'V'+row.version+' / '+row.mode+' / '+row.rate+(row.shadowtls?.enabled?' / Shadow-TLS v3':''),
                 (row.group_ids??[]).map(id=>resources.group.find(g=>Number(g.id)===Number(id))?.name??('ID '+id)).join('、')||'—',
                 (row.traffic_upload??'—')+' / '+(row.traffic_download??'—'),row.state+(row.network_mode?(row.published?' · 已发布':row.network_ready?' · 网络就绪':' · 网络模式'):'')+(row.ingress_preview?(row.published?' · 测试发布':row.ingress_ready_at?' · 曾就绪':' · 私网测试'):''), 
                 row.last_snapshot_at?new Date(row.last_snapshot_at*1000).toLocaleString():'—']){
@@ -194,6 +203,19 @@ if(typeof document!=='undefined')(()=>{
                 resetForm();await refresh();
             };
             if(row.state==='draft')action(td,'编辑',()=>{editDraft(row);});
+            if(row.state==='draft'&&row.network_mode&&row.shadowtls_available){
+                action(td,row.shadowtls?.enabled?'关闭 Shadow-TLS':'配置 Shadow-TLS',async()=>{
+                    const enabled=!row.shadowtls?.enabled;
+                    let backend=null;
+                    if(enabled){
+                        const port=window.prompt('本机 TLS 服务监听端口（须与安装参数一致）','44443');if(port===null)return;
+                        const sni=window.prompt('TLS 服务证书域名','');if(sni===null)return;
+                        backend=xseTLSBackend(port,sni.trim());if(!backend)throw Error('必须明确指定 TLS 后端');
+                    }else if(!window.confirm('关闭此未使用草稿的 Shadow-TLS？'))return;
+                    await request('/transport/draft',{scope_id:row.scope_id,node_id:row.node_id,revision:row.revision,shadowtls_enabled:enabled,network_transport:true,...(backend??{})});
+                    resetForm();await refresh();
+                });
+            }
             if(row.state==='draft'||row.state==='stopped')action(td,'启用',()=>mutate('enable'));
             if(row.state==='enabled')action(td,'停止',()=>mutate('stop'));
             if(row.state==='enabled'&&(row.ingress_preview||row.network_mode)){
@@ -259,11 +281,12 @@ if(typeof document!=='undefined')(()=>{
             // deployment has no authorized installer.
             if(!installerAvailable())throw Error('当前环境没有已批准的安装器');
             const pinned=candidate();const listenIP=pinned?xseNetworkIP(scope.elements.network_listen_ip.value.trim()):null;
+            const tls=pinned?xseTLSBackend(scope.elements.tls_port.value,scope.elements.tls_sni.value.trim()):null;
             const data={name:scope.elements.name.value.trim(),kind:'machine',
                 native_machine_id:xsePositive(scope.elements.native_machine_id.value)};
             const result=await request('/scope/create',data);
             if(!/^[a-f0-9]{64}$/.test(result.token))throw Error('凭证返回异常');
-            $('install-command').value=pinned?xseCandidateInstallCommand(window.location.origin,result.token,result.scope_id,data.native_machine_id,pinned,listenIP):
+            $('install-command').value=pinned?xseCandidateInstallCommand(window.location.origin,result.token,result.scope_id,data.native_machine_id,pinned,listenIP,tls):
                 xseInstallCommand(dialog.dataset.installerUrl,window.location.origin,result.token,result.scope_id,data.native_machine_id);
             $('install-info').textContent='Machine ID '+data.native_machine_id+' · Scope ID '+result.scope_id+' · 安装后自动启动独立 Snell 服务';
             $('install-box').hidden=false;

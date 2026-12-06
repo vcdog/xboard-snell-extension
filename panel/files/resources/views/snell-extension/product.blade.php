@@ -22,6 +22,7 @@
                 <label>服务器名称<input name="name" required maxlength="100" placeholder="例如 UK-Snell-01"></label>
                 <label>选择原生服务器<select name="native_machine_id" required><option value="">请选择 Xboard 已创建的服务器</option></select></label>
                 <label id="xse-product-network-install" hidden>监听 IPv4<input name="network_listen_ip" value="0.0.0.0" maxlength="15">确认此主机的防火墙及出口策略已配置。</label>
+                <div id="xse-product-tls-install" hidden><label>可选 Shadow-TLS 后端端口<input name="tls_port" type="number" min="1024" max="65535" placeholder="例如 44443"></label><label>本机 TLS 服务证书域名<input name="tls_sni" maxlength="253" placeholder="例如 tls.example.com"></label></div>
                 <button type="submit" id="xse-product-install-submit">生成一键安装命令</button>
                 <p id="xse-product-install-gate" hidden>当前环境没有配置获准发布的安装包；请配置准确的候选 Tag 和组件版本，或使用旧版 UAT 实验入口。</p>
             </form>

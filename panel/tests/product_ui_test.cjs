@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {xseProductBase,xsePositive,xseNext,xseInstallCommand,xseReadAdminToken,xseHTTPSOrigin,xseAdminAllowed,xseUATInstallerAllowed,xseCandidateSettings,xseNetworkIP,xseCandidateInstallCommand}=require('../files/public/snell-extension/product.js');
+const {xseProductBase,xsePositive,xseNext,xseInstallCommand,xseReadAdminToken,xseHTTPSOrigin,xseAdminAllowed,xseUATInstallerAllowed,xseCandidateSettings,xseNetworkIP,xseCandidateInstallCommand,xseTLSBackend}=require('../files/public/snell-extension/product.js');
 test('only same-origin native product API path',()=>{
     assert.equal(xseProductBase('/api/v2/xse-ci-admin/snell/product'),'/api/v2/xse-ci-admin/snell/product');
     for(const p of ['https://example.invalid/api/v2/a/snell/product','//example.invalid','/api/v2/../snell/product','/api/v2/a/snell/product?x=1'])
@@ -68,4 +68,15 @@ test('explicit approved candidate is origin-independent and immutable',()=>{
     for(const ip of ['127.0.0.1','169.254.10.1','224.0.0.1','256.0.0.1','1.2.3.04','0.1.2.3','localhost','0.0.0.0;true'])
         assert.throws(()=>xseNetworkIP(ip));
     assert.equal(xseNetworkIP('192.168.20.3'),'192.168.20.3');
+});
+
+test('normal-network wrapper uses explicit operator TLS policy only',()=>{
+    assert.equal(xseTLSBackend('',''),null);
+    const tls=xseTLSBackend('44443','tls.example.invalid');
+    assert.deepEqual(tls,{handshake_port:44443,sni:'tls.example.invalid'});
+    const command=xseCandidateInstallCommand('https://panel.example.invalid','c'.repeat(64),12,7,
+        xseCandidateSettings('m6.9-uat-r5-test','a'.repeat(40),'b'.repeat(40)),'0.0.0.0',tls);
+    assert.ok(command.includes("--shadowtls-handshake-port 44443 --shadowtls-sni 'tls.example.invalid'"));
+    for(const [port,sni] of [['443','tls.example.invalid'],['44443','127.0.0.1'],['44443','https://tls.example.invalid'],['44443','']])
+        assert.throws(()=>xseTLSBackend(port,sni));
 });

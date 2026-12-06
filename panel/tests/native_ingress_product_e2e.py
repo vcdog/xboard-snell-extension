@@ -147,3 +147,37 @@ nid=other
 state(1,"enable");s=network_snapshot([]);ack(s,[]);publish(2,"publish",409)
 state(2,"stop");state(3,"retire")
 print("PASS C3 ordinary native subscription, group eligibility, credential isolation and receipt replay",flush=True)
+
+# C4: normal network ShadowTLS uses an explicit local TLS backend, not
+# the old local echo destination. Real wire/runtime CI is a separate test.
+machine=call("/api/v2/xse-ci-admin/server/machine/save",f["admin_token"],{"name":"C4 network TLS fixture"})["data"]["id"]
+scope=admin("/scope/create",{"name":"C4 wrapped scope","kind":"machine","native_machine_id":machine})
+sid,token=scope["scope_id"],scope["token"]
+draft={"scope_id":sid,"name":"C4 network wrapped","host":"c4.example.invalid","port":48321,"version":6,"mode":"default",
+       "group_ids":[16],"rate":1,"network_mode":True}
+nid=admin("/create",draft)["node_id"]
+policy={"handshake_port":44443,"sni":"tls.example.invalid"}
+change={"scope_id":sid,"node_id":nid,"revision":1,"shadowtls_enabled":True,"network_transport":True,**policy}
+admin("/transport/draft",dict(change,target_port=44444),422)
+admin("/transport/draft",dict(change,handshake_port=48321),409)
+admin("/transport/draft",change)
+state(2,"enable")
+check(call(NODE+"/inventory",token,{"network_contract":1})["nodes"]==[],"C4 legacy plain network client cannot admit wrapped node")
+check(call(NODE+"/inventory",token,{"network_contract":1,"network_shadowtls":dict(policy,sni="wrong.example.invalid")})["nodes"]==[],"C4 mismatched operator TLS policy cannot admit")
+inv=call(NODE+"/inventory",token,{"network_contract":1,"network_shadowtls":policy})
+check(inv["nodes"]==[nid] and inv["transport_contract"]==2,"C4 matching normal-network wrapped inventory")
+node("/snapshot",{"nonce":secrets.token_hex(16),"billing":True,"network_contract":1},409)
+def wrapped_snapshot():
+    return node("/snapshot",{"nonce":secrets.token_hex(16),"billing":True,"network_contract":1,"network_shadowtls":policy})
+s=wrapped_snapshot()
+check(s["transport_contract"]==2 and s["shadowtls"]["network"] and s["shadowtls"]["sni"]==policy["sni"] and "target_port" not in s["shadowtls"] and s["network_subscription_ready"],
+      "C4 actual snapshot supplies fixed TLS backend, never local echo route")
+ack(s,[14,15]);publish(3,"publish")
+s=wrapped_snapshot();ack(s,[14,15]);a,b=key(s,14),key(s,15);outer=s["shadowtls"]["password"]
+x,y=normal_sub("meta"),normal_sub("meta",True)
+check(a in x and b not in x and b in y and a not in y and outer in x and outer in y and outer not in [a,b] and "shadow-tls" in x and policy["sni"] in x,
+      "C4 original subscription carries wrapped profiles and distinct inner credentials")
+check(s["derivation_key"] not in x+y,"C4 derivation key never published")
+state(4,"stop");check(a not in normal_sub("meta"),"C4 stop removes wrapped profile without fallback")
+state(5,"retire")
+print("PASS C4 normal-network ShadowTLS contract and subscription gates",flush=True)
