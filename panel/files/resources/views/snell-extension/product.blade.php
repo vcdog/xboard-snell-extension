@@ -4,7 +4,10 @@
 <dialog id="xse-product-dialog" class="xse-dialog"
     data-api-base="/api/v2/{{ $secure_path }}/snell/product"
     data-panel-url="{{ config('snell-extension.product_admin_origin') ?: config('app.url') }}"
-    data-installer-url="https://raw.githubusercontent.com/vcdog/Xboard-Node/m6.9-uat-r2.5.3/deploy/snell/install-snell.sh">
+    data-installer-url="https://raw.githubusercontent.com/vcdog/Xboard-Node/m6.9-uat-r2.5.3/deploy/snell/install-snell.sh"
+    data-candidate-tag="{{ config('snell-extension.candidate_release_tag') }}"
+    data-candidate-node="{{ config('snell-extension.candidate_node_revision') }}"
+    data-candidate-core="{{ config('snell-extension.candidate_core_revision') }}">
     <header class="xse-header">
         <div><strong>Snell 服务器管理</strong><p>复用 Xboard Machine 身份，独立部署 xbctl-snell，不修改原生 xboard-node</p></div>
         <button type="button" id="xse-product-close">关闭</button>
@@ -18,8 +21,9 @@
             <form id="xse-product-scope" class="xse-form">
                 <label>服务器名称<input name="name" required maxlength="100" placeholder="例如 UK-Snell-01"></label>
                 <label>选择原生服务器<select name="native_machine_id" required><option value="">请选择 Xboard 已创建的服务器</option></select></label>
+                <label id="xse-product-network-install" hidden>监听 IPv4<input name="network_listen_ip" value="0.0.0.0" maxlength="15">确认此主机的防火墙及出口策略已配置。</label>
                 <button type="submit" id="xse-product-install-submit">生成一键安装命令</button>
-                <p id="xse-product-install-gate" hidden>当前安装器仍锁定 UAT 候选版本；本环境暂不生成安装命令。</p>
+                <p id="xse-product-install-gate" hidden>当前环境没有配置获准发布的安装包；请配置准确的候选 Tag 和组件版本，或使用旧版 UAT 实验入口。</p>
             </form>
             <div id="xse-product-install-box" hidden>
                 <p id="xse-product-install-info"></p>
@@ -39,7 +43,7 @@
             <p>在线状态来自 Machine inventory 心跳；尚未添加逻辑 Snell 节点时，服务器仍可显示已连接。</p>
         </section>
         <details id="xse-product-advanced">
-            <summary>高级管理：Snell 节点、权限组、倍率及测试发布</summary>
+            <summary>Snell 节点管理、权限组、倍率及订阅发布</summary>
             <section>
                 <h3>Snell 节点配置</h3>
                 <form id="xse-product-node" class="xse-form">

@@ -17,6 +17,7 @@ function blade(rel){
       .replace(/\{\{ \$secure_path \}\}/g,'xse-ci-admin')
       .replace(/\{\{ request\(\)->getSchemeAndHttpHost\(\) \}\}/g,ORIGIN)
       .replace(/\{\{ config\('snell-extension\.product_admin_origin'\) \?: config\('app\.url'\) \}\}/g,ORIGIN)
+      .replace(/\{\{ config\('snell-extension\.candidate_(?:release_tag|node_revision|core_revision)'\) \}\}/g,'')
       .replace(/\{\{--[\s\S]*?--\}\}/g,'');
 }
 function documentHTML(preview){

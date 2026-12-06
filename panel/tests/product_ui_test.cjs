@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {xseProductBase,xsePositive,xseNext,xseInstallCommand,xseReadAdminToken,xseHTTPSOrigin,xseAdminAllowed,xseUATInstallerAllowed}=require('../files/public/snell-extension/product.js');
+const {xseProductBase,xsePositive,xseNext,xseInstallCommand,xseReadAdminToken,xseHTTPSOrigin,xseAdminAllowed,xseUATInstallerAllowed,xseCandidateSettings,xseNetworkIP,xseCandidateInstallCommand}=require('../files/public/snell-extension/product.js');
 test('only same-origin native product API path',()=>{
     assert.equal(xseProductBase('/api/v2/xse-ci-admin/snell/product'),'/api/v2/xse-ci-admin/snell/product');
     for(const p of ['https://example.invalid/api/v2/a/snell/product','//example.invalid','/api/v2/../snell/product','/api/v2/a/snell/product?x=1'])
@@ -54,4 +54,18 @@ test('deployment-specific admin origin is independent of the old UAT installer',
     assert.equal(xseUATInstallerAllowed('https://cloud.ijeko.com'),false);
     for(const v of ['http://cloud-test.ijeko.com','https://cloud-test.ijeko.com/admin','https://cloud-test.ijeko.com/?x=1','https://evil@cloud-test.ijeko.com','https://cloud-test.ijeko.com/#x'])
         assert.equal(xseAdminAllowed('https://cloud-test.ijeko.com',v),false);
+});
+
+test('explicit approved candidate is origin-independent and immutable',()=>{
+    const node='a'.repeat(40),core='b'.repeat(40),settings=xseCandidateSettings('m6.9-uat-r5-candidate1',node,core);
+    assert.equal(xseCandidateSettings('','',''),null);
+    const command=xseCandidateInstallCommand('https://panel.example.invalid','c'.repeat(64),12,7,settings,'0.0.0.0');
+    assert.ok(command.includes('/'+node+'/deploy/snell/install-snell.sh'));
+    assert.ok(command.includes("--candidate-tag 'm6.9-uat-r5-candidate1'")&&command.includes("--network-listen-ip '0.0.0.0'"));
+    assert.throws(()=>xseCandidateSettings('latest',node,core));
+    assert.throws(()=>xseCandidateSettings('m6.9-uat-r5-candidate1','main',core));
+    assert.throws(()=>xseCandidateSettings('',node,core));
+    for(const ip of ['127.0.0.1','169.254.10.1','224.0.0.1','256.0.0.1','1.2.3.04','0.1.2.3','localhost','0.0.0.0;true'])
+        assert.throws(()=>xseNetworkIP(ip));
+    assert.equal(xseNetworkIP('192.168.20.3'),'192.168.20.3');
 });

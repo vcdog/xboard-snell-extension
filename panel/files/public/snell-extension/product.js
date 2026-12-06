@@ -52,15 +52,42 @@ function xseInstallCommand(installerUrl,panelUrl,token,scopeId,machineId){
     return 'curl -fsSL '+quote(installer.href)+' | sudo bash -s -- --panel '+quote(panel.origin)+
         ' --token '+quote(token)+' --scope-id '+sid+' --machine-id '+mid;
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={xseProductBase,xsePositive,xseNext,xseInstallCommand,xseReadAdminToken,xseHTTPSOrigin,xseAdminAllowed,xseUATInstallerAllowed};
+function xseCandidateSettings(tag,node,core){
+    const values=[tag??'',node??'',core??''];
+    if(values.every(v=>v===''))return null;
+    if(!/^m6\.9-uat-r5-[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(values[0])||
+        !/^[a-f0-9]{40}$/.test(values[1])||!/^[a-f0-9]{40}$/.test(values[2]))throw Error('候选版本锁定信息无效');
+    return {tag:values[0],node:values[1],core:values[2]};
+}
+function xseNetworkIP(ip){
+    if(!/^(?:0|[1-9][0-9]{0,2})(?:\.(?:0|[1-9][0-9]{0,2})){3}$/.test(ip))throw Error('监听地址必须为 IPv4');
+    const a=ip.split('.').map(Number);
+    if(a.some(n=>n>255)||ip!=='0.0.0.0'&&(a[0]===0||a[0]===127||a[0]>=224||a[0]===169&&a[1]===254))throw Error('无效的网络监听地址');
+    return ip;
+}
+function xseCandidateInstallCommand(panel,token,scopeId,machineId,settings,ip){
+    const pinned=xseCandidateSettings(settings.tag,settings.node,settings.core);
+    if(!pinned||!/^[a-f0-9]{64}$/.test(token))throw Error('候选安装凭证无效');
+    const origin=xseHTTPSOrigin(panel),sid=xsePositive(scopeId),mid=xsePositive(machineId);
+    const address=xseNetworkIP(ip);
+    const installer='https://raw.githubusercontent.com/vcdog/Xboard-Node/'+pinned.node+'/deploy/snell/install-snell.sh';
+    const q=v=>"'"+String(v).replace(/'/g,"'\\''")+"'";
+    return 'curl -fsSL --proto =https '+q(installer)+' | sudo bash -s -- --panel '+q(origin)+
+        ' --token '+q(token)+' --scope-id '+sid+' --machine-id '+mid+' --candidate-tag '+q(pinned.tag)+
+        ' --expected-node '+q(pinned.node)+' --expected-core '+q(pinned.core)+' --network-listen-ip '+q(address);
+}
+if(typeof module!=='undefined'&&module.exports)module.exports={xseProductBase,xsePositive,xseNext,xseInstallCommand,xseReadAdminToken,xseHTTPSOrigin,xseAdminAllowed,xseUATInstallerAllowed,xseCandidateSettings,xseNetworkIP,xseCandidateInstallCommand};
 if(typeof document!=='undefined')(()=>{
     const $=id=>document.getElementById('xse-product-'+id);
     const dialog=$('dialog'),launcher=$('open');if(!dialog||!launcher)return;
     const currentOrigin=()=>xseAdminAllowed(window.location.origin,dialog.dataset.panelUrl);
-    const installerAvailable=()=>currentOrigin()&&xseUATInstallerAllowed(window.location.origin);
+    const candidate=()=>xseCandidateSettings(dialog.dataset.candidateTag,dialog.dataset.candidateNode,dialog.dataset.candidateCore);
+    const installerAvailable=()=>{try{return currentOrigin()&&(candidate()!==null||xseUATInstallerAllowed(window.location.origin));}catch(_){return false;}};
     function updateInstallerGate(){
-        const allowed=installerAvailable();
+        const allowed=installerAvailable();let normal=false;
+        try{normal=candidate()!==null;}catch(_){}
         $('install-submit').disabled=!allowed;$('install-gate').hidden=allowed;
+        $('network-install').hidden=!normal;
     }
     let token='',epoch=0,busy=false,edit=null,resources={group:[],machine:[],scope:[]};
     const notice=message=>{$('notice').textContent=message;};
@@ -231,11 +258,13 @@ if(typeof document!=='undefined')(()=>{
             // Do not create a scope or mint a one-time credential when this
             // deployment has no authorized installer.
             if(!installerAvailable())throw Error('当前环境没有已批准的安装器');
+            const pinned=candidate();const listenIP=pinned?xseNetworkIP(scope.elements.network_listen_ip.value.trim()):null;
             const data={name:scope.elements.name.value.trim(),kind:'machine',
                 native_machine_id:xsePositive(scope.elements.native_machine_id.value)};
             const result=await request('/scope/create',data);
             if(!/^[a-f0-9]{64}$/.test(result.token))throw Error('凭证返回异常');
-            $('install-command').value=xseInstallCommand(dialog.dataset.installerUrl,window.location.origin,result.token,result.scope_id,data.native_machine_id);
+            $('install-command').value=pinned?xseCandidateInstallCommand(window.location.origin,result.token,result.scope_id,data.native_machine_id,pinned,listenIP):
+                xseInstallCommand(dialog.dataset.installerUrl,window.location.origin,result.token,result.scope_id,data.native_machine_id);
             $('install-info').textContent='Machine ID '+data.native_machine_id+' · Scope ID '+result.scope_id+' · 安装后自动启动独立 Snell 服务';
             $('install-box').hidden=false;
             await refresh();form.elements.scope_id.value=String(result.scope_id);
