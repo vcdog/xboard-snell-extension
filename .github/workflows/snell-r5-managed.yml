@@ -1,7 +1,7 @@
 name: Snell R5 managed ShadowTLS and real billing
 on:
   push:
-    branches: ["feature/snell-m69-r5-shadowtls"]
+    branches: ["feature/snell-m69-r5-shadowtls", "feature/snell-m69-r5-consolidation"]
   workflow_dispatch:
 permissions:
   contents: read

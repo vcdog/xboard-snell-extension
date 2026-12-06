@@ -1,7 +1,7 @@
 name: Snell R5 independent executable candidate
 on:
   push:
-    branches: ["feature/snell-m69-r5-shadowtls"]
+    branches: ["feature/snell-m69-r5-shadowtls", "feature/snell-m69-r5-consolidation"]
     paths:
       - '.github/workflows/snell-r5-candidate.yml'
   workflow_dispatch:

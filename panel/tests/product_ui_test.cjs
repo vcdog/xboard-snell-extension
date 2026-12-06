@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {xseProductBase,xsePositive,xseNext,xseInstallCommand,xseReadAdminToken}=require('../files/public/snell-extension/product.js');
+const {xseProductBase,xsePositive,xseNext,xseInstallCommand,xseReadAdminToken,xseHTTPSOrigin,xseAdminAllowed,xseUATInstallerAllowed}=require('../files/public/snell-extension/product.js');
 test('only same-origin native product API path',()=>{
     assert.equal(xseProductBase('/api/v2/xse-ci-admin/snell/product'),'/api/v2/xse-ci-admin/snell/product');
     for(const p of ['https://example.invalid/api/v2/a/snell/product','//example.invalid','/api/v2/../snell/product','/api/v2/a/snell/product?x=1'])
@@ -44,4 +44,14 @@ test('reuse the pinned Xboard React admin session without asking for a second cr
 test('UAT installer rejects an alternate port on the test domain',()=>{
     const url='https://raw.githubusercontent.com/vcdog/Xboard-Node/m6.9-uat-r2.5.3/deploy/snell/install-snell.sh';
     assert.throws(()=>xseInstallCommand(url,'https://cloud-test.ijeko.com:8443','a'.repeat(64),12,7));
+});
+
+test('deployment-specific admin origin is independent of the old UAT installer',()=>{
+    assert.equal(xseHTTPSOrigin('https://cloud-test.ijeko.com/'),'https://cloud-test.ijeko.com');
+    assert.equal(xseAdminAllowed('https://cloud.ijeko.com','https://cloud.ijeko.com/'),true);
+    assert.equal(xseAdminAllowed('https://cloud-test.ijeko.com','https://cloud.ijeko.com'),false);
+    assert.equal(xseAdminAllowed('https://cloud-test.ijeko.com',''),false);
+    assert.equal(xseUATInstallerAllowed('https://cloud.ijeko.com'),false);
+    for(const v of ['http://cloud-test.ijeko.com','https://cloud-test.ijeko.com/admin','https://cloud-test.ijeko.com/?x=1','https://evil@cloud-test.ijeko.com','https://cloud-test.ijeko.com/#x'])
+        assert.equal(xseAdminAllowed('https://cloud-test.ijeko.com',v),false);
 });

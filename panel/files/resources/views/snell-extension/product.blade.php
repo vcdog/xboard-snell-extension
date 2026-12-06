@@ -3,13 +3,13 @@
 <button type="button" id="xse-product-open" class="xse-launch" hidden>Snell 扩展部署</button>
 <dialog id="xse-product-dialog" class="xse-dialog"
     data-api-base="/api/v2/{{ $secure_path }}/snell/product"
-    data-panel-url="{{ request()->getSchemeAndHttpHost() }}"
+    data-panel-url="{{ config('snell-extension.product_admin_origin') ?: config('app.url') }}"
     data-installer-url="https://raw.githubusercontent.com/vcdog/Xboard-Node/m6.9-uat-r2.5.3/deploy/snell/install-snell.sh">
     <header class="xse-header">
         <div><strong>Snell 服务器管理</strong><p>复用 Xboard Machine 身份，独立部署 xbctl-snell，不修改原生 xboard-node</p></div>
         <button type="button" id="xse-product-close">关闭</button>
     </header>
-    <p class="xse-auth-note">使用当前 Xboard 管理员登录状态，无需再次输入 Token。</p>
+    <p class="xse-auth-note">使用当前 Xboard 管理员登录状态，无需再次输入 Token。管理请求仅发送至本环境。</p>
     <p id="xse-product-notice" role="status" aria-live="polite"></p>
     <div id="xse-product-content" hidden>
         <section>
@@ -18,7 +18,8 @@
             <form id="xse-product-scope" class="xse-form">
                 <label>服务器名称<input name="name" required maxlength="100" placeholder="例如 UK-Snell-01"></label>
                 <label>选择原生服务器<select name="native_machine_id" required><option value="">请选择 Xboard 已创建的服务器</option></select></label>
-                <button type="submit">生成一键安装命令</button>
+                <button type="submit" id="xse-product-install-submit">生成一键安装命令</button>
+                <p id="xse-product-install-gate" hidden>当前安装器仍锁定 UAT 候选版本；本环境暂不生成安装命令。</p>
             </form>
             <div id="xse-product-install-box" hidden>
                 <p id="xse-product-install-info"></p>
@@ -59,7 +60,7 @@
             <section>
                 <h3>托管 Snell 节点</h3>
                 <div class="xse-table-wrap">
-                    <table><thead><tr><th>ID / 名称</th><th>Machine / Scope</th><th>地址</th><th>协议 / 倍率</th><th>状态</th><th>最近心跳/快照</th><th>操作</th></tr></thead>
+                    <table><thead><tr><th>ID / 名称</th><th>Machine / Scope</th><th>地址</th><th>协议 / 倍率</th><th>权限组</th><th>累计原始流量（字节）</th><th>状态</th><th>最近心跳/快照</th><th>操作</th></tr></thead>
                     <tbody id="xse-product-rows"></tbody></table>
                 </div>
             </section>

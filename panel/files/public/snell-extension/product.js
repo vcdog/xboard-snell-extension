@@ -24,6 +24,20 @@ function xseReadAdminToken(storage,now=Date.now()){
         throw Error('Xboard 登录已过期，请重新登录管理后台');
     return entry.value;
 }
+// The administrative origin comes from deployment configuration, not a
+// mutable query parameter, remote API response or inferred Host header.
+function xseHTTPSOrigin(value){
+    const url=new URL(value);
+    if(url.protocol!=='https:'||!url.hostname||url.username||url.password||
+       url.pathname!=='/'||url.search||url.hash)throw Error('面板地址必须是 HTTPS 源地址');
+    return url.origin;
+}
+function xseAdminAllowed(current,configured){
+    try{return xseHTTPSOrigin(current)===xseHTTPSOrigin(configured);}catch(_){return false;}
+}
+function xseUATInstallerAllowed(origin){
+    return xseAdminAllowed(origin,'https://cloud-test.ijeko.com');
+}
 function xseInstallCommand(installerUrl,panelUrl,token,scopeId,machineId){
     const installer=new URL(installerUrl),panel=new URL(panelUrl);
     if(installer.protocol!=='https:'||installer.hostname!=='raw.githubusercontent.com'||
@@ -31,17 +45,23 @@ function xseInstallCommand(installerUrl,panelUrl,token,scopeId,machineId){
        installer.search||installer.hash)throw Error('安装脚本地址无效');
     if(panel.protocol!=='https:'||!panel.hostname||panel.username||panel.password||
        (panel.pathname!==''&&panel.pathname!=='/')||panel.search||panel.hash)throw Error('面板地址必须是 HTTPS 域名');
-    if(panel.origin!=='https://cloud-test.ijeko.com')throw Error('此 UAT 安装入口仅允许连接 cloud-test.ijeko.com');
+    if(!xseUATInstallerAllowed(panel.origin))throw Error('此 UAT 安装入口仅允许连接 cloud-test.ijeko.com');
     if(!/^[a-f0-9]{64}$/.test(token))throw Error('Scope 凭证格式无效');
     const sid=xsePositive(scopeId),mid=xsePositive(machineId);
     const quote=value=>"'"+String(value).replace(/'/g,"'\\''")+"'";
     return 'curl -fsSL '+quote(installer.href)+' | sudo bash -s -- --panel '+quote(panel.origin)+
         ' --token '+quote(token)+' --scope-id '+sid+' --machine-id '+mid;
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={xseProductBase,xsePositive,xseNext,xseInstallCommand,xseReadAdminToken};
+if(typeof module!=='undefined'&&module.exports)module.exports={xseProductBase,xsePositive,xseNext,xseInstallCommand,xseReadAdminToken,xseHTTPSOrigin,xseAdminAllowed,xseUATInstallerAllowed};
 if(typeof document!=='undefined')(()=>{
     const $=id=>document.getElementById('xse-product-'+id);
     const dialog=$('dialog'),launcher=$('open');if(!dialog||!launcher)return;
+    const currentOrigin=()=>xseAdminAllowed(window.location.origin,dialog.dataset.panelUrl);
+    const installerAvailable=()=>currentOrigin()&&xseUATInstallerAllowed(window.location.origin);
+    function updateInstallerGate(){
+        const allowed=installerAvailable();
+        $('install-submit').disabled=!allowed;$('install-gate').hidden=allowed;
+    }
     let token='',epoch=0,busy=false,edit=null,resources={group:[],machine:[],scope:[]};
     const notice=message=>{$('notice').textContent=message;};
     const scope=$('scope'),form=$('node');
@@ -54,7 +74,7 @@ if(typeof document!=='undefined')(()=>{
         $('advanced').open=false;resources={group:[],machine:[],scope:[]};choices();
     }
     async function request(path,data){
-        if(!dialog.open||window.location.origin!=='https://cloud-test.ijeko.com')throw Error('此入口仅限 Xboard-test 管理后台');
+        if(!dialog.open||!currentOrigin())throw Error('管理入口与当前环境不匹配');
         token=xseReadAdminToken(window.localStorage);
         const current=epoch;
         const response=await fetch(xseProductBase(dialog.dataset.apiBase)+path,{
@@ -133,7 +153,9 @@ if(typeof document!=='undefined')(()=>{
         for(const row of nodes){
             const tr=document.createElement('tr');
             for(const value of [row.node_id+' · '+row.name,(row.native_machine_id??'单节点')+' / '+row.scope_id,
-                row.host+':'+row.port,'V'+row.version+' / '+row.mode+' / '+row.rate,row.state+(row.ingress_preview?(row.published?' · 测试发布':row.ingress_ready_at?' · 曾就绪':' · 私网测试'):''), 
+                row.host+':'+row.port,'V'+row.version+' / '+row.mode+' / '+row.rate,
+                (row.group_ids??[]).map(id=>resources.group.find(g=>Number(g.id)===Number(id))?.name??('ID '+id)).join('、')||'—',
+                (row.traffic_upload??'—')+' / '+(row.traffic_download??'—'),row.state+(row.ingress_preview?(row.published?' · 测试发布':row.ingress_ready_at?' · 曾就绪':' · 私网测试'):''), 
                 row.last_snapshot_at?new Date(row.last_snapshot_at*1000).toLocaleString():'—']){
                 const td=document.createElement('td');td.textContent=String(value);tr.append(td);
             }
@@ -189,13 +211,14 @@ if(typeof document!=='undefined')(()=>{
     launcher.addEventListener('click',()=>{
         disconnect();dialog.showModal();
         task(async()=>{
-            if(window.location.origin!=='https://cloud-test.ijeko.com')throw Error('此入口仅限 Xboard-test');
+            if(!currentOrigin())throw Error('管理入口与当前环境不匹配');
             token=xseReadAdminToken(window.localStorage);
-            await refresh();$('content').hidden=false;scopeChanged();
+            await refresh();$('content').hidden=false;scopeChanged();updateInstallerGate();
         });
     });
     $('close').addEventListener('click',()=>dialog.close());
     dialog.addEventListener('close',disconnect);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)clearSecret();});
     scope.elements.native_machine_id.addEventListener('change',()=>{
         const machine=resources.machine.find(row=>row.id===Number(scope.elements.native_machine_id.value));
         if(machine&&!scope.elements.name.value.trim())scope.elements.name.value=machine.name;
@@ -203,7 +226,11 @@ if(typeof document!=='undefined')(()=>{
     form.elements.version.addEventListener('change',modeChanged);
     scope.addEventListener('submit',e=>{
         e.preventDefault();task(async()=>{
-            clearSecret();const data={name:scope.elements.name.value.trim(),kind:'machine',
+            clearSecret();
+            // Do not create a scope or mint a one-time credential when this
+            // deployment has no authorized installer.
+            if(!installerAvailable())throw Error('当前环境没有已批准的安装器');
+            const data={name:scope.elements.name.value.trim(),kind:'machine',
                 native_machine_id:xsePositive(scope.elements.native_machine_id.value)};
             const result=await request('/scope/create',data);
             if(!/^[a-f0-9]{64}$/.test(result.token))throw Error('凭证返回异常');
@@ -236,7 +263,7 @@ if(typeof document!=='undefined')(()=>{
         const machinePage=/^#\/server\/machine(?:[/?]|$)/.test(String(location.hash||''));
         const preview=document.getElementById('xse-machine-preview');
         const previewRoute=preview&&/^#\/server\/machine\/?(?:\?xse-preview=1)?$/.test(String(location.hash||''));
-        if(!machinePage||previewRoute||window.location.origin!=='https://cloud-test.ijeko.com'){
+        if(!machinePage||previewRoute||!currentOrigin()){
             launcher.hidden=true;
             if(launcher.parentElement!==document.body)document.body.append(launcher);
             if(dialog.open)dialog.close();
@@ -245,8 +272,10 @@ if(typeof document!=='undefined')(()=>{
         const target=Array.from(document.querySelectorAll('#root button'))
             .find(b=>b!==launcher&&['添加服务器','Addserver','AddServer'].includes((b.textContent||'').replace(/\s+/g,'')));
         if(!target||!target.parentElement){
-            launcher.hidden=true;
+            // Native UI wording/layout may change. Keep the same single
+            // entry available in the Blade shell; no React bundle patch.
             if(launcher.parentElement!==document.body)document.body.append(launcher);
+            launcher.classList.remove('xse-launch-inline');launcher.hidden=false;
             return;
         }
         if(launcher.parentElement!==target.parentElement||launcher.previousElementSibling!==target)

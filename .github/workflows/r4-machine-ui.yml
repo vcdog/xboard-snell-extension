@@ -1,7 +1,7 @@
 name: Snell R4 Machine browser contract
 on:
   push:
-    branches: ["feature/snell-m69-r4-native-integration", "feature/snell-m69-r5-shadowtls"]
+    branches: ["feature/snell-m69-r4-native-integration", "feature/snell-m69-r5-shadowtls", "feature/snell-m69-r5-consolidation"]
   workflow_dispatch:
 permissions:
   contents: read

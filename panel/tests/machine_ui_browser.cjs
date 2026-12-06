@@ -16,6 +16,7 @@ function blade(rel){
     return source('resources/views/snell-extension/'+rel+'.blade.php')
       .replace(/\{\{ \$secure_path \}\}/g,'xse-ci-admin')
       .replace(/\{\{ request\(\)->getSchemeAndHttpHost\(\) \}\}/g,ORIGIN)
+      .replace(/\{\{ config\('snell-extension\.product_admin_origin'\) \?: config\('app\.url'\) \}\}/g,ORIGIN)
       .replace(/\{\{--[\s\S]*?--\}\}/g,'');
 }
 function documentHTML(preview){
@@ -293,6 +294,12 @@ async function main(){
         rejectAuth=false;preview=false;
         await page.reload();await page.locator('#xse-product-open').waitFor({state:'visible'});
         assert.equal(await page.locator('#xse-machine-preview').count(),0);
+        // Remove the upstream text anchor: the same launcher survives as
+        // an owned shell button rather than silently disappearing.
+        await page.locator('#root button').filter({hasText:'添加服务器'}).evaluate(el=>el.textContent='Changed upstream label');
+        await page.waitForFunction(()=>document.getElementById('xse-product-open').parentElement===document.body);
+        await page.locator('#xse-product-open').waitFor({state:'visible'});
+        assert.equal(await page.locator('#xse-product-open').count(),1);
         assert.deepEqual(errors,[]);
         console.log('PASS browser native route, default-off switch, atomic save contract, mixed nodes, credential isolation, fallback and auth failure');
     }finally{await browser.close();}
