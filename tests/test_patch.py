@@ -250,6 +250,27 @@ class TestPatch(unittest.TestCase):
         r=self.run_patch('--restore');self.assertEqual(r.returncode,0,r.stderr);self.assertFalse((self.root/'app/SnellExtension/Panel.php').exists())
         self.assertFalse((self.root/'app/Console/Commands/SnellNativeArchive.php').exists())
         for path,s in FIXTURES.items():self.assertEqual((self.root/path).read_text(),s)
+    def test_check_restore_read_only_and_drift(self):
+        r=self.run_patch('--apply');self.assertEqual(r.returncode,0,r.stderr)
+        manifest=json.loads((self.backup/'manifest.json').read_text())
+        before={p:(self.root/p).read_bytes() for p in manifest['files']}
+        report=self.backup.parent/'restore-report.json'
+        r=self.run_patch('--check-restore','--report',str(report));self.assertEqual(r.returncode,0,r.stderr)
+        result=json.loads(report.read_text())
+        self.assertTrue(result['source_restore_ready']);self.assertIsNone(result['runtime_drained'])
+        self.assertIsNone(result['database_migration_verified']);self.assertFalse(result['production_ready'])
+        self.assertEqual(before,{p:(self.root/p).read_bytes() for p in manifest['files']})
+        original=self.backup/'original'/'app/Models/Server.php'
+        original.write_bytes(original.read_bytes()+b'\n// backup damage\n')
+        r=self.run_patch('--check-restore','--report',str(report));self.assertNotEqual(r.returncode,0)
+        self.assertIn('backup corrupt',r.stderr);self.assertFalse(json.loads(report.read_text())['source_restore_ready'])
+        self.assertEqual(before,{p:(self.root/p).read_bytes() for p in manifest['files']})
+        original.write_text(FIXTURES['app/Models/Server.php'])
+        modified=self.root/'app/Models/Server.php'
+        modified.write_bytes(modified.read_bytes()+b'\n// external edit\n')
+        r=self.run_patch('--check-restore');self.assertNotEqual(r.returncode,0)
+        self.assertIn('changed since patch',r.stderr)
+        self.assertIn('external edit',modified.read_text())
     def test_fail_closed(self):
         f=self.root/'app/Models/Server.php';f.write_text(f.read_text().replace('TYPE_MIERU','TYPE_CHANGED'));before=f.read_bytes();r=self.run_patch('--apply');self.assertNotEqual(r.returncode,0);self.assertEqual(f.read_bytes(),before);self.assertFalse(self.backup.exists())
     def test_restore_refuses_external_edit(self):

@@ -27,13 +27,34 @@ def patches(root, entry):
         result[path]=file.read_bytes()
     return result
 
+def restore_plan(root, backup):
+    """Read only: validate the original deployment's complete source manifest."""
+    manifest=json.loads(compatibility.safe_file(backup,'manifest.json').read_text(encoding='utf-8'))
+    if manifest.get('root')!=str(root): raise ValueError('backup belongs to a different root')
+    files=manifest.get('files')
+    if not isinstance(files,dict) or not files:
+        raise ValueError('empty or invalid source restore manifest')
+    for rel,m in files.items():
+        if not isinstance(m,dict) or type(m.get('original')) is not bool:
+            raise ValueError(f'invalid backup metadata: {rel}')
+        dst=compatibility.safe_file(root,rel)
+        if digest(dst.read_bytes())!=m.get('patched_sha256'):
+            raise ValueError(f'{rel} changed since patch; refusing overwrite')
+        if m['original']:
+            original=compatibility.safe_file(backup/'original',rel)
+            if digest(original.read_bytes())!=m.get('original_sha256'):
+                raise ValueError(f'backup corrupt: {rel}')
+        elif m.get('original_sha256')!=digest(b''):
+            raise ValueError(f'invalid additive-file backup metadata: {rel}')
+    return manifest
+
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('root',type=pathlib.Path);p.add_argument('--backup',type=pathlib.Path,required=True)
     p.add_argument('--allow-non-git',action='store_true')
     p.add_argument('--upstream-commit',help='explicit registered full upstream SHA')
     p.add_argument('--require-admin-assets',action='store_true',help='verify actual frontend bytes; mandatory for image builds')
     p.add_argument('--report',type=pathlib.Path,help='write a compatibility result JSON outside the source root')
-    g=p.add_mutually_exclusive_group(required=True);g.add_argument('--check',action='store_true');g.add_argument('--apply',action='store_true');g.add_argument('--restore',action='store_true');a=p.parse_args()
+    g=p.add_mutually_exclusive_group(required=True);g.add_argument('--check',action='store_true');g.add_argument('--apply',action='store_true');g.add_argument('--restore',action='store_true');g.add_argument('--check-restore',action='store_true',help='verify installed source and backup without changing files or database');a=p.parse_args()
     root=a.root.resolve(); backup=a.backup.resolve()
     if root==backup or root in backup.parents: raise ValueError('backup must be outside Xboard source root')
     if not (root/'artisan').is_file(): raise ValueError('not an Xboard Laravel application root')
@@ -41,14 +62,24 @@ def main():
         a.report=a.report.resolve()
         if a.report==root or root in a.report.parents or a.report==backup or backup in a.report.parents:
             raise ValueError('report must be outside source and backup roots')
-        if not a.check: raise ValueError('--report is supported only with --check')
-    if a.restore:
-        manifest=json.loads((backup/'manifest.json').read_text());
-        if manifest['root']!=str(root): raise ValueError('backup belongs to a different root')
-        for rel,m in manifest['files'].items():
-            dst=compatibility.safe_file(root,rel)
-            if not dst.is_file() or digest(dst.read_bytes())!=m['patched_sha256']: raise ValueError(f'{rel} changed since patch; refusing overwrite')
-            if m['original'] and digest(compatibility.safe_file(backup/'original',rel).read_bytes())!=m['original_sha256']: raise ValueError(f'backup corrupt: {rel}')
+        if not (a.check or a.check_restore): raise ValueError('--report is supported only with --check or --check-restore')
+    if a.restore or a.check_restore:
+        report={'status':'blocked','source_restore_ready':False,'runtime_drained':None,
+                'database_migration_verified':None,'production_ready':False}
+        try:
+            manifest=restore_plan(root,backup)
+        except Exception as exc:
+            report['reason']=str(exc)
+            if a.report:a.report.write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
+            raise
+        if a.check_restore:
+            files=manifest['files']
+            report.update(status='source_restore_preflight_passed',source_restore_ready=True,
+                          baseline=manifest.get('baseline'),original_files=sum(m['original'] for m in files.values()),
+                          additive_files=sum(not m['original'] for m in files.values()))
+            if a.report:a.report.write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
+            print('Source restore preflight OK; no files or database changed. Runtime drain and database migration remain unverified.')
+            return
         for rel,m in manifest['files'].items():
             dst=compatibility.safe_file(root,rel)
             if m['original']: shutil.copy2(backup/'original'/rel,dst)
