@@ -46,7 +46,11 @@ class RC1Deployment(unittest.TestCase):
         for k in OFF_FLAGS:self.assertEqual(e[k],"false",k)
         for k in ("XSE_NATIVE_NETWORK_SURGE","XSE_NATIVE_SHADOWTLS_NETWORK"):self.assertEqual(e[k],"false",k)
         for k in ("XSE_NATIVE_BILLING_USERS","XSE_NATIVE_QUOTA_USERS","XSE_NATIVE_SHADOWTLS_LAB_SUBSCRIPTION_USERS"):self.assertEqual(e[k],"",k)
-        self.assertFalse({"volumes","ports","build","command","entrypoint","depends_on","privileged"}&set(s))
+        self.assertFalse({"volumes","ports","build","depends_on","privileged"}&set(s))
+        # Compose normalizes absent command/entrypoint to null. Null inherits
+        # the image default; a non-null value would override it.
+        self.assertIsNone(s.get("command"))
+        self.assertIsNone(s.get("entrypoint"))
         self.assertFalse(any(k.startswith(("DB_","REDIS_")) or k=="APP_KEY" for k in e))
     def test_base_preserved_and_explicit_optional_profiles(self):
         with tempfile.TemporaryDirectory() as td:
