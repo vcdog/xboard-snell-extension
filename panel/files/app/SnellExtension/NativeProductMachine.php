@@ -45,7 +45,7 @@ final class NativeProductMachine
     public static function inventory(object $scope,array $ids,?array $lab=null,bool $network=false): array
     {
         abort_unless(count($ids)<=self::MAX_NODES,409,'Native Machine inventory exceeds node capacity');
-        if(!self::active($scope))return [];
+        if(!self::active($scope)||($network&&!NativeNetworkMode::enabled()))return [];
         $rows=DB::table('xse_native_nodes as b')->join('v2_server as n','n.id','=','b.node_id')
             ->where('b.scope_id',$scope->id)->whereIn('b.node_id',$ids)->where('b.product_managed',true)
             ->where('b.product_retired_at',0)->where('b.product_network',$network)->where('n.type','snell')->where('n.show',false)

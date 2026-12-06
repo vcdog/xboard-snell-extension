@@ -48,7 +48,7 @@ final class NativeDeviceAdapter
         if($managed){
             $admission=$admission&&!NativeProductPolicy::capped($n);
             if(NativeProductMachine::id($s)!==null)
-                $admission=$admission&&in_array($node,NativeProductMachine::inventory($s,[$node]),true);
+                $admission=$admission&&in_array($node,NativeProductMachine::inventory($s,[$node],null,(bool)($b->product_network??false)),true);
         }
         // A stopped or capped managed node may only clear its own fields
         // using a known grant. Never return global device state to it.

@@ -630,6 +630,14 @@ call(NODE+"/snapshot",nt,{"node_id":network,"nonce":secrets.token_hex(16),"billi
 call(NODE+"/snapshot",nt,{"node_id":legacy,"nonce":secrets.token_hex(16),"billing":True,"network_contract":1},409)
 response=call(NODE+"/snapshot",nt,{"node_id":network,"nonce":secrets.token_hex(16),"billing":True,"network_contract":1})
 check(response["network_contract"]==1 and response["node_id"]==network,"C2 scoped billing snapshot negotiates network mode")
+net_grant=next(u["grant_id"] for u in response["users"] if u["id"]==14)
+device_report={"node_id":network,"rows":[{"user_id":14,"grant_id":net_grant,"ips":["198.51.100.73"]}]}
+device_reply=call(NODE+"/devices",nt,device_report)
+check(any(d["user_id"]==14 and "198.51.100.73" in d["ips"] for d in device_reply["devices"]),
+      "C2 network nodes reuse native device state")
 for nid in [legacy,network]:
     admin("/snell/product/state",{"scope_id":ns,"node_id":nid,"revision":2,"action":"stop"})
 check(call(NODE+"/inventory",nt,{"network_contract":1})["nodes"]==[],"C2 stopping nodes revokes network admission")
+call(NODE+"/devices",nt,device_report,409)
+device_report["rows"][0]["ips"]=[]
+check(call(NODE+"/devices",nt,device_report)["devices"]==[],"C2 stopped network node can clear only its own device fields")
