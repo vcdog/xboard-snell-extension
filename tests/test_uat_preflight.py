@@ -1,4 +1,10 @@
 import importlib.util
+import contextlib
+import io
+import json
+import subprocess
+import tempfile
+from unittest import mock
 import pathlib
 import unittest
 ROOT=pathlib.Path(__file__).resolve().parents[1]
@@ -11,6 +17,16 @@ class UATPreflight(unittest.TestCase):
             "redis_host":"/data/redis.sock","redis_port":0,"grants":[
                 {"privileges":"USAGE","object":"*.*","grant_option":False},
                 {"privileges":"ALL PRIVILEGES","object":"panel_test.*","grant_option":False}]}
+    def test_main_reports_actual_database_version(self):
+        with tempfile.TemporaryDirectory() as td:
+            root=pathlib.Path(td).resolve();project="panel_test";cid="a"*64
+            inspected={"State":{"Running":True},"Image":"sha256:"+"b"*64,"Config":{"Image":m.BASELINE_IMAGE,"Labels":{"com.docker.compose.project":project,"com.docker.compose.service":"xboard"}},"Mounts":[{"Type":"bind","Destination":"/www/.env","Source":str(root/".env")},{"Type":"volume","Destination":"/data","Name":project+"_data"}]}
+            outputs=["xboard",cid,json.dumps([inspected]),"redis_version:8.10.3\ntcp_port:0",json.dumps(self.row())]
+            args=["uat-preflight.py","--directory",str(root),"--project",project,"--schema",project,"--username",project]
+            out=io.StringIO()
+            with mock.patch.object(m.sys,"argv",args),mock.patch.object(m,"run",side_effect=outputs),mock.patch.object(m.subprocess,"run",return_value=subprocess.CompletedProcess([],0,m.BASELINE+"\n","")),contextlib.redirect_stdout(out):
+                m.main()
+            self.assertIn("PASS MariaDB 11.4.14-MariaDB-ubu2404 schema: panel_test",out.getvalue())
     def test_accept_isolated(self):
         m.verify_identity("panel_test","panel_test","panel_test")
         m.verify_db(self.row(),"panel_test","panel_test")

@@ -1,30 +1,50 @@
-# Use ONLY with the existing xboard_test Compose project.
-# This file replaces the image and enables management/bootstrap only.
+# R5 RC1 only. Merge with the existing xboard_test Compose project after
+# verifying its schema/account, Redis volume, backups and native service.
+# Never use this override in production. No database/Redis/volume/port changes.
 services:
   xboard:
-    image: local/xboard-test-snell-uat:m6.9-r2.5.3-panel1
+    image: local/xboard-test-snell-uat:m6.9-uat-r5-rc1
     pull_policy: never
     environment:
       APP_DEBUG: "false"
+      XSE_PRODUCT_ADMIN_ORIGIN: "https://cloud-test.ijeko.com"
+      XSE_PRODUCT_CANDIDATE_TAG: "m6.9-uat-r5-rc1"
+      XSE_PRODUCT_CANDIDATE_NODE: "a474cfbcdd7fd87aecbd96eedbe9322fc56b6dd5"
+      XSE_PRODUCT_CANDIDATE_CORE: "2195fa289c26ed3c6fd2fe9a6a7a600aeca3b9c0"
       XSE_BILLING_MODE: native_compatible
       XSE_NATIVE_PREVIEW: "true"
       XSE_NATIVE_PRODUCT_ADMIN: "true"
+      XSE_NATIVE_MACHINE_INTEGRATION: "true"
+      XSE_NATIVE_NETWORK: "true"
+      XSE_NATIVE_NETWORK_GROUP_AUTH: "true"
+      XSE_NATIVE_NETWORK_SUBSCRIPTION: "true"
+      XSE_NATIVE_BILLING_PREVIEW: "true"
+      XSE_NATIVE_BILLING_ISOLATION: "true"
+      XSE_NATIVE_WATCH: "true"
+      XSE_NATIVE_WATCH_EVENTS: "true"
+      XSE_NATIVE_DEVICES: "true"
+      XSE_NATIVE_TIME_RATE: "true"
+      # Separate opt-in for explicit wrapped and real Surge client UAT.
+      XSE_NATIVE_SHADOWTLS_NETWORK: "${XSE_UAT_SHADOWTLS:-false}"
+      XSE_NATIVE_NETWORK_SURGE: "${XSE_UAT_SURGE:-false}"
+      # Legacy agent, synthetic-only ingress/subscription and replaced UI off.
       XSE_ALLOW_BILLING: "false"
       XSE_NATIVE_PRODUCT_INGRESS: "false"
       XSE_NATIVE_PRODUCT_SUBSCRIPTION: "false"
-      XSE_NATIVE_BILLING_PREVIEW: "false"
+      XSE_NATIVE_SHADOWTLS_LAB: "false"
+      XSE_NATIVE_SHADOWTLS_LAB_SUBSCRIPTION: "false"
+      XSE_NATIVE_SHADOWTLS_LAB_SUBSCRIPTION_USERS: ""
+      XSE_NATIVE_MACHINE_UI_PREVIEW: "false"
+      XSE_NATIVE_NODE_UI_PREVIEW: "false"
       XSE_NATIVE_BILLING_USERS: ""
-      XSE_NATIVE_BILLING_ISOLATION: "false"
-      XSE_NATIVE_HISTORICAL_REVIEW: "false"
+      # Compatible profile; no strict reservation or automatic history changes.
       XSE_NATIVE_PERIOD_FENCE: "false"
       XSE_NATIVE_RESET_BARRIER: "false"
       XSE_NATIVE_QUOTA_RESERVATION: "false"
       XSE_NATIVE_QUOTA_USERS: ""
       XSE_NATIVE_QUOTA_BRIDGE: "false"
       XSE_NATIVE_QUOTA_SCHEDULE: "false"
+      XSE_NATIVE_HISTORICAL_REVIEW: "false"
       XSE_NATIVE_ARCHIVE: "false"
-      XSE_NATIVE_WATCH: "false"
-      XSE_NATIVE_WATCH_EVENTS: "false"
-      XSE_NATIVE_DEVICES: "false"
-      XSE_NATIVE_TIME_RATE: "false"
       XSE_NATIVE_TRAFFIC_FILTERS: "false"
+      XSE_NATIVE_FILTER_REVISION: ""

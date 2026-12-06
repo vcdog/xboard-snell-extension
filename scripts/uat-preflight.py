@@ -120,12 +120,13 @@ def main():
     fields=dict(l.split(":",1) for l in info.splitlines() if ":" in l)
     if fields.get("redis_version")!=REDIS_VERSION or fields.get("tcp_port")!="0":
         raise ValueError("unexpected running Redis version or transport")
-    verify_db(json.loads(run(compose+["exec","-T","xboard","php"],root,PHP)),a.schema,a.username)
+    db_row=json.loads(run(compose+["exec","-T","xboard","php"],root,PHP))
+    verify_db(db_row,a.schema,a.username)
     print("PASS UAT compose identity:",a.project)
     print("PASS Xboard source:",source_identity)
     print("PASS image ID:",inspected["Image"])
     print("PASS Redis",REDIS_VERSION,"Unix socket; volume:",volume)
-    print("PASS MariaDB",DB_VERSION,"schema:",a.schema,"account:",a.username)
+    print("PASS MariaDB",db_row["db_version"],"schema:",a.schema,"account:",a.username)
     print("PASS read-only preflight; no runtime or production-readiness claim")
 
 if __name__=="__main__":

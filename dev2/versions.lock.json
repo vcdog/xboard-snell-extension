@@ -1195,18 +1195,20 @@
     }
   },
   "r5_consolidation": {
-    "stage": "c4_ci_accepted_c6_exact_closeout_pending",
+    "stage": "r5_rc1_prerelease_published_live_uat_pending",
     "branch": "feature/snell-m69-r5-consolidation",
     "upstream": "e68fec50ef48d86f7666c5ff5e758f2a6e9fa313",
-    "panel": "23f5daa25214a011f457aeba5e3ef2071719d507",
+    "panel": "a178e38aee27ba7d95ee69fb25383dff8aa75222",
     "node": "a474cfbcdd7fd87aecbd96eedbe9322fc56b6dd5",
     "core": "2195fa289c26ed3c6fd2fe9a6a7a600aeca3b9c0",
     "panel_ci": {
-      "build": 47647140230,
-      "matrix": 47647140151,
-      "browser": 47647140120,
-      "managed": 47647140248,
-      "http": 47647140129
+      "build": 47650868028,
+      "matrix": 47650868008,
+      "browser": 47650868007,
+      "managed": 47650868053,
+      "http": 47650868124,
+      "package": 47650868017,
+      "closeout": 47650868027
     },
     "prior_package": {
       "panel": "3af8ecce1d0a16d3811cb71af6116f489a7f2b9d",
@@ -1225,12 +1227,49 @@
     "panel_ci_verified": true,
     "prior_package_ci_verified": true,
     "prior_archive_download_verified": false,
-    "exact_closeout_verified": false,
-    "arm64_runtime_verified": false,
+    "exact_closeout_verified": true,
+    "arm64_runtime_verified": true,
     "live_uat_verified": false,
     "production_ready": false,
-    "release_published": false,
+    "release_published": true,
     "closeout_workflow": ".github/workflows/snell-r5-closeout.yml",
-    "note": "Historical accepted evidence, not a claim that this lock-file commit was itself accepted. The closeout workflow produces the exact current commit evidence and verified ZIP archives."
+    "note": "Published RC1 archives are byte-identical to the accepted panel commit a178e38a. Follow-up deployment/configuration commits do not replace that exact application/package baseline. Live VPS UAT and production remain unverified.",
+    "release": {
+      "repository": "vcdog/Xboard-Node",
+      "tag": "m6.9-uat-r5-rc1",
+      "id": 471186577,
+      "prerelease": true,
+      "draft": false,
+      "target": "a474cfbcdd7fd87aecbd96eedbe9322fc56b6dd5",
+      "workflow_run": 47652007004,
+      "published_at": "2026-12-06T12:56:10Z",
+      "assets": {
+        "linux-amd64": {
+          "id": 840941735,
+          "artifact_id": 15988751028,
+          "size": 25848804,
+          "sha256": "0bdba0732317fae1d43ce1f4b6577c5c7b41ca1a36d820000b5db25835e6d3f2"
+        },
+        "linux-arm64": {
+          "id": 840941730,
+          "artifact_id": 15987999201,
+          "size": 23664851,
+          "sha256": "f810e433263b4a001be6bca8e0cc4f5c1c6f67fc2049560aa407da1ba221e658"
+        },
+        "r5-acceptance.json": {
+          "id": 840941739,
+          "sha256": "8d5d82c1385aae55e4e4110f5050719c6ee5449acfc5a13d276e031c367e140a"
+        },
+        "SHA256SUMS.txt": {
+          "id": 840941732,
+          "sha256": "c4d3da81d29f484d844ab87426a4f1d13d0f4f4ffbbe0df16b8cd976aea82c83"
+        }
+      }
+    },
+    "accepted_artifact": {
+      "id": 15988861110,
+      "run_id": 47650868027,
+      "sha256": "556285eaea84da71bfe98365406b68c7cd122c58bb5c7b91df30dc3ead819648"
+    }
   }
 }

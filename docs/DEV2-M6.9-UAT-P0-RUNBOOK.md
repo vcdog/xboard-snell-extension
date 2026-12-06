@@ -1,5 +1,7 @@
 # M6.9 UAT-P0 — Snell 服务器一键部署
 
+> 历史 R2.5.3 实验手册。R5 RC1 请使用 [最新 UAT 验收手册](DEV2-M6.9-R5-C7-LIVE-UAT.md) 与 deploy/xboard-test/compose.snell.yaml，不要使用下方旧版安装地址。
+
 **目标：** 在独立的 Xboard-test 环境中，像安装原生 Xboard-Node 一样，一条命令部署 Snell 扩展服务。
 
 ## 1. 管理后台操作
