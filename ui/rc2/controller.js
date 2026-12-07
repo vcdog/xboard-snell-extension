@@ -61,7 +61,19 @@
         for(const r of records)row(body,[r.node_id,r.report_id,r.reason,r.state,stamp(r.created_at)]);
         empty(body,5,'此查询未返回待审核记录');$('pending-result').textContent='本次 '+records.length+' 条（最多 100 条）';
     },e.submitter);});
-    function machineEntries(d){return [['原生 Machine',d.machine_active?'已启用':'已禁用'],['原生组件最后心跳',stamp(d.native_last_seen_at)],['Snell 组件心跳',states[d.snell_runtime_status]||'未知'],['Snell Scope',d.scope_id??'未配置'],['Snell 接入',d.admission_available?'允许':'未开放'],['承载 Snell 节点',Array.isArray(d.nodes)?d.nodes.length:'未知'],['最近 Snell 心跳',stamp(d.snell_last_seen_at)],['维护状态',d.maintenance?known(d.maintenance.state):'无待处理维护']];}
+    function machineEntries(d){
+        const sample=d.snell_load,native=sample?.native_component;
+        const cpu=v=>v==null?'未知':(Number(v)/100).toFixed(2)+'%';
+        const rss=v=>v==null?'未知':(Number(v)/1048576).toFixed(1)+' MiB';
+        return [['原生 Machine',d.machine_active?'已启用':'已禁用'],['Machine 记录心跳',stamp(d.native_last_seen_at)],
+            ['xboard-node 进程采样',native==null?'未知':native.processes>0?'已观察到 '+native.processes+' 个进程':'未观察到进程'],
+            ['xboard-node CPU / RSS',cpu(native?.cpu_basis_points)+' / '+rss(native?.rss_bytes)],
+            ['xboard-node-snell 心跳',states[d.snell_runtime_status]||'未知'],['Snell Scope',d.scope_id??'未配置'],
+            ['Snell 接入',d.admission_available?'允许':'未开放'],['承载 Snell 节点',Array.isArray(d.nodes)?d.nodes.length:'未知'],
+            ['Snell 子进程数',known(sample?.child_processes)],['Snell CPU / RSS',cpu(sample?.component_cpu_basis_points)+' / '+rss(sample?.component_rss_bytes)],
+            ['组件采样时间',stamp(sample?.observed_at)],['最近 Snell 心跳',stamp(d.snell_last_seen_at)],
+            ['维护状态',d.maintenance?known(d.maintenance.state):'无待处理维护']];
+    }
     $('maintenance').addEventListener('submit',e=>{e.preventDefault();task(async()=>{
         const host=$('maintenance-result');host.replaceChildren();
         const id=xsePositive(e.target.elements.machine_id.value),d=await request('/machine/status?machine_id='+id);
@@ -114,5 +126,6 @@
         refreshButton.addEventListener('click',load);load();
         return ()=>{ctrl.abort();host.replaceChildren();};
     };
+    window.addEventListener('pagehide',()=>{if(owner)unmount();});
     launcher.hidden=true;
     window.dispatchEvent(new Event('xse-rc2-ready'));

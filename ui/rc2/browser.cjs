@@ -36,9 +36,9 @@ function html(){
 const calls=[];
 async function main(){
     const browser=await chromium.launch({headless:true});
+    const page=await browser.newPage({viewport:{width:1440,height:1000}});
+    const errors=[];page.on('pageerror',e=>errors.push(e.message));
     try{
-        const page=await browser.newPage({viewport:{width:1440,height:1000}});
-        const errors=[];page.on('pageerror',e=>errors.push(e.message));
         await page.addInitScript(({token})=>{
             localStorage.setItem('XBOARD_ACCESS_TOKEN',JSON.stringify({value:token,expire:Date.now()+3600000}));
             localStorage.setItem('i18nextLng','zh-CN');
@@ -106,6 +106,7 @@ async function main(){
         await page.goto(origin+'/admin#/server/machine?machine_id=14');
         await page.locator('.xse2-card').getByText('承载 Snell 节点').waitFor({timeout:30000});
         await page.locator('.xse2-card').getByRole('button',{name:'Snell 节点管理'}).click();
+        await page.waitForURL(/\/server\/snell\?tab=nodes&machine=14/);
         await page.locator('#xse-product-content').waitFor({state:'visible'});
         assert.match(page.url(),/\/server\/snell\?tab=nodes&machine=14/);
         assert.equal(await page.locator('#xse-product-node [name="scope_id"]').inputValue(),'3');
@@ -119,12 +120,15 @@ async function main(){
             await page.screenshot({path:path.join(process.env.XSE_UI_SCREENSHOT_DIR,'rc2-dark-mobile.png')});
         }
         enabled=false;await page.setViewportSize({width:1440,height:1000});
-        await page.goto(origin+'/admin#/server/machine');
+        await page.goto(origin+'/admin?rc1=1#/server/machine');
         await page.locator('#xse-product-open').waitFor({state:'visible',timeout:30000});
         assert.equal(await page.locator('a[href="#/server/snell"]').count(),0);
         assert.equal(calls.filter(c=>c.method!=='GET').length,0);
         assert.deepEqual(errors,[]);
         console.log('PASS actual React sidebar, route, tabs, read-only API, Machine context, dark/mobile and original RC1 rollback fixture');
+    }catch(e){
+        console.error('Synthetic failure state',JSON.stringify({url:page.url(),errors,calls:calls.slice(-20),ui:await page.evaluate(()=>({notice:document.querySelector('#xse-product-notice')?.textContent,open:document.querySelector('#xse-product-dialog')?.open,contentHidden:document.querySelector('#xse-product-content')?.hidden,body:document.body.innerText.slice(0,1600)})).catch(()=>null)}));
+        throw e;
     }finally{await browser.close();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

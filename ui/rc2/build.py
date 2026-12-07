@@ -30,7 +30,7 @@ def native_bundle(text):
     route='{path:"machine",lazy:async()=>({Component:(await xp(async()=>{const{default:e}=await Promise.resolve().then(()=>B3t);return{default:e}},void 0,import.meta.url)).default})}'
     text=replace(text,route,route+',{path:"snell",Component:XseRc2Page}','authenticated server route')
     detail='Q.jsx(I3t,{machineId:e.id,t:i}),Q.jsx(R3t,{machineId:e.id,open:t,t:i}),Q.jsx(M3t,{machineId:e.id,machineName:e.name,open:t,t:i,onNavigate:d})'
-    text=replace(text,detail,detail+',Q.jsx(XseRc2MachineCard,{machineId:e.id,open:t,onNavigate:d})','A3t detail')
+    text=replace(text,detail,detail+',Q.jsx(XseRc2MachineCard,{machineId:e.id,open:t,onNavigate:r})','A3t detail')
     return text+'\n'+local('native-components.js')+'\n'
 def product_js(text):
     text=replace(text,'async function request(path,data){','async function request(path,data,kind="product"){','request signature')
