@@ -1,0 +1,25 @@
+<section data-xse-panel="monitor" hidden>
+    <h3>运行状态与监控</h3><p>配置、网络就绪和新鲜运行采样分别展示，监听正常不代表客户端可用。</p>
+    <button type="button" data-xse-refresh>刷新</button>
+    <div class="xse-table-wrap"><table><thead><tr><th>节点</th><th>协议</th><th>配置状态</th><th>网络就绪</th><th>内核</th><th>在线用户</th><th>连接数</th><th>采样时间</th></tr></thead><tbody id="xse-product-monitor-rows"></tbody></table></div>
+</section>
+<section data-xse-panel="billing" hidden>
+    <h3>流量统计与账单对账</h3>
+    <p>只读原生日账本：节点维度为 Snell，用户维度包含原生全协议。</p>
+    <form id="xse-product-monthly" class="xse-form">
+        <label>维度<select name="kind"><option value="server">Snell 节点</option><option value="user">原生用户（全协议）</option></select></label>
+        <label>资源 ID<input name="id" type="number" min="1" required></label>
+        <label>月份（面板时区）<input name="month" type="month" required></label>
+        <button type="submit">查询日账本</button>
+    </form><p id="xse-product-monthly-result" role="status"></p>
+    <h3>待人工对账</h3><p>最多返回 100 条。没有待审核记录不代表全量账本已平衡。</p>
+    <form id="xse-product-pending" class="xse-form"><label>Scope<select name="scope_id" required></select></label><button type="submit">查询</button></form>
+    <p id="xse-product-pending-result" role="status"></p>
+    <div class="xse-table-wrap"><table><thead><tr><th>节点</th><th>报告 ID</th><th>原因</th><th>状态</th><th>时间</th></tr></thead><tbody id="xse-product-pending-rows"></tbody></table></div>
+</section>
+<section data-xse-panel="maintenance" hidden>
+    <h3>扩展配置及维护</h3><p>批准的安装包版本，不代表远端已安装版本。此批次仅查询维护状态，不轮换凭证或强制清算。</p>
+    <dl id="xse-product-candidate" class="xse2-definition"></dl>
+    <form id="xse-product-maintenance" class="xse-form"><label>原生服务器<select name="machine_id" required></select></label><button type="submit">查询维护状态</button></form>
+    <div id="xse-product-maintenance-result" aria-live="polite"></div>
+</section>

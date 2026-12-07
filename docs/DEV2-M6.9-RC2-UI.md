@@ -1,0 +1,14 @@
+# RC2 UI-01..04 candidate
+
+Base extension 79ebc0734cc2d321493775f4748be9cb5460e31a; native Xboard e68fec50ef48d86f7666c5ff5e758f2a6e9fa313; admin ef5f43da335092cbff8fdf0ad7ff9b4d92d7d0d7. Actual 6.52 MB bundle blob 5330d58c30fd553a57624eef6992bd2bbaa9f828 inspected. Vlt registers node-management children; ect/tct/ict render native sidebar; B3t is the Machine page; A3t is native Machine detail. Native HSL tokens reused.
+
+Generate separate content-addressed entry via exact fingerprint and anchor checks. Native route /server/snell under authenticated server route. Preserve original React assets, manifest, forms, tables, backend APIs, schema, billing and node runtime. Read-only A3t card opens extension with validated Machine ID. Five tabs reuse RC1 forms/lifecycle; monitor uses fresh telemetry, billing reads monthly native aggregates and first 100 pending records, maintenance shows pinned installer and status. User monthly aggregate includes all protocols. Zero pending is not proof of balance. Full evidence drill-down, maintenance mutations, UI-05 counts and UI-06 native creation form remain future gates.
+
+## UAT
+Do not deploy before exact-commit CI and UAT approval. Build from existing RC1 image (not upstream), preserve custom protocol/template mounts. From repository root:
+
+    docker build -f deploy/xboard-test/Dockerfile.rc2-ui -t local/xboard-test-snell-uat:m6.9-uat-r5-rc2-ui1 --build-arg XSE_UI_REVISION="$(git rev-parse HEAD)" .
+
+Append compose.rc2-ui.yaml after compose.snell.yaml in existing UAT project. Set XSE_RC2_UI=true only in UAT; defaults false. APP_DEBUG=false and RC1 product/machine gates required. Clear Laravel config/view caches and recreate only UAT panel according to existing procedure. No migration or Node upgrade. Keep RC1 image and DB/Redis volumes/ports/env/candidate revisions.
+
+Rollback: set XSE_RC2_UI=false and recreate UAT panel, or omit the extra override and restore original RC1 image. Clear config/view cache. No migrate:rollback.

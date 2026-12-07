@@ -1,0 +1,27 @@
+/* Native locked admin HSL tokens; all styles scoped to the new extension. */
+.xse-dialog.xse2-page{position:static;inset:auto;margin:0;padding:0 0 16px;width:100%;max-width:none;max-height:none;height:auto;overflow:visible;border:0;border-radius:0;background:hsl(var(--background,0 0% 100%));color:hsl(var(--foreground,222 84% 5%));font:inherit}
+.xse2-page:not([open]){display:none}
+.xse2-page .xse-header{align-items:center;flex-wrap:wrap}
+.xse2-page .xse-header strong{font-size:1.5rem;font-weight:700}
+.xse2-page p,.xse2-page .xse-header p{color:hsl(var(--muted-foreground,215 16% 47%));font-size:.875rem}
+.xse2-page .xse2-tabs{display:flex;gap:4px;border-bottom:1px solid hsl(var(--border,214 32% 91%));overflow-x:auto;white-space:nowrap;margin:12px 0}
+.xse2-page .xse2-tabs button{border:0;border-radius:0;background:transparent;color:hsl(var(--muted-foreground,215 16% 47%));border-bottom:2px solid transparent;padding:10px 14px;flex-shrink:0}
+.xse2-page .xse2-tabs button[aria-selected=true]{color:hsl(var(--foreground,222 84% 5%));border-bottom-color:hsl(var(--primary,222 47% 11%));font-weight:600}
+.xse2-page [data-xse-panel],.xse2-card{border:1px solid hsl(var(--border,214 32% 91%));background:hsl(var(--card,0 0% 100%));color:hsl(var(--card-foreground,222 84% 5%));border-radius:var(--radius,.5rem);padding:16px;margin:12px 0;min-width:0}
+.xse2-page [data-xse-panel] section{border-top:0;margin:0;padding:0}
+.xse2-page [data-xse-panel] section+section{border-top:1px solid hsl(var(--border,214 32% 91%));padding-top:16px;margin-top:16px}
+.xse2-page h3,.xse2-card h3{font-size:1rem;font-weight:600;margin:0 0 8px}
+.xse2-page button,.xse2-card button{border:1px solid hsl(var(--border,214 32% 91%));background:hsl(var(--background,0 0% 100%));color:hsl(var(--foreground,222 84% 5%));border-radius:var(--radius,.5rem);padding:7px 12px;font:inherit;font-size:.875rem;cursor:pointer}
+.xse2-page button[type=submit]{background:hsl(var(--primary,222 47% 11%));color:hsl(var(--primary-foreground,210 40% 98%));border-color:transparent}
+.xse2-page button:focus-visible,.xse2-card button:focus-visible{outline:2px solid hsl(var(--ring,222 84% 5%));outline-offset:2px}
+.xse2-page input,.xse2-page select,.xse2-page textarea{background:hsl(var(--background,0 0% 100%));color:hsl(var(--foreground,222 84% 5%));border:1px solid hsl(var(--input,214 32% 91%));border-radius:var(--radius,.5rem)}
+.xse2-page th,.xse2-page td{border-color:hsl(var(--border,214 32% 91%));font-size:.875rem}
+.xse2-page th{background:hsl(var(--muted,210 40% 96%))}
+.xse2-page #xse-product-notice{color:hsl(var(--foreground,222 84% 5%));min-height:0}
+.xse2-definition{display:grid;grid-template-columns:minmax(100px,160px) minmax(0,1fr);gap:6px 12px;font-size:.875rem;margin:12px 0}
+.xse2-definition dt{color:hsl(var(--muted-foreground,215 16% 47%))}
+.xse2-definition dd{margin:0;overflow-wrap:anywhere}
+.xse2-card .xse2-actions{display:flex;flex-wrap:wrap;gap:8px}
+.xse2-page [hidden],.xse2-card [hidden]{display:none!important}
+.xse2-page .xse-form input[type=checkbox]{width:auto;align-self:start}
+@media(max-width:640px){.xse2-page [data-xse-panel],.xse2-card{padding:12px}.xse2-page .xse-form{grid-template-columns:1fr}.xse2-page .xse2-tabs button{padding:9px 10px}}

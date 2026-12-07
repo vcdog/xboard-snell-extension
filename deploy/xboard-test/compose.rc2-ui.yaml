@@ -1,0 +1,7 @@
+# Optional UI-only override AFTER compose.snell.yaml; default off.
+services:
+  xboard:
+    image: local/xboard-test-snell-uat:m6.9-uat-r5-rc2-ui1
+    pull_policy: never
+    environment:
+      XSE_RC2_UI: "${XSE_RC2_UI:-false}"
