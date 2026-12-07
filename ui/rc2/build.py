@@ -33,6 +33,10 @@ def native_bundle(text):
     text=replace(text,detail,detail+',Q.jsx(XseRc2MachineCard,{machineId:e.id,open:t,onNavigate:r})','A3t detail')
     return text+'\n'+local('native-components.js')+'\n'
 def product_js(text):
+    text=replace(text,"    const $=id=>document.getElementById('xse-product-'+id);\n    const dialog=$('dialog'),launcher=$('open');if(!dialog||!launcher)return;", """    const dialog=document.getElementById('xse-product-dialog'),launcher=document.getElementById('xse-product-open');if(!dialog||!launcher)return;
+    // React can detach our host before its passive effect cleanup. Keep
+    // lookups inside the retained dialog rather than the live document.
+    const $=id=>dialog.querySelector('#xse-product-'+id);""",'detached DOM lifecycle')
     text=replace(text,'async function request(path,data){','async function request(path,data,kind="product"){','request signature')
     text=replace(text,'const response=await fetch(xseProductBase(dialog.dataset.apiBase)+path,{',r"""const base=xseProductBase(dialog.dataset.apiBase);
         if(kind!=='product'&&(kind!=='native'||data!==undefined||!/^\/(monthly|reconciliation\/pending)\?/.test(path)))throw Error('无效只读接口');

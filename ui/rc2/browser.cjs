@@ -103,6 +103,7 @@ async function main(){
         await page.locator('#xse-product-maintenance-result').getByText('无待处理维护').waitFor();
         await page.locator('a[href="#/server/machine"]').click();
         await page.locator('#xse-product-dialog').waitFor({state:'hidden'});
+        assert.equal(await page.locator('body > #xse-product-dialog').count(),1,'retained extension shell must survive route unmount');
         await page.goto(origin+'/admin#/server/machine?machine_id=14');
         await page.locator('.xse2-card').getByText('承载 Snell 节点').waitFor({timeout:30000});
         await page.locator('.xse2-card').getByRole('button',{name:'Snell 节点管理'}).click();

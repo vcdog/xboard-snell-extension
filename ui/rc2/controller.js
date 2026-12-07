@@ -87,8 +87,12 @@
         $('pending').elements.scope_id.replaceChildren();$('maintenance').elements.machine_id.replaceChildren();
     }
     function unmount(){
-        owner=null;contextMachine=null;disconnect();clearReadOnly();if(dialog.open)dialog.close();
-        dialog.classList.remove('xse2-page');document.body.append(dialog);
+        owner=null;contextMachine=null;
+        // React removes its route host before passive effects are disposed.
+        // Restore the retained element to its inert home before resetting.
+        document.body.append(dialog);
+        disconnect();clearReadOnly();if(dialog.open)dialog.close();
+        dialog.classList.remove('xse2-page');
     }
     window.xseRc2Mount=(host,search)=>{
         if(!(host instanceof HTMLElement)||!currentOrigin())return ()=>{};
