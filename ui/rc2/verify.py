@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""Stage the exact RC1 UI on checked-out upstream sources and verify the overlay."""
+import importlib.util
+import pathlib
+import re
+import runpy
+import shutil
+import subprocess
+import sys
+import tempfile
+
+from build import ADMIN,BASE,BUNDLE,CONFIG,LOCK,PRODUCT,STYLE,VIEW,blob,build
+REPO=BASE.parents[1]
+def main():
+    upstream,dist,root=map(pathlib.Path,sys.argv[1:4])
+    for rel in [PRODUCT,STYLE,VIEW,CONFIG]:
+        dst=root/rel;dst.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(REPO/'panel/files'/rel,dst)
+    dst=root/ADMIN;dst.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(upstream/ADMIN,dst)
+    # Reproduce the RC1 admin shell using the actual pinned servers adapter.
+    adapter=REPO/'panel/adapters/xboard/e68fec50ef48d86f7666c5ff5e758f2a6e9fa313/servers.py'
+    def patch(rel,edits):
+        if rel!=ADMIN:return
+        text=dst.read_text(encoding='utf-8')
+        for old,new in edits:
+            assert text.count(old)==1
+            text=text.replace(old,new,1)
+        dst.write_text(text,encoding='utf-8')
+    runpy.run_path(str(adapter))['apply'](patch)
+    shutil.copytree(dist,root/'public/assets/admin',ignore=shutil.ignore_patterns('.git'),dirs_exist_ok=True)
+    (root/'artisan').write_text('<?php // source fixture only\n')
+    original={rel:(root/rel).read_bytes() for rel in [*LOCK,ADMIN]}
+    manifest=(root/'public/assets/admin/manifest.json').read_bytes()
+    subprocess.run([sys.executable,str(BASE/'build.py'),str(root),'--check'],check=True)
+    assert all((root/rel).read_bytes()==data for rel,data in original.items())
+    # Refuse changed bytes even if semantic anchors remain.
+    p=root/BUNDLE;p.write_bytes(original[BUNDLE]+b'\n')
+    try:
+        build(root)
+    except ValueError as exc:
+        assert 'fingerprint mismatch' in str(exc)
+    else:
+        raise AssertionError('modified native bundle was accepted')
+    finally:p.write_bytes(original[BUNDLE])
+    result=build(root)
+    bundle_rel=next(p for p in result if '/index-xse-rc2-' in p)
+    script_rel=next(p for p in result if '/rc2-' in p and p.endswith('/product.js'))
+    assert result[bundle_rel].count('id:"snell-extension"')==1
+    assert result[bundle_rel].count('path:"snell",Component:XseRc2Page')==1
+    assert result[bundle_rel].count('Q.jsx(XseRc2MachineCard,')==1
+    assert 'function n3t(' in result[bundle_rel] and 'function F3t(' in result[bundle_rel]
+    subprocess.run(['node','--input-type=module','--check'],input=result[bundle_rel],text=True,check=True)
+    subprocess.run(['node','--check'],input=result[script_rel],text=True,check=True)
+    subprocess.run([sys.executable,str(BASE/'build.py'),str(root),'--apply'],check=True)
+    assert all((root/rel).read_bytes()==original[rel] for rel in LOCK if rel!=CONFIG)
+    assert (root/'public/assets/admin/manifest.json').read_bytes()==manifest
+    assert "env('XSE_RC2_UI', false)" in (root/CONFIG).read_text()
+    assert "@include('snell-extension.product')" in (root/ADMIN).read_text()
+    assert "@include('snell-extension.rc2')" in (root/ADMIN).read_text()
+    subprocess.run(['php','-l',str(root/CONFIG)],check=True)
+    print('PASS locked upstream bytes, exact anchor count, JS syntax, mutation refusal, original asset preservation and RC1 fallback')
+if __name__=='__main__':main()

@@ -1,0 +1,49 @@
+name: Snell RC2 native UI contract
+on:
+  push:
+    branches: ["feature/snell-m69-r5-rc2-ui"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  locked-bundle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: cedar2025/Xboard
+          ref: e68fec50ef48d86f7666c5ff5e758f2a6e9fa313
+          path: upstream-ui-source
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: cedar2025/xboard-admin-dist
+          ref: ef5f43da335092cbff8fdf0ad7ff9b4d92d7d0d7
+          path: upstream-admin-dist
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Actual pinned bundle and rollback preflight
+        run: |
+          python3 ui/rc2/verify.py upstream-ui-source upstream-admin-dist "$RUNNER_TEMP/xse-rc2-root"
+          node --test panel/tests/product_ui_test.cjs
+      - name: Install pinned Playwright
+        run: |
+          npm install --prefix "$RUNNER_TEMP/xse-rc2-browser" --no-save --no-package-lock --ignore-scripts playwright@1.51.1
+          "$RUNNER_TEMP/xse-rc2-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Exercise actual native React bundle against synthetic APIs
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/xse-rc2-browser/node_modules"
+          export XSE_UI_SCREENSHOT_DIR="$RUNNER_TEMP/xse-rc2-evidence"
+          node ui/rc2/browser.cjs "$RUNNER_TEMP/xse-rc2-root"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: rc2-native-ui-evidence
+          path: ${{ runner.temp }}/xse-rc2-evidence/*.png
+          if-no-files-found: error
