@@ -6,8 +6,8 @@
 |---|---|---|---|---|
 | 001 | UI-01 入口与路由 | 001-navigation/patch.json | 基础 | 已迁移，CI 通过 |
 | 002 | UI-05 节点计数 | 002-server-count/patch.json；原生 MachineController.fetch 的 `servers_count` | 001 | CI 通过 |
-| 003 | UI-06 服务器表单 | 003-server-form/{patch.json,native-form.js,bridge.js}；n3t/TT | 001,012 | 已实现，浏览器 CI 失败；F1 待验 |
-| 004 | UI-11 服务器列表 | 004-server-list/{patch.json,native-list.js,bridge.js,test_list.cjs}；F3t/j3t/HGt/r3t/h3t | 002,003,012,013 | 已实现，浏览器 CI 尚未完成；F1 待验 |
+| 003 | UI-06 服务器表单 | 003-server-form/{patch.json,native-form.js,bridge.js}；n3t/TT | 001,012 | 已实现，F1 浏览器 CI 失败；F2 本地受控开关待验 |
+| 004 | UI-11 服务器列表 | 004-server-list/{patch.json,native-list.js,bridge.js,test_list.cjs}；F3t/j3t/HGt/r3t/h3t | 002,003,012,013 | 已实现，F1 浏览器 CI 尚未完成；F2 待验 |
 | 005 | UI-07 节点表单 | 原生表单定位/接口需复核 | 001,003 | 待开发 |
 | 006 | UI-10 节点列表 | 原生列表及协议过滤待定位 | 001,005 | 待开发 |
 | 007 | UI-08 节点操作 | 原生行操作与 Snell 安全接口 | 005,006 | 待开发 |
@@ -18,7 +18,7 @@
 | 012 | UI-02/09 五模块布局、路由生命周期、旧按钮移除 | 012-layout/patch.json 及 JS 片段 | 001 | 已迁移，CI 通过 |
 | 013 | UI-04 原生服务器详情、只读状态与跳转 | 013-machine-detail/patch.json 及 JS 片段 | 012 | 已迁移，CI 通过 |
 
-P01 已接入注册器；P02.2 增加替换/移除及声明式 JS 片段，构建按原有顺序拼装。P02.3 已迁移并移除旧模块文件，注册器新增 HTML 和纯片段补丁；共享刷新与运行闭包按原顺序组装，009 保留只读接口白名单。P02.4 已将 shell.css 原样迁入 011，注册器支持 CSS 片段，删除旧路径；构建产物等价测试和暗色/移动端计算样式断言已加入 CI。P03 在既有 registry.py/build.py 上实现只读选补丁验证、完整组合和日志回滚，不另建重复工具目录。P03 CI 已通过；UI-05 新增锁定的原生控制器锚点，CI 已通过。UI-06/11 仅变更前端与构建组合，保留 002 控制器与 config 输出，CI 待核实。
+P01 已接入注册器；P02.2 增加替换/移除及声明式 JS 片段，构建按原有顺序拼装。P02.3 已迁移并移除旧模块文件，注册器新增 HTML 和纯片段补丁；共享刷新与运行闭包按原顺序组装，009 保留只读接口白名单。P02.4 已将 shell.css 原样迁入 011，注册器支持 CSS 片段，删除旧路径；构建产物等价测试和暗色/移动端计算样式断言已加入 CI。P03 在既有 registry.py/build.py 上实现只读选补丁验证、完整组合和日志回滚，不另建重复工具目录。P03 CI 已通过；UI-05 新增锁定的原生控制器锚点，CI 已通过。UI-06/11 仅变更前端与构建组合，保留 002 控制器与 config 输出。F1 浏览器 CI 失败；F2 仅修改 003 native-form.js 本地开关实现和浏览器回归，锚点/注册器/部署组合不变。
 
 ## 现有工具与构建
 - `python3 ui/patches/registry.py --list` / `--plan 001`：只读查看注册状态及依赖顺序（不能部署单个补丁）。

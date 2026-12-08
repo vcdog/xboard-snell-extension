@@ -21,7 +21,12 @@ function XseRc2InstallFields({enabled,onEnabled,locked=false,options,onOptions,b
     return Q.jsxs("div",{className:"space-y-3 rounded-lg border p-3",children:[
         Q.jsxs("div",{className:"flex items-center justify-between gap-2",children:[
             Q.jsxs("div",{children:[Q.jsx("label",{className:"text-sm font-medium",children:"启用 Snell 扩展"}),Q.jsx("p",{className:"text-xs text-muted-foreground",children:"复用 Machine SID；独立部署 xboard-node-snell，不替换 xboard-node。"})]}),
-            Q.jsx(oZt,{"aria-label":"启用 Snell 扩展","data-xse-snell-switch":"true",checked:enabled,disabled:locked||busy,onCheckedChange:onEnabled})
+            // This local option is intentionally not a Radix form control: no
+            // hidden checkbox, synthetic bubbling click, or form registration.
+            Q.jsx("button",{type:"button",role:"switch","aria-label":"启用 Snell 扩展","aria-checked":enabled,"data-xse-snell-switch":"true","data-state":enabled?"checked":"unchecked",disabled:locked||busy,
+                className:"peer inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=unchecked]:bg-input",
+                onClick:()=>{if(!locked&&!busy)onEnabled(!enabled)},
+                children:Q.jsx("span",{"aria-hidden":true,"data-state":enabled?"checked":"unchecked",className:"pointer-events-none block h-4 w-4 rounded-full bg-background shadow-lg ring-0 transition-transform data-[state=checked]:translate-x-4 data-[state=unchecked]:translate-x-0"})})
         ]}),
         enabled&&Q.jsxs(Q.Fragment,{children:[
             field("ip","监听 IPv4（候选安装器）","0.0.0.0"),
