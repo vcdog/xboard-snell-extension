@@ -126,6 +126,24 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(r.fragment("001", "panel.html"), "<section>sample</section>")
         self.assertEqual(r.transform({self.target: self.source}, ["001"])[self.target], self.source)
 
+    def test_fragment_only_css_patch(self):
+        self.save("001-first/patch.json", {"id": "001", "fragments": ["shell.css"], "operations": []})
+        css = ".xse2-page{color:inherit}\n"
+        p = self.root / "001-first/shell.css"
+        p.write_text(css, encoding="utf-8")
+        r = Registry(self.root)
+        self.assertEqual(r.fragment("001", "shell.css"), css)
+        self.assertEqual(r.transform({self.target: self.source}, ["001"])[self.target], self.source)
+        p.unlink()
+        with self.assertRaisesRegex(ValueError, "missing source"):
+            Registry(self.root)
+
+    def test_reject_non_asset_fragment(self):
+        self.save("001-first/patch.json", {"id": "001", "fragments": ["shell.py"], "operations": []})
+        (self.root / "001-first/shell.py").write_text("raise RuntimeError()")
+        with self.assertRaisesRegex(ValueError, "invalid fragments"):
+            Registry(self.root)
+
     def test_reject_empty_active_patch(self):
         self.save("001-first/patch.json", {"id": "001", "operations": [], "fragments": []})
         with self.assertRaisesRegex(ValueError, "empty patch"):

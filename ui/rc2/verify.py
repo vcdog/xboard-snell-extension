@@ -47,13 +47,17 @@ def main():
     menu='{id:"route-management",title:"nav:routeManagement",label:"",href:"/server/route",icon:Q.jsx(mf,{size:18})}'
     route='{path:"machine",lazy:async()=>({Component:(await xp(async()=>{const{default:e}=await Promise.resolve().then(()=>B3t);return{default:e}},void 0,import.meta.url)).default})}'
     expected=raw.replace(menu,menu+',{id:"snell-extension",title:"",rawTitle:"Snell 扩展",label:"",href:"/server/snell",icon:Q.jsx(_f,{size:18})}',1).replace(route,route+',{path:"snell",Component:XseRc2Page}',1)
-    assert REGISTRY.plan()==['001','012','008','009','013','010']
+    assert REGISTRY.plan()==['001','012','008','009','013','010','011']
     inputs=REGISTRY.read_inputs(root)
     assert REGISTRY.transform(inputs,['001'])[BUNDLE]==expected
     assert REGISTRY.plan(['013'])==['001','012','013']
     assert REGISTRY.plan(['008'])==['001','012','008']
     assert REGISTRY.plan(['009'])==['001','012','009']
     assert REGISTRY.plan(['010'])==['001','012','013','010']
+    assert REGISTRY.plan(['011'])==['001','012','013','011']
+    assert REGISTRY.transform(inputs,['011'])[STYLE]==inputs[STYLE]
+    theme=REGISTRY.fragment('011','shell.css')
+    assert 'hsl(var(--background,' in theme and '@media(max-width:640px)' in theme
     assert REGISTRY.transform(inputs,['008'])[PRODUCT]==inputs[PRODUCT]
     assert '无效只读接口' in REGISTRY.transform(inputs,['009'])[PRODUCT]
     for pid,key in [('008','monitor'),('009','billing'),('010','maintenance')]:
@@ -67,11 +71,14 @@ def main():
         command=[sys.executable,str(BASE/'build.py'),str(root),'--check']
         before=subprocess.check_output([sys.executable,baseline,str(root),'--check'])
         after=subprocess.check_output(command)
-        assert before==after, 'P02.3 generated overlay differs from P02.2 baseline'
-        print('PASS P02.3 exact output paths and SHA256 parity')
+        assert before==after, 'P02.4 generated overlay differs from P02.3 baseline'
+        print('PASS P02.4 exact output paths and SHA256 parity')
     result=build(root)
     bundle_rel=next(p for p in result if '/index-xse-rc2-' in p)
     script_rel=next(p for p in result if '/rc2-' in p and p.endswith('/product.js'))
+    css_rel=next(p for p in result if '/rc2-' in p and p.endswith('/product.css'))
+    assert result[css_rel]==inputs[STYLE]+'\n'+theme
+    assert result[css_rel].count(theme)==1
     assert result[bundle_rel].count('id:"snell-extension"')==1
     assert 'rawTitle:"Snell 扩展"' in result[bundle_rel]
     assert re.search(r'id:"route-management"[^}]*\}\)[^}]*\},\{id:"snell-extension"', result[bundle_rel]), 'extension must follow route management'

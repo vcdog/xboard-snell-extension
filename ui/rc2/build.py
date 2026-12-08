@@ -25,7 +25,6 @@ def source(root,rel):
     data=p.read_bytes()
     if rel in LOCK and blob(data)!=LOCK[rel]:raise ValueError(f'RC1 fingerprint mismatch: {rel}')
     return data.decode('utf-8')
-def local(name):return (BASE/name).read_text(encoding='utf-8')
 def native_bundle(text):
     return text+'\n'+REGISTRY.fragment('012','page.js')+REGISTRY.fragment('013','native-card.js')+'\n'
 def module_panels():
@@ -71,7 +70,7 @@ def build(root):
     patched=REGISTRY.transform(original)
     new=native_bundle(patched[BUNDLE])
     name='assets/index-xse-rc2-'+hashlib.sha256(new.encode()).hexdigest()[:16]+'.js'
-    js=product_js(patched[PRODUCT]);css=patched[STYLE]+'\n'+local('shell.css')
+    js=product_js(patched[PRODUCT]);css=patched[STYLE]+'\n'+REGISTRY.fragment('011','shell.css')
     assets='snell-extension/rc2-'+hashlib.sha256((js+css+original[VIEW]+module_panels()).encode()).hexdigest()[:16]
     admin=source(root,ADMIN)
     gate="""sort($locales);

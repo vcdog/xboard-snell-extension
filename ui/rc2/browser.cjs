@@ -114,8 +114,42 @@ async function main(){
         assert.match(page.url(),/\/server\/snell\?tab=nodes&machine=14/);
         assert.equal(await page.locator('#xse-product-node [name="scope_id"]').inputValue(),'3');
         assert.equal(await page.locator('#xse-product-scope [name="native_machine_id"]').inputValue(),'14');
+        const themeStyle=()=>page.locator('#xse-product-dialog').evaluate(dialog=>{
+            const probe=document.createElement('span');
+            probe.style.backgroundColor='hsl(var(--background,0 0% 100%))';
+            probe.style.color='hsl(var(--foreground,222 84% 5%))';
+            dialog.append(probe);
+            try{
+                const s=getComputedStyle(dialog),p=getComputedStyle(probe);
+                const panel=dialog.querySelector('[data-xse-panel="nodes"]');
+                const tabs=dialog.querySelector('[role="tablist"]');
+                const hidden=dialog.querySelector('[data-xse-panel="maintenance"]');
+                return {position:s.position,background:s.backgroundColor,expectedBackground:p.backgroundColor,
+                    foreground:s.color,expectedForeground:p.color,padding:getComputedStyle(panel).paddingTop,
+                    tabsOverflow:getComputedStyle(tabs).overflowX,hiddenDisplay:getComputedStyle(hidden).display};
+            }finally{probe.remove();}
+        });
+        const desktop=await themeStyle();
+        assert.equal(desktop.position,'static');
+        assert.equal(desktop.background,desktop.expectedBackground);
+        assert.equal(desktop.foreground,desktop.expectedForeground);
+        assert.equal(desktop.padding,'16px');
+        assert.equal(desktop.tabsOverflow,'auto');
+        assert.equal(desktop.hiddenDisplay,'none');
+        if(process.env.XSE_UI_SCREENSHOT_DIR){
+            fs.mkdirSync(process.env.XSE_UI_SCREENSHOT_DIR,{recursive:true});
+            await page.screenshot({path:path.join(process.env.XSE_UI_SCREENSHOT_DIR,'rc2-light-desktop.png')});
+        }
         await page.evaluate(()=>document.documentElement.classList.add('dark'));
         await page.setViewportSize({width:390,height:844});
+        const mobile=await themeStyle();
+        assert.equal(mobile.position,'static');
+        assert.equal(mobile.background,mobile.expectedBackground);
+        assert.equal(mobile.foreground,mobile.expectedForeground);
+        assert.equal(mobile.padding,'12px');
+        assert.equal(mobile.tabsOverflow,'auto');
+        assert.equal(mobile.hiddenDisplay,'none');
+        assert.notEqual(mobile.background,desktop.background,'native dark theme must change the extension background');
         assert.equal(await page.locator('[data-xse-tab="nodes"]').getAttribute('aria-selected'),'true');
         assert.equal(await page.locator('#xse-product-install-command').inputValue(),'');
         if(process.env.XSE_UI_SCREENSHOT_DIR){
