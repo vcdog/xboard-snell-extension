@@ -125,10 +125,15 @@ async function main(){
         await snellSwitch.waitFor();
         assert.equal(await snellSwitch.getAttribute('aria-checked'),'false');
         await snellSwitch.click();
+        // React controlled state is asynchronous; require the actual accessible state
+        // and corresponding form fields, rather than reading immediately after click.
+        await nativeForm.locator('[data-xse-snell-switch="true"][aria-checked="true"]').waitFor({state:'visible',timeout:5000});
+        await nativeForm.locator('[name="xse_ip"]').waitFor({state:'visible',timeout:5000});
         assert.equal(await snellSwitch.getAttribute('aria-checked'),'true');
-        await nativeForm.locator('[name="xse_ip"]').waitFor();
         await snellSwitch.click();
-        await nativeForm.locator('[name="xse_ip"]').waitFor({state:'detached'});
+        await nativeForm.locator('[data-xse-snell-switch="true"][aria-checked="false"]').waitFor({state:'visible',timeout:5000});
+        await nativeForm.locator('[name="xse_ip"]').waitFor({state:'detached',timeout:5000});
+        assert.equal(writes.length,0,'toggling the local form must not issue writes');
         await nativeForm.locator('input[name="name"]').fill('plain-native-ci');
         await nativeForm.locator('input[name="name"]').press('Tab');
         await nativeForm.locator('button[type="submit"]').click();
