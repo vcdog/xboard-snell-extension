@@ -37,6 +37,17 @@ test('dedicated Snell form starts enabled; locked and busy controls cannot chang
     assert.equal(f.enabled,true);const busy=switchFor(f,false,true);assert.equal(busy.disabled,true);busy.onClick();
     assert.equal(f.enabled,true);
 });
+test('mouse pointer-down prevents validation reflow; click toggles',()=>{
+    const f=fixture(false);f.transition(true);
+    const props=switchFor(f);
+    let prevented=false;
+    props.onPointerDownCapture({pointerType:'mouse',button:0,preventDefault(){prevented=true}});
+    assert.equal(prevented,true);assert.equal(f.enabled,false);
+    props.onClick({detail:0});assert.equal(f.enabled,true);
+    const touch=fixture(false);touch.transition(true);const touchProps=switchFor(touch);
+    touchProps.onPointerDownCapture({pointerType:'touch',button:0,preventDefault(){throw Error('touch must not prevent default')}});
+    assert.equal(touch.enabled,false);
+});
 test('native form anchor binds explicit lifecycle and retains original submit contract',()=>{
     const state=patch.operations.find(o=>o.label==='native form Snell state').replace;
     const dialog=patch.operations.find(o=>o.label==='native add form marker').replace;
@@ -44,4 +55,5 @@ test('native form anchor binds explicit lifecycle and retains original submit co
     assert.ok(!state.includes('xseSetEnabled(xseOnly)'));
     assert.ok(dialog.includes('onOpenChange:next=>XseRc2MachineOpenChange(o,next,xseOnly,a,xseSetEnabled,xseSetOptions)'));
     assert.ok(submit.includes('TT(xseOn?{...t,snell_enabled:true}:t)'));
+    assert.ok(submit.includes('XseRc2CaptureCredential(n.data.snell,n.data.id,xseInstall)'));
 });
