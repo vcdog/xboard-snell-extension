@@ -1,13 +1,13 @@
 # 补丁注册表（研发索引）
 
-机器可读注册表：`ui/patches/manifest.json`，输入锁：`ui/patches/upstream.lock`，注册器：`ui/patches/registry.py`。已接入 RC2 构建，001 为首个 active 补丁（导航与路由），002–011 为 planned；其余既有功能仍由 `ui/rc2/` 实现。
+机器可读注册表：`ui/patches/manifest.json`，输入锁：`ui/patches/upstream.lock`，注册器：`ui/patches/registry.py`。已接入 RC2 构建；001、012、013 为 active；002–011 为 planned。013 只负责已有原生详情，不占用未来 004 服务器列表编号。
 
 | ID | 任务/作用 | 现有实现或拟定位 | 依赖（拟） | 状态 |
 |---|---|---|---|---|
-| 001 | UI-01/02、UI-09 入口 | 001-navigation/patch.json（导航/路由）；其余 build.py / native-components.js / controller.js | 基础 | 首批已迁移，CI 待核实 |
+| 001 | UI-01 入口与路由 | 001-navigation/patch.json | 基础 | 已迁移，CI 通过 |
 | 002 | UI-05 节点计数 | 原生机器统计及后端契约待核实 | 001 | 待开发 |
 | 003 | UI-06 服务器表单 | 原生 n3t，提交契约待核实 | 001 | 待开发 |
-| 004 | UI-11 服务器列表及 UI-04 详情 | 原生 B3t / A3t、现有只读卡片 | 001,002,003 | 部分已有，列表待开发 |
+| 004 | UI-11 服务器列表 | 原生 B3t；详情由 013 实现 | 001,002,003 | 待开发 |
 | 005 | UI-07 节点表单 | 原生表单定位/接口需复核 | 001,003 | 待开发 |
 | 006 | UI-10 节点列表 | 原生列表及协议过滤待定位 | 001,005 | 待开发 |
 | 007 | UI-08 节点操作 | 原生行操作与 Snell 安全接口 | 005,006 | 待开发 |
@@ -15,8 +15,10 @@
 | 009 | 流量与对账 | modules.html / controller.js | 001 | 已有只读，待拆分 |
 | 010 | 配置维护 | modules.html / controller.js | 001 | 部分已有，待拆分 |
 | 011 | UI-03/09 主题 | shell.css | 001 | 已有，待拆分 |
+| 012 | UI-02/09 五模块布局、路由生命周期、旧按钮移除 | 012-layout/patch.json 及 JS 片段 | 001 | 已迁移，CI 待核实 |
+| 013 | UI-04 原生服务器详情、只读状态与跳转 | 013-machine-detail/patch.json 及 JS 片段 | 012 | 已迁移，CI 待核实 |
 
-P01 已接入插入型锚点注册器；P02 迁移其余现有模块，按需扩展替换/片段组合能力；P03 完成独立测试及回滚机制。`ui/tools/` 的 apply/rollback 尚未实现。
+P01 已接入注册器；P02.2 增加替换/移除及声明式 JS 片段，构建按原有顺序拼装。P02.3 迁移 modules.html、controller.js、controller-billing.js、controller-maintenance.js；P02.4 迁移 shell.css。P03 完成独立测试及回滚机制。`ui/tools/` 的 apply/rollback 尚未实现。
 
 ## 现有工具与构建
 - `python3 ui/patches/registry.py --list` / `--plan 001`：只读查看注册状态及依赖顺序（不能部署单个补丁）。

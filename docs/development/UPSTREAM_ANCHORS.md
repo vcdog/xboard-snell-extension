@@ -21,10 +21,10 @@
 | 已认证机器路由 | path:"machine" / B3t | build.py |
 | 原生服务器页面 | B3t | RC2 runbook |
 | 原生服务器详情 | A3t；I3t、R3t、M3t 相邻 JSX | RC2 runbook / build.py |
-| 新增扩展页 | XseRc2Page；path:"snell" | native-components.js / build.py |
-| 详情扩展卡 | XseRc2MachineCard；machineId、open、onNavigate | native-components.js |
+| 新增扩展页 | XseRc2Page；path:"snell" | 012-layout/page.js / 001-navigation/patch.json |
+| 详情扩展卡 | XseRc2MachineCard；machineId、open、onNavigate | 013-machine-detail/native-card.js |
 | 原生服务器表单 | n3t（verify.py 检查符号存在） | verify.py；提交逻辑需复核 |
 | F3t | verify.py 检查符号存在 | 具体职责需复核 |
 | 原生节点表单/协议注册/行操作 | 尚未在本轮重新核实 | UI-07/08 开工时补录准确锚点 |
 
-只使用 `ui/patches/001-navigation/patch.json` 及现有 `build.py` 中已验证的精确锚点；新增锚点必须对真实锁定产物检查出现次数、组件上下文和接口契约。上游变化先重新预检，不沿用旧符号猜测。现有真实 bundle CI 在 `.github/workflows/rc2-native-ui.yml`。
+只使用 `ui/patches/{001-navigation,012-layout,013-machine-detail}/patch.json` 及现有 `build.py` 中已验证的精确锚点；新增锚点必须对真实锁定产物检查出现次数、组件上下文和接口契约。上游变化先重新预检，不沿用旧符号猜测。现有真实 bundle CI 在 `.github/workflows/rc2-native-ui.yml`。

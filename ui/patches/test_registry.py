@@ -106,6 +106,34 @@ class RegistryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "symlink"):
             r.read_inputs(self.root)
 
+    def test_replacement_removal_and_fragment(self):
+        self.save("001-first/patch.json", {"id": "001", "fragments": ["page.js"], "operations": [
+            {"target": self.target, "label": "replace", "anchor": "A", "replace": " B"},
+            {"target": self.target, "label": "remove", "anchor": "start ", "replace": ""}
+        ]})
+        (self.root / "001-first/page.js").write_text("function page() {}")
+        r = Registry(self.root)
+        self.assertEqual(r.transform({self.target: self.source})[self.target], " B C end")
+        self.assertEqual(r.fragment("001", "page.js"), "function page() {}")
+        for pid, name in (("001", "../page.js"), ("003", "page.js"), ("002", "page.js")):
+            with self.assertRaisesRegex(ValueError, "undeclared"):
+                r.fragment(pid, name)
+
+    def test_reject_missing_or_unsafe_fragment(self):
+        for name in ("../page.js", "missing.js"):
+            self.save("001-first/patch.json", {"id": "001", "fragments": [name], "operations": [
+                {"target": self.target, "label": "test", "anchor": "A", "after": " B"}
+            ]})
+            with self.assertRaises(ValueError):
+                Registry(self.root)
+
+    def test_reject_ambiguous_replacement(self):
+        self.save("001-first/patch.json", {"id": "001", "operations": [
+            {"target": self.target, "label": "test", "anchor": "t", "replace": ""}
+        ]})
+        with self.assertRaisesRegex(ValueError, "unused anchor"):
+            Registry(self.root).transform({self.target: self.source})
+
     def test_unsafe_relative_path(self):
         self.save("upstream.lock", {"schema": 1, "blobs": {"../outside": "a" * 40}})
         with self.assertRaisesRegex(ValueError, "unsafe relative"):

@@ -92,6 +92,24 @@
         "001"
       ],
       "state": "planned"
+    },
+    {
+      "id": "012",
+      "name": "layout",
+      "requires": [
+        "001"
+      ],
+      "state": "active",
+      "file": "012-layout/patch.json"
+    },
+    {
+      "id": "013",
+      "name": "machine-detail",
+      "requires": [
+        "012"
+      ],
+      "state": "active",
+      "file": "013-machine-detail/patch.json"
     }
   ]
 }

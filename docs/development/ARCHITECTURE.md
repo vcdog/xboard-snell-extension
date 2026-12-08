@@ -14,6 +14,6 @@
 ## 实施边界
 现有 RC2 使用 `ui/rc2/build.py` 在锁定的 RC1 面板上生成独立、内容寻址的前端产物。原始 bundle、manifest、RC1 产品文件保持不变；精确锚点不唯一或指纹不符即失败。配置与 admin Blade 仅在受控 overlay 中增量变更。
 
-已引入 `ui/patches/` 注册器、manifest、输入锁，首批迁移导航与路由；其余按 [PATCH_REGISTRY](PATCH_REGISTRY.md) 拆分。活动补丁依赖有序且只在内存变换，最终仍由 RC2 隔离构建生成 overlay。单补丁部署/回滚尚未实现。未经确认不得直接修改生产、数据库迁移、计费或运行组件；本轮 UI 不涉及这些变更。
+已引入 `ui/patches/` 注册器、manifest、输入锁，已迁移导航、路由、五模块布局及原生服务器详情；其余按 [PATCH_REGISTRY](PATCH_REGISTRY.md) 拆分。活动补丁依赖有序且只在内存变换，最终仍由 RC2 隔离构建生成 overlay。单补丁部署/回滚尚未实现。未经确认不得直接修改生产、数据库迁移、计费或运行组件；本轮 UI 不涉及这些变更。
 
 部署及回滚以 [既有 RC2 runbook](../DEV2-M6.9-RC2-UI.md) 为准：UAT 专用 overlay，`XSE_RC2_UI` 默认关闭，需满足既有 RC1 gates；关闭开关并重建 UAT 面板或恢复 RC1 镜像，清除配置/视图缓存，不执行 migrate:rollback。旧蓝色入口仅在 RC1 回滚路径保留。

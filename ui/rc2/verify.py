@@ -2,6 +2,7 @@
 """Stage the exact RC1 UI on checked-out upstream sources and verify the overlay."""
 import importlib.util
 import pathlib
+import os
 import re
 import runpy
 import shutil
@@ -46,8 +47,21 @@ def main():
     menu='{id:"route-management",title:"nav:routeManagement",label:"",href:"/server/route",icon:Q.jsx(mf,{size:18})}'
     route='{path:"machine",lazy:async()=>({Component:(await xp(async()=>{const{default:e}=await Promise.resolve().then(()=>B3t);return{default:e}},void 0,import.meta.url)).default})}'
     expected=raw.replace(menu,menu+',{id:"snell-extension",title:"",rawTitle:"Snell 扩展",label:"",href:"/server/snell",icon:Q.jsx(_f,{size:18})}',1).replace(route,route+',{path:"snell",Component:XseRc2Page}',1)
-    assert REGISTRY.plan()==['001']
-    assert REGISTRY.transform(REGISTRY.read_inputs(root))[BUNDLE]==expected
+    assert REGISTRY.plan()==['001','012','013']
+    inputs=REGISTRY.read_inputs(root)
+    assert REGISTRY.transform(inputs,['001'])[BUNDLE]==expected
+    assert REGISTRY.plan(['013'])==['001','012','013']
+    assert 'id="xse-product-open"' not in REGISTRY.transform(inputs,['012'])[VIEW]
+    assert 'Q.jsx(XseRc2MachineCard,' not in REGISTRY.transform(inputs,['012'])[BUNDLE]
+    assert REGISTRY.transform(inputs)['public/assets/admin/assets/index-CEIYH7i8.js'].count('Q.jsx(XseRc2MachineCard,')==1
+    # Compare all generated paths and SHA256s against the last accepted implementation.
+    baseline=os.environ.get('XSE_RC2_BASELINE_BUILD')
+    if baseline:
+        command=[sys.executable,str(BASE/'build.py'),str(root),'--check']
+        before=subprocess.check_output([sys.executable,baseline,str(root),'--check'])
+        after=subprocess.check_output(command)
+        assert before==after, 'P02.2 generated overlay differs from P01 baseline'
+        print('PASS P02.2 exact output paths and SHA256 parity')
     result=build(root)
     bundle_rel=next(p for p in result if '/index-xse-rc2-' in p)
     script_rel=next(p for p in result if '/rc2-' in p and p.endswith('/product.js'))

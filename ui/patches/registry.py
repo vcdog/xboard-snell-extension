@@ -61,6 +61,7 @@ class Registry:
                 raise ValueError(f"invalid input fingerprint: {path}")
         self.patches = {}
         self.operations = {}
+        self.fragments = {}
         for patch in manifest["patches"]:
             pid, name, deps = patch["id"], patch["name"], patch["requires"]
             if not isinstance(pid, str) or not re.fullmatch(r"[0-9]{3}", pid) or pid in self.patches:
@@ -79,15 +80,26 @@ class Registry:
                 module = load_json(locked_file(self.directory, expected))
                 if module.get("id") != pid or not isinstance(module.get("operations"), list) or not module["operations"]:
                     raise ValueError(f"invalid operations: {pid}")
+                fragments = module.get("fragments", [])
+                if not isinstance(fragments, list) or any(not isinstance(f, str) or not re.fullmatch(r"[a-z][a-z0-9-]*\.js", f) for f in fragments) or len(set(fragments)) != len(fragments):
+                    raise ValueError(f"invalid fragments: {pid}")
+                self.fragments[pid] = {}
+                for fragment in fragments:
+                    self.fragments[pid][fragment] = locked_file(self.directory, f"{pid}-{name}/{fragment}").read_text(encoding="utf-8")
                 seen = set()
                 for op in module["operations"]:
-                    if set(op) != {"target", "label", "anchor", "after"} or any(not isinstance(v, str) or not v for v in op.values()):
+                    common = {"target", "label", "anchor"}
+                    if not isinstance(op, dict) or set(op) not in (common | {"after"}, common | {"replace"}) or any(not isinstance(op[k], str) or not op[k] for k in common):
                         raise ValueError(f"invalid operation: {pid}")
+                    if "after" in op and (not isinstance(op["after"], str) or not op["after"] or op["anchor"] in op["after"]):
+                        raise ValueError(f"invalid insertion: {pid}")
+                    if "replace" in op and (not isinstance(op["replace"], str) or op["anchor"] == op["replace"]):
+                        raise ValueError(f"invalid replacement: {pid}")
                     if op["target"] not in self.lock:
                         raise ValueError(f"unlocked target: {op['target']}")
                     key = (op["target"], op["anchor"])
-                    if key in seen or op["anchor"] in op["after"]:
-                        raise ValueError(f"duplicate/recursive anchor: {pid}")
+                    if key in seen:
+                        raise ValueError(f"duplicate anchor: {pid}")
                     seen.add(key)
                 self.operations[pid] = module["operations"]
             elif "file" in patch:
@@ -124,6 +136,11 @@ class Registry:
             selected = [pid for pid, p in self.patches.items() if p["state"] == "active"]
         return self._order(selected)
 
+    def fragment(self, pid, name):
+        if pid not in self.plan() or name not in self.fragments.get(pid, {}):
+            raise ValueError(f"undeclared active fragment: {pid}/{name}")
+        return self.fragments[pid][name]
+
     def read_inputs(self, root):
         result = {}
         for rel, expected in self.lock.items():
@@ -141,12 +158,13 @@ class Registry:
         result = dict(inputs)
         for pid in self.plan(selected):
             for op in self.operations[pid]:
-                path, anchor, after = op["target"], op["anchor"], op["after"]
+                path, anchor = op["target"], op["anchor"]
                 source = result[path]
                 count = source.count(anchor)
-                if count != 1 or after in source:
+                if count != 1 or ("after" in op and op["after"] in source):
                     raise ValueError(f"{pid}/{op['label']}: expected one unused anchor, found {count}")
-                result[path] = source.replace(anchor, anchor + after, 1)
+                replacement = anchor + op["after"] if "after" in op else op["replace"]
+                result[path] = source.replace(anchor, replacement, 1)
         return result
 
 

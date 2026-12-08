@@ -1,0 +1,54 @@
+{
+  "id": "012",
+  "fragments": [
+    "page.js",
+    "controller-head.js",
+    "context.js",
+    "route.js",
+    "tail.js"
+  ],
+  "operations": [
+    {
+      "target": "resources/views/snell-extension/product.blade.php",
+      "label": "legacy launcher removal",
+      "anchor": "<button type=\"button\" id=\"xse-product-open\" class=\"xse-launch\" hidden>Snell 扩展部署</button>\n",
+      "replace": ""
+    },
+    {
+      "target": "resources/views/snell-extension/product.blade.php",
+      "label": "title",
+      "anchor": "<strong>Snell 服务器管理</strong>",
+      "replace": "<strong>Snell 扩展</strong>"
+    },
+    {
+      "target": "resources/views/snell-extension/product.blade.php",
+      "label": "subtitle",
+      "anchor": "复用 Xboard Machine 身份，独立部署 xbctl-snell，不修改原生 xboard-node",
+      "replace": "节点管理 / Snell 扩展 · 复用原生服务器、用户、权限组及账本"
+    },
+    {
+      "target": "resources/views/snell-extension/product.blade.php",
+      "label": "return",
+      "anchor": "id=\"xse-product-close\">关闭",
+      "replace": "id=\"xse-product-close\">返回服务器管理"
+    },
+    {
+      "target": "resources/views/snell-extension/product.blade.php",
+      "label": "tabs",
+      "anchor": "<div id=\"xse-product-content\" hidden>",
+      "replace": "<div id=\"xse-product-content\" hidden>\n<div id=\"xse-product-tabs\" class=\"xse2-tabs\" role=\"tablist\" aria-label=\"Snell 扩展功能\"><button type=\"button\" role=\"tab\" id=\"xse2-tab-servers\" data-xse-tab=\"servers\" aria-controls=\"xse2-panel-servers\" aria-selected=\"true\" tabindex=\"0\">服务器管理</button><button type=\"button\" role=\"tab\" id=\"xse2-tab-nodes\" data-xse-tab=\"nodes\" aria-controls=\"xse-product-advanced\" aria-selected=\"false\" tabindex=\"-1\">节点管理</button><button type=\"button\" role=\"tab\" id=\"xse2-tab-monitor\" data-xse-tab=\"monitor\" aria-controls=\"xse2-panel-monitor\" aria-selected=\"false\" tabindex=\"-1\">运行监控</button><button type=\"button\" role=\"tab\" id=\"xse2-tab-billing\" data-xse-tab=\"billing\" aria-controls=\"xse2-panel-billing\" aria-selected=\"false\" tabindex=\"-1\">流量与对账</button><button type=\"button\" role=\"tab\" id=\"xse2-tab-maintenance\" data-xse-tab=\"maintenance\" aria-controls=\"xse2-panel-maintenance\" aria-selected=\"false\" tabindex=\"-1\">配置维护</button></div>\n<p id=\"xse-product-context-note\" hidden></p>\n<div data-xse-panel=\"servers\" id=\"xse2-panel-servers\" role=\"tabpanel\" aria-labelledby=\"xse2-tab-servers\">"
+    },
+    {
+      "target": "resources/views/snell-extension/product.blade.php",
+      "label": "node panel",
+      "anchor": "<details id=\"xse-product-advanced\">",
+      "replace": "</div>\n        <details id=\"xse-product-advanced\" data-xse-panel=\"nodes\" role=\"tabpanel\" aria-labelledby=\"xse2-tab-nodes\" open hidden>"
+    },
+    {
+      "target": "resources/views/snell-extension/product.blade.php",
+      "label": "disclosure",
+      "anchor": "<summary>Snell 节点管理、权限组、倍率及订阅发布</summary>",
+      "replace": "<summary hidden>Snell 节点管理</summary>"
+    }
+  ]
+}

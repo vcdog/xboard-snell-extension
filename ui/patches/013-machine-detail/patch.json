@@ -1,0 +1,16 @@
+{
+  "id": "013",
+  "fragments": [
+    "native-card.js",
+    "machine-entries.js",
+    "card.js"
+  ],
+  "operations": [
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "A3t detail",
+      "anchor": "Q.jsx(I3t,{machineId:e.id,t:i}),Q.jsx(R3t,{machineId:e.id,open:t,t:i}),Q.jsx(M3t,{machineId:e.id,machineName:e.name,open:t,t:i,onNavigate:d})",
+      "after": ",Q.jsx(XseRc2MachineCard,{machineId:e.id,open:t,onNavigate:r})"
+    }
+  ]
+}

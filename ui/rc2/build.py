@@ -27,9 +27,14 @@ def source(root,rel):
     return data.decode('utf-8')
 def local(name):return (BASE/name).read_text(encoding='utf-8')
 def native_bundle(text):
-    detail='Q.jsx(I3t,{machineId:e.id,t:i}),Q.jsx(R3t,{machineId:e.id,open:t,t:i}),Q.jsx(M3t,{machineId:e.id,machineName:e.name,open:t,t:i,onNavigate:d})'
-    text=replace(text,detail,detail+',Q.jsx(XseRc2MachineCard,{machineId:e.id,open:t,onNavigate:r})','A3t detail')
-    return text+'\n'+local('native-components.js')+'\n'
+    return text+'\n'+REGISTRY.fragment('012','page.js')+REGISTRY.fragment('013','native-card.js')+'\n'
+def controller():
+    # Preserve the prior closure order until P02.3 moves the remaining modules.
+    return (REGISTRY.fragment('012','controller-head.js')+local('controller.js')
+        +REGISTRY.fragment('012','context.js')+local('controller-billing.js')
+        +REGISTRY.fragment('013','machine-entries.js')+local('controller-maintenance.js')
+        +REGISTRY.fragment('012','route.js')+REGISTRY.fragment('013','card.js')
+        +REGISTRY.fragment('012','tail.js'))
 def product_js(text):
     text=replace(text,"    const $=id=>document.getElementById('xse-product-'+id);\n    const dialog=$('dialog'),launcher=$('open');if(!dialog||!launcher)return;", """    const dialog=document.getElementById('xse-product-dialog');if(!dialog)return;
     // React can detach our host before its passive effect cleanup. Keep
@@ -48,21 +53,11 @@ def product_js(text):
     text=text[:lo]+"    $('close').addEventListener('click',()=>{location.hash='#/server/machine';});\n"+text[hi:]
     marker='    // Keep the extension entry beside the native "Add server" action.'
     if text.count(marker)!=1 or not text.rstrip().endswith('})();'):raise ValueError('launcher placement changed')
-    return text.split(marker,1)[0]+local('controller.js')+'\n})();\n'
+    return text.split(marker,1)[0]+controller()+'\n})();\n'
 def product_view(text,assets):
-    # RC2 has one sidebar entry; omit the legacy launcher entirely, not just CSS-hide it.
-    text=replace(text,'<button type="button" id="xse-product-open" class="xse-launch" hidden>Snell 扩展部署</button>\n','','legacy launcher removal')
+    # Static layout anchors were transformed by 012; asset paths remain dynamic.
     text=replace(text,'/snell-extension/product.css','/'+assets+'/product.css','css')
     text=replace(text,'/snell-extension/product.js','/'+assets+'/product.js','js')
-    text=replace(text,'<strong>Snell 服务器管理</strong>','<strong>Snell 扩展</strong>','title')
-    text=replace(text,'复用 Xboard Machine 身份，独立部署 xbctl-snell，不修改原生 xboard-node','节点管理 / Snell 扩展 · 复用原生服务器、用户、权限组及账本','subtitle')
-    text=replace(text,'id="xse-product-close">关闭','id="xse-product-close">返回服务器管理','return')
-    tabs=[('servers','服务器管理'),('nodes','节点管理'),('monitor','运行监控'),('billing','流量与对账'),('maintenance','配置维护')]
-    nav='<div id="xse-product-tabs" class="xse2-tabs" role="tablist" aria-label="Snell 扩展功能">'+''.join(
-        f'<button type="button" role="tab" id="xse2-tab-{k}" data-xse-tab="{k}" aria-controls="{("xse-product-advanced" if k=="nodes" else "xse2-panel-"+k)}" aria-selected="{str(i==0).lower()}" tabindex="{0 if i==0 else -1}">{v}</button>' for i,(k,v) in enumerate(tabs))+'</div>'
-    text=replace(text,'<div id="xse-product-content" hidden>','<div id="xse-product-content" hidden>\n'+nav+'\n<p id="xse-product-context-note" hidden></p>\n<div data-xse-panel="servers" id="xse2-panel-servers" role="tabpanel" aria-labelledby="xse2-tab-servers">','tabs')
-    text=replace(text,'<details id="xse-product-advanced">','</div>\n        <details id="xse-product-advanced" data-xse-panel="nodes" role="tabpanel" aria-labelledby="xse2-tab-nodes" open hidden>','node panel')
-    text=replace(text,'<summary>Snell 节点管理、权限组、倍率及订阅发布</summary>','<summary hidden>Snell 节点管理</summary>','disclosure')
     text=replace(text,'</details>\n    </div>','</details>\n'+local('modules.html')+'\n    </div>','five modules')
     for k in ['monitor','billing','maintenance']:
         text=replace(text,f'data-xse-panel="{k}" hidden',f'data-xse-panel="{k}" id="xse2-panel-{k}" role="tabpanel" aria-labelledby="xse2-tab-{k}" hidden','aria')
@@ -73,7 +68,7 @@ def build(root):
     new=native_bundle(patched[BUNDLE])
     name='assets/index-xse-rc2-'+hashlib.sha256(new.encode()).hexdigest()[:16]+'.js'
     js=product_js(patched[PRODUCT]);css=patched[STYLE]+'\n'+local('shell.css')
-    assets='snell-extension/rc2-'+hashlib.sha256((js+css+patched[VIEW]+local('modules.html')).encode()).hexdigest()[:16]
+    assets='snell-extension/rc2-'+hashlib.sha256((js+css+original[VIEW]+local('modules.html')).encode()).hexdigest()[:16]
     admin=source(root,ADMIN)
     gate="""sort($locales);
     $xseRc2Ui = config('app.debug') === false
