@@ -2,17 +2,19 @@
 """Generate an opt-in, UI-only overlay on the exact RC1 panel."""
 import argparse
 import hashlib
+import sys
 from pathlib import Path
 BASE=Path(__file__).resolve().parent
+sys.path.insert(0,str(BASE.parent/'patches'))
+from registry import Registry, blob
+REGISTRY=Registry()
 BUNDLE='public/assets/admin/assets/index-CEIYH7i8.js'
 PRODUCT='public/snell-extension/product.js'
 STYLE='public/snell-extension/product.css'
 VIEW='resources/views/snell-extension/product.blade.php'
 CONFIG='config/snell-extension.php'
 ADMIN='resources/views/admin.blade.php'
-LOCK={BUNDLE:'5330d58c30fd553a57624eef6992bd2bbaa9f828',PRODUCT:'893b284dc0caa729427dccb17c51850941ee9241',STYLE:'f424823f2806e57914d92fc129957842c712043c',VIEW:'f78456b3ff57d818c66dd82566b3db921498e29e',CONFIG:'e67b5f67954e2cf7a893e3b50a604292a76d7c4f'}
-def blob(data):
-    return hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()
+LOCK=REGISTRY.lock
 def replace(text,old,new,label):
     count=text.count(old)
     if count!=1:raise ValueError(f'{label}: expected one anchor, found {count}')
@@ -25,10 +27,6 @@ def source(root,rel):
     return data.decode('utf-8')
 def local(name):return (BASE/name).read_text(encoding='utf-8')
 def native_bundle(text):
-    menu='{id:"route-management",title:"nav:routeManagement",label:"",href:"/server/route",icon:Q.jsx(mf,{size:18})}'
-    text=replace(text,menu,menu+',{id:"snell-extension",title:"",rawTitle:"Snell 扩展",label:"",href:"/server/snell",icon:Q.jsx(_f,{size:18})}','native menu')
-    route='{path:"machine",lazy:async()=>({Component:(await xp(async()=>{const{default:e}=await Promise.resolve().then(()=>B3t);return{default:e}},void 0,import.meta.url)).default})}'
-    text=replace(text,route,route+',{path:"snell",Component:XseRc2Page}','authenticated server route')
     detail='Q.jsx(I3t,{machineId:e.id,t:i}),Q.jsx(R3t,{machineId:e.id,open:t,t:i}),Q.jsx(M3t,{machineId:e.id,machineName:e.name,open:t,t:i,onNavigate:d})'
     text=replace(text,detail,detail+',Q.jsx(XseRc2MachineCard,{machineId:e.id,open:t,onNavigate:r})','A3t detail')
     return text+'\n'+local('native-components.js')+'\n'
@@ -70,11 +68,12 @@ def product_view(text,assets):
         text=replace(text,f'data-xse-panel="{k}" hidden',f'data-xse-panel="{k}" id="xse2-panel-{k}" role="tabpanel" aria-labelledby="xse2-tab-{k}" hidden','aria')
     return text
 def build(root):
-    original={rel:source(root,rel) for rel in LOCK}
-    new=native_bundle(original[BUNDLE])
+    original=REGISTRY.read_inputs(root)
+    patched=REGISTRY.transform(original)
+    new=native_bundle(patched[BUNDLE])
     name='assets/index-xse-rc2-'+hashlib.sha256(new.encode()).hexdigest()[:16]+'.js'
-    js=product_js(original[PRODUCT]);css=original[STYLE]+'\n'+local('shell.css')
-    assets='snell-extension/rc2-'+hashlib.sha256((js+css+original[VIEW]+local('modules.html')).encode()).hexdigest()[:16]
+    js=product_js(patched[PRODUCT]);css=patched[STYLE]+'\n'+local('shell.css')
+    assets='snell-extension/rc2-'+hashlib.sha256((js+css+patched[VIEW]+local('modules.html')).encode()).hexdigest()[:16]
     admin=source(root,ADMIN)
     gate="""sort($locales);
     $xseRc2Ui = config('app.debug') === false
@@ -89,8 +88,8 @@ def build(root):
     admin=replace(admin,'src="/assets/admin/{{ $js }}"','src="/assets/admin/{{ $xseRc2Ui && $js === \'assets/index-CEIYH7i8.js\' ? \''+name+'\' : $js }}"','entry select')
     admin=replace(admin,"    @include('snell-extension.product')","    @if($xseRc2Ui)\n      @include('snell-extension.rc2')\n    @else\n    @include('snell-extension.product')",'new view')
     admin=replace(admin,"      @include('snell-extension.node')\n    @endif\n  @endif","      @include('snell-extension.node')\n    @endif\n    @endif\n  @endif",'fallback')
-    config=replace(original[CONFIG],"return ['billing_mode'","return ['rc2_ui' => env('XSE_RC2_UI', false), 'billing_mode'",'config')
-    result={'public/assets/admin/'+name:new,'public/'+assets+'/product.js':js,'public/'+assets+'/product.css':css,'resources/views/snell-extension/rc2.blade.php':product_view(original[VIEW],assets),ADMIN:admin,CONFIG:config}
+    config=replace(patched[CONFIG],"return ['billing_mode'","return ['rc2_ui' => env('XSE_RC2_UI', false), 'billing_mode'",'config')
+    result={'public/assets/admin/'+name:new,'public/'+assets+'/product.js':js,'public/'+assets+'/product.css':css,'resources/views/snell-extension/rc2.blade.php':product_view(patched[VIEW],assets),ADMIN:admin,CONFIG:config}
     for rel in result:
         if rel not in [ADMIN,CONFIG] and (root/rel).exists():raise ValueError(f'output already exists: {rel}')
     return result

@@ -28,6 +28,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Patch registry unit tests
+        run: |
+          python3 -m unittest discover -s ui/patches -p 'test_*.py' -v
+          python3 ui/patches/registry.py --list
+          python3 ui/patches/registry.py --plan
       - name: Actual pinned bundle and rollback preflight
         run: |
           python3 ui/rc2/verify.py upstream-ui-source upstream-admin-dist "$RUNNER_TEMP/xse-rc2-root"

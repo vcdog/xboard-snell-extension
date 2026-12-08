@@ -1,0 +1,97 @@
+{
+  "schema": 1,
+  "patches": [
+    {
+      "id": "001",
+      "name": "navigation",
+      "requires": [],
+      "state": "active",
+      "file": "001-navigation/patch.json"
+    },
+    {
+      "id": "002",
+      "name": "server-count",
+      "requires": [
+        "001"
+      ],
+      "state": "planned"
+    },
+    {
+      "id": "003",
+      "name": "server-form",
+      "requires": [
+        "001"
+      ],
+      "state": "planned"
+    },
+    {
+      "id": "004",
+      "name": "server-list",
+      "requires": [
+        "001",
+        "002",
+        "003"
+      ],
+      "state": "planned"
+    },
+    {
+      "id": "005",
+      "name": "node-form",
+      "requires": [
+        "001",
+        "003"
+      ],
+      "state": "planned"
+    },
+    {
+      "id": "006",
+      "name": "node-list",
+      "requires": [
+        "001",
+        "005"
+      ],
+      "state": "planned"
+    },
+    {
+      "id": "007",
+      "name": "node-actions",
+      "requires": [
+        "005",
+        "006"
+      ],
+      "state": "planned"
+    },
+    {
+      "id": "008",
+      "name": "monitor",
+      "requires": [
+        "001"
+      ],
+      "state": "planned"
+    },
+    {
+      "id": "009",
+      "name": "billing",
+      "requires": [
+        "001"
+      ],
+      "state": "planned"
+    },
+    {
+      "id": "010",
+      "name": "maintenance",
+      "requires": [
+        "001"
+      ],
+      "state": "planned"
+    },
+    {
+      "id": "011",
+      "name": "theme",
+      "requires": [
+        "001"
+      ],
+      "state": "planned"
+    }
+  ]
+}

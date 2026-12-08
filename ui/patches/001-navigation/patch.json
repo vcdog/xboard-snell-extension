@@ -1,0 +1,17 @@
+{
+  "id": "001",
+  "operations": [
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "native menu",
+      "anchor": "{id:\"route-management\",title:\"nav:routeManagement\",label:\"\",href:\"/server/route\",icon:Q.jsx(mf,{size:18})}",
+      "after": ",{id:\"snell-extension\",title:\"\",rawTitle:\"Snell 扩展\",label:\"\",href:\"/server/snell\",icon:Q.jsx(_f,{size:18})}"
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "authenticated server route",
+      "anchor": "{path:\"machine\",lazy:async()=>({Component:(await xp(async()=>{const{default:e}=await Promise.resolve().then(()=>B3t);return{default:e}},void 0,import.meta.url)).default})}",
+      "after": ",{path:\"snell\",Component:XseRc2Page}"
+    }
+  ]
+}

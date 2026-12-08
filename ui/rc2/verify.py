@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tempfile
 
-from build import ADMIN,BASE,BUNDLE,CONFIG,LOCK,PRODUCT,STYLE,VIEW,blob,build
+from build import ADMIN,BASE,BUNDLE,CONFIG,LOCK,PRODUCT,STYLE,VIEW,REGISTRY,blob,build
 REPO=BASE.parents[1]
 def main():
     upstream,dist,root=map(pathlib.Path,sys.argv[1:4])
@@ -41,6 +41,13 @@ def main():
     else:
         raise AssertionError('modified native bundle was accepted')
     finally:p.write_bytes(original[BUNDLE])
+    # Verify migrated navigation against the exact previous RC2 substitutions.
+    raw=original[BUNDLE].decode('utf-8')
+    menu='{id:"route-management",title:"nav:routeManagement",label:"",href:"/server/route",icon:Q.jsx(mf,{size:18})}'
+    route='{path:"machine",lazy:async()=>({Component:(await xp(async()=>{const{default:e}=await Promise.resolve().then(()=>B3t);return{default:e}},void 0,import.meta.url)).default})}'
+    expected=raw.replace(menu,menu+',{id:"snell-extension",title:"",rawTitle:"Snell 扩展",label:"",href:"/server/snell",icon:Q.jsx(_f,{size:18})}',1).replace(route,route+',{path:"snell",Component:XseRc2Page}',1)
+    assert REGISTRY.plan()==['001']
+    assert REGISTRY.transform(REGISTRY.read_inputs(root))[BUNDLE]==expected
     result=build(root)
     bundle_rel=next(p for p in result if '/index-xse-rc2-' in p)
     script_rel=next(p for p in result if '/rc2-' in p and p.endswith('/product.js'))

@@ -4,9 +4,10 @@ FROM ${XSE_RC1_IMAGE}
 USER root
 ARG XSE_UI_REVISION=unknown
 LABEL io.ijeko.xse.ui-revision="${XSE_UI_REVISION}"
-COPY ui/rc2/ /opt/xse-rc2-ui/
+COPY ui/rc2/ /opt/xse-rc2-ui/rc2/
+COPY ui/patches/ /opt/xse-rc2-ui/patches/
 RUN set -eu; \
-    python3 /opt/xse-rc2-ui/build.py /www --check; \
-    python3 /opt/xse-rc2-ui/build.py /www --apply; \
+    python3 /opt/xse-rc2-ui/rc2/build.py /www --check; \
+    python3 /opt/xse-rc2-ui/rc2/build.py /www --apply; \
     php -l /www/config/snell-extension.php; \
     rm -rf /opt/xse-rc2-ui

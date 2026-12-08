@@ -1,10 +1,10 @@
-# 补丁注册表（设计索引，非可执行 manifest）
+# 补丁注册表（研发索引）
 
-当前实现仍在 `ui/rc2/`，尚未建立独立 `ui/patches/` 加载器。编号为规划中稳定 ID；现有能力迁移时保留行为和测试，不重复研发。
+机器可读注册表：`ui/patches/manifest.json`，输入锁：`ui/patches/upstream.lock`，注册器：`ui/patches/registry.py`。已接入 RC2 构建，001 为首个 active 补丁（导航与路由），002–011 为 planned；其余既有功能仍由 `ui/rc2/` 实现。
 
 | ID | 任务/作用 | 现有实现或拟定位 | 依赖（拟） | 状态 |
 |---|---|---|---|---|
-| 001 | UI-01/02、UI-09 入口 | build.py / native-components.js / controller.js | 基础 | 已有，待拆分 |
+| 001 | UI-01/02、UI-09 入口 | 001-navigation/patch.json（导航/路由）；其余 build.py / native-components.js / controller.js | 基础 | 首批已迁移，CI 待核实 |
 | 002 | UI-05 节点计数 | 原生机器统计及后端契约待核实 | 001 | 待开发 |
 | 003 | UI-06 服务器表单 | 原生 n3t，提交契约待核实 | 001 | 待开发 |
 | 004 | UI-11 服务器列表及 UI-04 详情 | 原生 B3t / A3t、现有只读卡片 | 001,002,003 | 部分已有，列表待开发 |
@@ -16,9 +16,12 @@
 | 010 | 配置维护 | modules.html / controller.js | 001 | 部分已有，待拆分 |
 | 011 | UI-03/09 主题 | shell.css | 001 | 已有，待拆分 |
 
-P01/P02/P03 目标：`ui/patches/manifest.json`、`upstream.lock`、单项补丁目录、`ui/tools/`（apply/verify/rollback）、测试。具体文件名和依赖可在实现时校正，禁止先假定命令可用。
+P01 已接入插入型锚点注册器；P02 迁移其余现有模块，按需扩展替换/片段组合能力；P03 完成独立测试及回滚机制。`ui/tools/` 的 apply/rollback 尚未实现。
 
 ## 现有工具与构建
+- `python3 ui/patches/registry.py --list` / `--plan 001`：只读查看注册状态及依赖顺序（不能部署单个补丁）。
+- `python3 ui/patches/registry.py --check <RC1面板目录>`：检查锁定输入、活动补丁锚点；不写面板。
+- `python3 -m unittest discover -s ui/patches -p 'test_*.py' -v`：注册器单测。
 - `python3 ui/rc2/build.py <RC1面板目录> --check`：预检，不写文件。
 - `python3 ui/rc2/build.py <RC1面板目录> --apply`：生成 overlay；仅在隔离构建目录执行。
 - `ui/rc2/verify.py`、`ui/rc2/browser.cjs`、`.github/workflows/rc2-native-ui.yml`：锁定产物校验、浏览器模拟 API 验收。
