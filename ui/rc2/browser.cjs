@@ -79,7 +79,9 @@ async function main(){
         assert.equal(await menu.count(),1);
         const siblings=await menu.evaluate(a=>[...a.closest('ul').querySelectorAll('a')].map(x=>x.getAttribute('href')));
         assert.equal(siblings[siblings.indexOf('#/server/route')+1],'#/server/snell');
-        assert.equal(await page.locator('#xse-product-open').isVisible(),false);
+        assert.equal((await menu.innerText()).trim(),'Snell 扩展');
+        assert.equal(await page.locator('#xse-product-open').count(),0,'RC2 must not render the legacy launcher');
+        assert.equal(await page.getByRole('button',{name:'Snell 扩展部署',exact:true}).count(),0);
         await menu.click();
         await page.locator('#xse-product-content').waitFor({state:'visible'});
         assert.equal(await page.locator('#xse-product-dialog').evaluate(d=>d.matches(':modal')),false);

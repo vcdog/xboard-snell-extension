@@ -131,5 +131,4 @@
         return ()=>{ctrl.abort();host.replaceChildren();};
     };
     window.addEventListener('pagehide',()=>{if(owner)unmount();});
-    launcher.hidden=true;
     window.dispatchEvent(new Event('xse-rc2-ready'));

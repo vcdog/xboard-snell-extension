@@ -33,7 +33,7 @@ def native_bundle(text):
     text=replace(text,detail,detail+',Q.jsx(XseRc2MachineCard,{machineId:e.id,open:t,onNavigate:r})','A3t detail')
     return text+'\n'+local('native-components.js')+'\n'
 def product_js(text):
-    text=replace(text,"    const $=id=>document.getElementById('xse-product-'+id);\n    const dialog=$('dialog'),launcher=$('open');if(!dialog||!launcher)return;", """    const dialog=document.getElementById('xse-product-dialog'),launcher=document.getElementById('xse-product-open');if(!dialog||!launcher)return;
+    text=replace(text,"    const $=id=>document.getElementById('xse-product-'+id);\n    const dialog=$('dialog'),launcher=$('open');if(!dialog||!launcher)return;", """    const dialog=document.getElementById('xse-product-dialog');if(!dialog)return;
     // React can detach our host before its passive effect cleanup. Keep
     // lookups inside the retained dialog rather than the live document.
     const $=id=>dialog.querySelector('#xse-product-'+id);""",'detached DOM lifecycle')
@@ -52,6 +52,8 @@ def product_js(text):
     if text.count(marker)!=1 or not text.rstrip().endswith('})();'):raise ValueError('launcher placement changed')
     return text.split(marker,1)[0]+local('controller.js')+'\n})();\n'
 def product_view(text,assets):
+    # RC2 has one sidebar entry; omit the legacy launcher entirely, not just CSS-hide it.
+    text=replace(text,'<button type="button" id="xse-product-open" class="xse-launch" hidden>Snell 扩展部署</button>\n','','legacy launcher removal')
     text=replace(text,'/snell-extension/product.css','/'+assets+'/product.css','css')
     text=replace(text,'/snell-extension/product.js','/'+assets+'/product.js','js')
     text=replace(text,'<strong>Snell 服务器管理</strong>','<strong>Snell 扩展</strong>','title')

@@ -45,6 +45,13 @@ def main():
     bundle_rel=next(p for p in result if '/index-xse-rc2-' in p)
     script_rel=next(p for p in result if '/rc2-' in p and p.endswith('/product.js'))
     assert result[bundle_rel].count('id:"snell-extension"')==1
+    assert 'rawTitle:"Snell 扩展"' in result[bundle_rel]
+    assert re.search(r'id:"route-management"[^}]*\}\)[^}]*\},\{id:"snell-extension"', result[bundle_rel]), 'extension must follow route management'
+    rc2_view=result['resources/views/snell-extension/rc2.blade.php']
+    assert 'id="xse-product-open"' not in rc2_view
+    assert 'id="xse-product-open"' in original[VIEW].decode('utf-8')
+    assert 'launcher.' not in result[script_rel]
+    assert rc2_view.count('data-xse-tab=')==5
     assert result[bundle_rel].count('path:"snell",Component:XseRc2Page')==1
     assert result[bundle_rel].count('Q.jsx(XseRc2MachineCard,')==1
     assert 'function n3t(' in result[bundle_rel] and 'function F3t(' in result[bundle_rel]
