@@ -1,11 +1,11 @@
 # 开发状态（滚动更新）
 
-更新时间：2026-12-08。分支：`feature/snell-m69-r5-rc2-ui`。最近已验收代码基线 [d417523](https://github.com/vcdog/xboard-snell-extension/commit/d417523f32a02ba60f6d4e969a854cd20fd9933f)。
+更新时间：2026-12-08。分支：`feature/snell-m69-r5-rc2-ui`。最近已验收代码基线 [266f622](https://github.com/vcdog/xboard-snell-extension/commit/266f622b9288fff5bde9aacb5c03843ea8dbf700)。
 
 ## 最近证据
-- [RC2 native UI contract #47975914489](https://github.com/vcdog/xboard-snell-extension/actions/runs/47975914489)：success。
-- [Validate and build #47975914566](https://github.com/vcdog/xboard-snell-extension/actions/runs/47975914566)：success。
-- 上述 CI 针对 d417523；浏览器用真实锁定 bundle + 模拟 API，不是实际 UAT 业务验收。当前 UAT 部署版本及状态未重新核实，禁止将 CI 成功写成 UAT 已通过。
+- [RC2 native UI contract #47982704452](https://github.com/vcdog/xboard-snell-extension/actions/runs/47982704452)：success。
+- [Validate and build #47982704506](https://github.com/vcdog/xboard-snell-extension/actions/runs/47982704506)：success。
+- 上述 CI 针对 266f622；浏览器用真实锁定 bundle + 模拟 API，不是实际 UAT 业务验收。当前 UAT 部署版本及状态未重新核实，禁止将 CI 成功写成 UAT 已通过。
 
 | 任务 | 状态 | 剩余验收/开发 |
 |---|---|---|
@@ -28,11 +28,13 @@
 - P02.1：001 导航/路由已迁移并通过 CI。
 - P02.2：012 五模块布局、013 原生服务器详情已拆分；支持替换/移除型锚点和声明式 JS 片段；新旧产物 SHA256 对照及真实 bundle 浏览器 CI 均已通过。
 - P02.3：008/009/010 的 HTML、渲染及事件处理迁入对应目录；009 管理只读接口锚点，共享函数移入 012。旧 modules.html 和三个 controller 文件移除；CI 已通过。
-- P02.4：011-theme 独立 CSS 补丁已迁移，注册器支持 CSS 片段，旧 shell.css 路径移除；新增完整产物 SHA256 对照及浏览器主题/响应式计算样式断言，本次 CI 待核实。现有 RC2 七个活动补丁均已拆分，仍由统一构建组合。
-- P03：已有注册器单测、依赖及组合预检、RC1 fallback 浏览器测试；待实现安全组合构建、独立补丁验证、显式回滚及失败原子性测试。单补丁热部署未实现。
+- P02.4：011-theme 独立 CSS 补丁已迁移，注册器支持 CSS 片段，旧 shell.css 路径移除；新增完整产物 SHA256 对照及浏览器主题/响应式计算样式断言，CI 已通过。现有 RC2 七个活动补丁均已拆分，仍由统一构建组合。
+- P03.1：独立补丁只读验证（依赖闭包、目标/片段 SHA256）及构建状态查询已实现。
+- P03.2：可部署完整 RC2 组合、构建清单、隔离目录锁、先记录备份再逐文件原子替换、失败恢复已实现；当前七个基础补丁是不可随意拆除的运行组合。
+- P03.3：基于日志安全回滚、重复应用拒绝、漂移拒绝、故障注入及真实锁定产物回归已编写；P03 exact-commit CI 待核实。未提供单补丁热部署。
 
 ## 下一步
-1. 先核查 P02.4 exact-commit CI（含 P02.3 产物 SHA256 对照和主题测试）；通过后进入 P03，完成独立验证、组合构建及安全回滚。
+1. 先核查 P03 exact-commit CI（P02.4 产物 SHA256 对照、故障注入、状态/回滚/重新应用、浏览器回归）；全部通过后收口补丁框架，直接进入 P04 / UI-05。
 2. UI-05 → UI-06+11 → UI-07+08+10 → UI-09 收尾。
 3. 通过 exact-commit CI 后再开展 UAT 候选构建及真实业务验收。
 

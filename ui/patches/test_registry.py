@@ -144,6 +144,17 @@ class RegistryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid fragments"):
             Registry(self.root)
 
+    def test_selected_validation_report(self):
+        r = Registry(self.root)
+        data = {self.target: self.source}
+        report = r.verify_selection(data, ["002"])
+        self.assertEqual(report["patches"], ["001", "002"])
+        self.assertEqual(set(report["changed_targets"]), {self.target})
+        self.assertEqual(report["mode"], "read-only-validation")
+        self.assertEqual(data[self.target], self.source)
+        with self.assertRaisesRegex(ValueError, "not active"):
+            r.verify_selection(data, ["003"])
+
     def test_reject_empty_active_patch(self):
         self.save("001-first/patch.json", {"id": "001", "operations": [], "fragments": []})
         with self.assertRaisesRegex(ValueError, "empty patch"):

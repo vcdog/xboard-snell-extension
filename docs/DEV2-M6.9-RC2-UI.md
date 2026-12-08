@@ -12,3 +12,17 @@ Do not deploy before exact-commit CI and UAT approval. Build from existing RC1 i
 Append compose.rc2-ui.yaml after compose.snell.yaml in existing UAT project. Set XSE_RC2_UI=true only in UAT; defaults false. APP_DEBUG=false and RC1 product/machine gates required. Clear Laravel config/view caches and recreate only UAT panel according to existing procedure. No migration or Node upgrade. Keep RC1 image and DB/Redis volumes/ports/env/candidate revisions.
 
 Rollback: set XSE_RC2_UI=false and recreate UAT panel, or omit the extra override and restore original RC1 image. Clear config/view cache. No migrate:rollback.
+
+## P03 offline build-tree verification and recovery
+
+Use the same revision of the repository on an isolated, non-serving RC1 build tree only (Linux/Docker). These commands do not start, stop, or update running services.
+
+    python3 ui/patches/registry.py --check /path/to/rc1 --patch 009
+    python3 ui/rc2/build.py /path/to/rc1 --check
+    python3 ui/rc2/build.py /path/to/rc1 --apply
+    python3 ui/rc2/build.py /path/to/rc1 --status
+    python3 ui/rc2/build.py /path/to/rc1 --rollback
+
+The first command validates anchors and declared fragments with the dependency closure, not a standalone browser bundle. The full runnable profile needs all seven existing patches (001, 008–013). Explicit --patch selections are allowed only if their dependency closure covers the whole wired profile. No arbitrary subset or hot update.
+
+The build command uses a workspace lock and a private .xse-rc2-ui journal with patch plan, recipe and output SHA256, original admin/config backups and file metadata. Files are replaced atomically one at a time; this is not a cross-file atomic live deployment. Failed writes trigger restoration; if interrupted or restoration fails, keep the journal and inspect --status before --rollback. Drifted files or corrupt backups refuse recovery rather than overwrite external edits. A successful rollback restores original bytes/mode/ownership and removes managed generated files; empty directories may remain. A repeated apply is refused until rollback. A missing journal means unmanaged, not confirmed RC1: use the original RC1 image for older overlays. Do not copy backups to public paths or delete the journal to bypass checks. Runtime UAT rollback remains the image/feature-switch procedure above.

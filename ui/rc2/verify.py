@@ -3,6 +3,7 @@
 import importlib.util
 import pathlib
 import os
+import json
 import re
 import runpy
 import shutil
@@ -65,14 +66,22 @@ def main():
     assert 'id="xse-product-open"' not in REGISTRY.transform(inputs,['012'])[VIEW]
     assert 'Q.jsx(XseRc2MachineCard,' not in REGISTRY.transform(inputs,['012'])[BUNDLE]
     assert REGISTRY.transform(inputs)['public/assets/admin/assets/index-CEIYH7i8.js'].count('Q.jsx(XseRc2MachineCard,')==1
+    for pid in REGISTRY.plan():
+        report=REGISTRY.verify_selection(inputs,[pid])
+        assert pid in report['patches'] and report['mode']=='read-only-validation'
+    cmd=[sys.executable,str(BASE/'build.py'),str(root)]
+    report=json.loads(subprocess.check_output([sys.executable,str(BASE.parent/'patches/registry.py'),'--check',str(root),'--patch','009']))
+    assert report['patches']==['001','012','009']
+    rejected=subprocess.run(cmd+['--check','--patch','009'],capture_output=True,text=True)
+    assert rejected.returncode!=0 and 'requires exactly' in rejected.stderr
     # Compare all generated paths and SHA256s against the last accepted implementation.
     baseline=os.environ.get('XSE_RC2_BASELINE_BUILD')
     if baseline:
         command=[sys.executable,str(BASE/'build.py'),str(root),'--check']
         before=subprocess.check_output([sys.executable,baseline,str(root),'--check'])
         after=subprocess.check_output(command)
-        assert before==after, 'P02.4 generated overlay differs from P02.3 baseline'
-        print('PASS P02.4 exact output paths and SHA256 parity')
+        assert before==after, 'P03 generated overlay differs from P02.4 baseline'
+        print('PASS P03 exact output paths and SHA256 parity')
     result=build(root)
     bundle_rel=next(p for p in result if '/index-xse-rc2-' in p)
     script_rel=next(p for p in result if '/rc2-' in p and p.endswith('/product.js'))
@@ -99,5 +108,18 @@ def main():
     assert "@include('snell-extension.product')" in (root/ADMIN).read_text()
     assert "@include('snell-extension.rc2')" in (root/ADMIN).read_text()
     subprocess.run(['php','-l',str(root/CONFIG)],check=True)
-    print('PASS locked upstream bytes, exact anchor count, JS syntax, mutation refusal, original asset preservation and RC1 fallback')
+    info=json.loads(subprocess.check_output(cmd+['--status']))
+    assert info['state']=='applied' and info['patches']==REGISTRY.plan()
+    repeated=subprocess.run(cmd+['--apply'],capture_output=True,text=True)
+    assert repeated.returncode!=0 and 'already exists' in repeated.stderr
+    assert all((root/rel).read_text(encoding='utf-8')==content for rel,content in result.items())
+    subprocess.run(cmd+['--rollback'],check=True)
+    assert all((root/rel).read_bytes()==data for rel,data in original.items())
+    assert all(not (root/rel).exists() for rel in result if rel not in [ADMIN,CONFIG])
+    assert (root/'public/assets/admin/manifest.json').read_bytes()==manifest
+    assert json.loads(subprocess.check_output(cmd+['--status']))['state']=='unmanaged'
+    selected=[flag for pid in REGISTRY.plan() for flag in ('--patch',pid)]
+    subprocess.run(cmd+['--apply']+selected,check=True)
+    assert all((root/rel).read_text(encoding='utf-8')==content for rel,content in result.items())
+    print('PASS locked upstream, selected validation, parity, managed apply/status/repeat/rollback/reapply and RC1 fallback')
 if __name__=='__main__':main()

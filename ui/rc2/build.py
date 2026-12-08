@@ -2,12 +2,15 @@
 """Generate an opt-in, UI-only overlay on the exact RC1 panel."""
 import argparse
 import hashlib
+import json
 import sys
 from pathlib import Path
 BASE=Path(__file__).resolve().parent
 sys.path.insert(0,str(BASE.parent/'patches'))
-from registry import Registry, blob
+from registry import Registry, blob, locked_file
+import transaction
 REGISTRY=Registry()
+REQUIRED={'001','008','009','010','011','012','013'}
 BUNDLE='public/assets/admin/assets/index-CEIYH7i8.js'
 PRODUCT='public/snell-extension/product.js'
 STYLE='public/snell-extension/product.css'
@@ -20,8 +23,7 @@ def replace(text,old,new,label):
     if count!=1:raise ValueError(f'{label}: expected one anchor, found {count}')
     return text.replace(old,new,1)
 def source(root,rel):
-    p=root/rel
-    if not p.is_file() or p.is_symlink():raise ValueError(f'missing/symlink source: {rel}')
+    p=locked_file(root,rel)
     data=p.read_bytes()
     if rel in LOCK and blob(data)!=LOCK[rel]:raise ValueError(f'RC1 fingerprint mismatch: {rel}')
     return data.decode('utf-8')
@@ -65,9 +67,21 @@ def product_view(text,assets):
     for k in ['monitor','billing','maintenance']:
         text=replace(text,f'data-xse-panel="{k}" hidden',f'data-xse-panel="{k}" id="xse2-panel-{k}" role="tabpanel" aria-labelledby="xse2-tab-{k}" hidden','aria')
     return text
-def build(root):
+def build_plan(selected=None):
+    order=REGISTRY.plan(selected)
+    if set(order)!=REQUIRED:
+        raise ValueError('RC2 runnable profile requires exactly the seven wired patches; use registry --check --patch for partial validation')
+    return order
+def recipe_sha256(order):
+    recipe={'input_lock':REGISTRY.lock,'patches':{pid:REGISTRY.patches[pid] for pid in order},
+            'operations':{pid:REGISTRY.operations[pid] for pid in order},
+            'fragments':{pid:REGISTRY.fragments[pid] for pid in order},
+            'tools':{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in (Path(__file__),Path(transaction.__file__),Path(sys.modules['registry'].__file__))}}
+    return hashlib.sha256(json.dumps(recipe,sort_keys=True,ensure_ascii=False).encode('utf-8')).hexdigest()
+def build(root, selected=None):
+    order=build_plan(selected)
     original=REGISTRY.read_inputs(root)
-    patched=REGISTRY.transform(original)
+    patched=REGISTRY.transform(original,order)
     new=native_bundle(patched[BUNDLE])
     name='assets/index-xse-rc2-'+hashlib.sha256(new.encode()).hexdigest()[:16]+'.js'
     js=product_js(patched[PRODUCT]);css=patched[STYLE]+'\n'+REGISTRY.fragment('011','shell.css')
@@ -89,16 +103,43 @@ def build(root):
     config=replace(patched[CONFIG],"return ['billing_mode'","return ['rc2_ui' => env('XSE_RC2_UI', false), 'billing_mode'",'config')
     result={'public/assets/admin/'+name:new,'public/'+assets+'/product.js':js,'public/'+assets+'/product.css':css,'resources/views/snell-extension/rc2.blade.php':product_view(patched[VIEW],assets),ADMIN:admin,CONFIG:config}
     for rel in result:
-        if rel not in [ADMIN,CONFIG] and (root/rel).exists():raise ValueError(f'output already exists: {rel}')
+        path=transaction.safe_path(root,rel)
+        if rel not in [ADMIN,CONFIG] and path.exists():raise ValueError(f'output already exists: {rel}')
     return result
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('root',type=Path);g=p.add_mutually_exclusive_group(required=True);g.add_argument('--check',action='store_true');g.add_argument('--apply',action='store_true');a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('root',type=Path)
+    g=p.add_mutually_exclusive_group(required=True)
+    for flag in ('--check','--apply','--status','--rollback'):
+        g.add_argument(flag,action='store_true')
+    p.add_argument('--patch',action='append',metavar='ID')
+    a=p.parse_args()
+    if a.patch and (a.status or a.rollback):p.error('--patch is only valid for --check/--apply')
     root=a.root.resolve()
     if not (root/'artisan').is_file():raise ValueError('not Xboard root')
-    result=build(root)
-    for rel,content in result.items():print(rel,hashlib.sha256(content.encode()).hexdigest())
-    if a.apply:
-        for rel,content in result.items():
-            dest=root/rel;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_text(content,encoding='utf-8')
-    print('RC2 overlay:', 'applied' if a.apply else 'preflight passed', '; original bundle and RC1 product assets unchanged')
-if __name__=='__main__':main()
+    with transaction.workspace_lock(root):
+        if (a.status or a.rollback) and transaction.state_dir(root).exists():
+            for rel in LOCK:
+                if rel!=CONFIG:source(root,rel)
+        if a.status:
+            info=transaction.status(root)
+            print(json.dumps(info,ensure_ascii=False,indent=2,sort_keys=True))
+            return 1 if info['state'] in ('drifted','recovery-required') else 0
+        if a.rollback:
+            if not transaction.rollback(root):
+                raise ValueError('no managed overlay; use the original RC1 image for legacy rollback')
+            print('RC2 overlay: rollback verified')
+            return 0
+        if transaction.state_dir(root).exists():
+            raise ValueError('managed overlay already exists; use --status or --rollback')
+        order=build_plan(a.patch)
+        result=build(root,order)
+        for rel,content in result.items():print(rel,hashlib.sha256(content.encode()).hexdigest())
+        if a.apply:
+            transaction.apply(root,result,order,recipe_sha256(order))
+        print('RC2 overlay:', 'applied' if a.apply else 'preflight passed', '; original bundle and RC1 product assets unchanged')
+        return 0
+if __name__=='__main__':
+    try:sys.exit(main())
+    except (ValueError,OSError,RuntimeError) as exc:
+        print(f'RC2 overlay error: {exc}',file=sys.stderr);sys.exit(1)

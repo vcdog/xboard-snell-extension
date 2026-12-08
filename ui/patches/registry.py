@@ -143,6 +143,17 @@ class Registry:
             raise ValueError(f"undeclared active fragment: {pid}/{name}")
         return self.fragments[pid][name]
 
+    def verify_selection(self, inputs, selected=None):
+        order = self.plan(selected)
+        result = self.transform(inputs, order)
+        return {"mode": "read-only-validation", "patches": order,
+                "changed_targets": {rel: hashlib.sha256(result[rel].encode("utf-8")).hexdigest()
+                                    for rel in sorted(self.lock) if result[rel] != inputs[rel]},
+                "fragments": {pid: {name: hashlib.sha256(content.encode("utf-8")).hexdigest()
+                                    for name, content in sorted(self.fragments[pid].items())}
+                              for pid in order},
+                "note": "Anchor and fragment validation only; not a standalone runnable overlay."}
+
     def read_inputs(self, root):
         result = {}
         for rel, expected in self.lock.items():
@@ -176,7 +187,10 @@ def main():
     action.add_argument("--list", action="store_true")
     action.add_argument("--plan", nargs="*", metavar="ID")
     action.add_argument("--check", type=Path, metavar="RC1_ROOT")
+    parser.add_argument("--patch", action="append", metavar="ID", help="select patch and dependencies for --check")
     args = parser.parse_args()
+    if args.patch and args.check is None:
+        parser.error("--patch requires --check")
     registry = Registry()
     if args.list:
         for pid, patch in sorted(registry.patches.items()):
@@ -185,8 +199,11 @@ def main():
         print(" ".join(registry.plan(args.plan or None)))
     else:
         inputs = registry.read_inputs(args.check)
-        registry.transform(inputs)
-        print("PASS locked inputs and anchors; active:", " ".join(registry.plan()))
+        if args.patch:
+            print(json.dumps(registry.verify_selection(inputs, args.patch), ensure_ascii=False, indent=2))
+        else:
+            registry.transform(inputs)
+            print("PASS locked inputs and anchors; active:", " ".join(registry.plan()))
 
 
 if __name__ == "__main__":
