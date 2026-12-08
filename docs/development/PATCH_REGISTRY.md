@@ -1,11 +1,11 @@
 # 补丁注册表（研发索引）
 
-机器可读注册表：`ui/patches/manifest.json`，输入锁：`ui/patches/upstream.lock`，注册器：`ui/patches/registry.py`。已接入 RC2 构建；001、008、009、010、011、012、013 为 active；002–007 为 planned。013 只负责已有原生详情，不占用未来 004 服务器列表编号。
+机器可读注册表：`ui/patches/manifest.json`，输入锁：`ui/patches/upstream.lock`，注册器：`ui/patches/registry.py`。已接入 RC2 构建；001、002、008、009、010、011、012、013 为 active；003–007 为 planned。013 只负责已有原生详情，不占用未来 004 服务器列表编号。
 
 | ID | 任务/作用 | 现有实现或拟定位 | 依赖（拟） | 状态 |
 |---|---|---|---|---|
 | 001 | UI-01 入口与路由 | 001-navigation/patch.json | 基础 | 已迁移，CI 通过 |
-| 002 | UI-05 节点计数 | 原生机器统计及后端契约待核实 | 001 | 待开发 |
+| 002 | UI-05 节点计数 | 002-server-count/patch.json；原生 MachineController.fetch 的 `servers_count` | 001 | 已实现，CI 待核实 |
 | 003 | UI-06 服务器表单 | 原生 n3t，提交契约待核实 | 001 | 待开发 |
 | 004 | UI-11 服务器列表 | 原生 B3t；详情由 013 实现 | 001,002,003 | 待开发 |
 | 005 | UI-07 节点表单 | 原生表单定位/接口需复核 | 001,003 | 待开发 |
@@ -18,7 +18,7 @@
 | 012 | UI-02/09 五模块布局、路由生命周期、旧按钮移除 | 012-layout/patch.json 及 JS 片段 | 001 | 已迁移，CI 通过 |
 | 013 | UI-04 原生服务器详情、只读状态与跳转 | 013-machine-detail/patch.json 及 JS 片段 | 012 | 已迁移，CI 通过 |
 
-P01 已接入注册器；P02.2 增加替换/移除及声明式 JS 片段，构建按原有顺序拼装。P02.3 已迁移并移除旧模块文件，注册器新增 HTML 和纯片段补丁；共享刷新与运行闭包按原顺序组装，009 保留只读接口白名单。P02.4 已将 shell.css 原样迁入 011，注册器支持 CSS 片段，删除旧路径；构建产物等价测试和暗色/移动端计算样式断言已加入 CI。P03 在既有 registry.py/build.py 上实现只读选补丁验证、完整组合和日志回滚，不另建重复工具目录。P03 CI 待核实。
+P01 已接入注册器；P02.2 增加替换/移除及声明式 JS 片段，构建按原有顺序拼装。P02.3 已迁移并移除旧模块文件，注册器新增 HTML 和纯片段补丁；共享刷新与运行闭包按原顺序组装，009 保留只读接口白名单。P02.4 已将 shell.css 原样迁入 011，注册器支持 CSS 片段，删除旧路径；构建产物等价测试和暗色/移动端计算样式断言已加入 CI。P03 在既有 registry.py/build.py 上实现只读选补丁验证、完整组合和日志回滚，不另建重复工具目录。P03 CI 已通过；UI-05 新增锁定的原生控制器锚点，前端产物保持不变。
 
 ## 现有工具与构建
 - `python3 ui/patches/registry.py --list` / `--plan 001`：只读查看注册状态及依赖顺序（不能部署单个补丁）。
@@ -26,11 +26,11 @@ P01 已接入注册器；P02.2 增加替换/移除及声明式 JS 片段，构�
 - `python3 -m unittest discover -s ui/patches -p 'test_*.py' -v`：注册器单测。
 - `python3 ui/rc2/build.py <RC1面板目录> --check`：预检，不写文件。
 - `python3 ui/patches/registry.py --check <RC1面板目录> --patch 009`：只读验证单补丁及依赖；可重复 --patch 组合，输出目标和片段 SHA256，不生成可部署页面。
-- `python3 ui/rc2/build.py <RC1面板目录> --apply`：完整 RC2 组合构建；也可显式选择覆盖七个基础补丁的依赖闭包，不接受缺项组合。
+- `python3 ui/rc2/build.py <RC1面板目录> --apply`：完整 RC2 组合构建；也可显式选择覆盖八个活动补丁的依赖闭包，不接受缺项组合。
 - `python3 ui/rc2/build.py <RC1面板目录> --status`：读取 `.xse-rc2-ui/journal.json`，校验受管文件与备份；unmanaged 不表示一定为 RC1。
-- `python3 ui/rc2/build.py <RC1面板目录> --rollback`：离线恢复原 config/admin 与权限、清除受管新增文件；漂移拒绝，不清除无关文件。重复应用拒绝，异常可通过日志恢复。
+- `python3 ui/rc2/build.py <RC1面板目录> --rollback`：离线恢复原 config/admin、UI-05 控制器与权限、清除受管新增文件；漂移拒绝，不清除无关文件。重复应用拒绝，异常可通过日志恢复。
 - `python3 -m unittest discover -s ui/rc2 -p 'test_transaction.py' -v`：合成文件故障注入测试。
-- 以上构建/回滚只允许在隔离离线构建目录使用，禁止在运行中的容器执行。七个现有补丁共享运行闭包，不支持独立热部署；UAT 仍按镜像/开关回滚。
+- 以上构建/回滚只允许在隔离离线构建目录使用，禁止在运行中的容器执行。七个基础 UI 补丁与 002 共同构建，不支持独立热部署；UAT 仍按镜像/开关回滚。
 - `ui/rc2/verify.py`、`ui/rc2/browser.cjs`、`.github/workflows/rc2-native-ui.yml`：锁定产物校验、浏览器模拟 API 验收。
 - `deploy/xboard-test/Dockerfile.rc2-ui`、`compose.rc2-ui.yaml`：现有 UAT 构建入口。
 

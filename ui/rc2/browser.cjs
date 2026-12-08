@@ -7,7 +7,7 @@ const fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(process.argv[2]);
 const origin='https://cloud-test.ijeko.com',admin='/api/v2/xse-ci-admin';
 const token='Bearer synthetic-ui-admin',now=Math.floor(Date.now()/1000);
-const machines=[{id:14,name:'SG-server-01',notes:'Native fixture',is_active:true,last_seen_at:now,servers_count:0,load_status:{cpu:1,mem:{used:100,total:1000},disk:{used:200,total:1000},net:{in_speed:0,out_speed:0},updated_at:now}}];
+const machines=[{id:14,name:'SG-server-01',notes:'Native fixture',is_active:true,last_seen_at:now,servers_count:3,load_status:{cpu:1,mem:{used:100,total:1000},disk:{used:200,total:1000},net:{in_speed:0,out_speed:0},updated_at:now}}];
 const scopes=[{id:3,name:'SG Snell',kind:'machine',native_machine_id:14,enabled:true,machine_admission_enabled:true,last_seen:now}];
 const nodes=[{node_id:53,name:'sg-snell-02',native_machine_id:14,scope_id:3,host:'example.invalid',port:43311,version:6,mode:'default',rate:'1.00',group_ids:[3],state:'enabled',network_mode:true,network_ready:true,published:true,publication_enabled:true,revision:1,last_snapshot_at:now,traffic_upload:'100',traffic_download:'200',runtime:{online_users:1,connections:2,observed_at:now,metrics:{kernel_status:true}}}];
 const state={machine_id:14,machine_active:true,native_last_seen_at:now,snell_enabled:true,admission_available:true,scope_id:3,snell_last_seen_at:now,snell_runtime_status:'online',maintenance:null,nodes:[{id:53,name:nodes[0].name}]};
@@ -81,6 +81,8 @@ async function main(){
         assert.equal(siblings[siblings.indexOf('#/server/route')+1],'#/server/snell');
         assert.equal((await menu.innerText()).trim(),'Snell 扩展');
         assert.equal(await page.locator('#xse-product-open').count(),0,'RC2 must not render the legacy launcher');
+        const machineRow=page.getByRole('row').filter({hasText:'SG-server-01'});
+        await machineRow.getByText('3',{exact:true}).first().waitFor({timeout:30000});
         assert.equal(await page.getByRole('button',{name:'Snell 扩展部署',exact:true}).count(),0);
         await menu.click();
         await page.locator('#xse-product-content').waitFor({state:'visible'});

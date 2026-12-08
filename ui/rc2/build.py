@@ -10,12 +10,13 @@ sys.path.insert(0,str(BASE.parent/'patches'))
 from registry import Registry, blob, locked_file
 import transaction
 REGISTRY=Registry()
-REQUIRED={'001','008','009','010','011','012','013'}
+REQUIRED={'001','002','008','009','010','011','012','013'}
 BUNDLE='public/assets/admin/assets/index-CEIYH7i8.js'
 PRODUCT='public/snell-extension/product.js'
 STYLE='public/snell-extension/product.css'
 VIEW='resources/views/snell-extension/product.blade.php'
 CONFIG='config/snell-extension.php'
+MACHINE='app/Http/Controllers/V2/Admin/Server/MachineController.php'
 ADMIN='resources/views/admin.blade.php'
 LOCK=REGISTRY.lock
 def replace(text,old,new,label):
@@ -70,7 +71,7 @@ def product_view(text,assets):
 def build_plan(selected=None):
     order=REGISTRY.plan(selected)
     if set(order)!=REQUIRED:
-        raise ValueError('RC2 runnable profile requires exactly the seven wired patches; use registry --check --patch for partial validation')
+        raise ValueError('RC2 runnable profile requires exactly the eight wired patches; use registry --check --patch for partial validation')
     return order
 def recipe_sha256(order):
     recipe={'input_lock':REGISTRY.lock,'patches':{pid:REGISTRY.patches[pid] for pid in order},
@@ -101,10 +102,10 @@ def build(root, selected=None):
     admin=replace(admin,"    @include('snell-extension.product')","    @if($xseRc2Ui)\n      @include('snell-extension.rc2')\n    @else\n    @include('snell-extension.product')",'new view')
     admin=replace(admin,"      @include('snell-extension.node')\n    @endif\n  @endif","      @include('snell-extension.node')\n    @endif\n    @endif\n  @endif",'fallback')
     config=replace(patched[CONFIG],"return ['billing_mode'","return ['rc2_ui' => env('XSE_RC2_UI', false), 'billing_mode'",'config')
-    result={'public/assets/admin/'+name:new,'public/'+assets+'/product.js':js,'public/'+assets+'/product.css':css,'resources/views/snell-extension/rc2.blade.php':product_view(patched[VIEW],assets),ADMIN:admin,CONFIG:config}
+    result={'public/assets/admin/'+name:new,'public/'+assets+'/product.js':js,'public/'+assets+'/product.css':css,'resources/views/snell-extension/rc2.blade.php':product_view(patched[VIEW],assets),ADMIN:admin,CONFIG:config,MACHINE:patched[MACHINE]}
     for rel in result:
         path=transaction.safe_path(root,rel)
-        if rel not in [ADMIN,CONFIG] and path.exists():raise ValueError(f'output already exists: {rel}')
+        if rel not in [ADMIN,CONFIG,MACHINE] and path.exists():raise ValueError(f'output already exists: {rel}')
     return result
 def main():
     p=argparse.ArgumentParser(description=__doc__)
@@ -120,7 +121,7 @@ def main():
     with transaction.workspace_lock(root):
         if (a.status or a.rollback) and transaction.state_dir(root).exists():
             for rel in LOCK:
-                if rel!=CONFIG:source(root,rel)
+                if rel not in (CONFIG,MACHINE):source(root,rel)
         if a.status:
             info=transaction.status(root)
             print(json.dumps(info,ensure_ascii=False,indent=2,sort_keys=True))

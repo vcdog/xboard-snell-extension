@@ -1,11 +1,11 @@
 # 开发状态（滚动更新）
 
-更新时间：2026-12-08。分支：`feature/snell-m69-r5-rc2-ui`。最近已验收代码基线 [266f622](https://github.com/vcdog/xboard-snell-extension/commit/266f622b9288fff5bde9aacb5c03843ea8dbf700)。
+更新时间：2026-12-08。分支：`feature/snell-m69-r5-rc2-ui`。最近已验收代码基线 [fbfd96f](https://github.com/vcdog/xboard-snell-extension/commit/fbfd96f5777ae840e60a5ec702e8882ba89c3f4c)。
 
 ## 最近证据
-- [RC2 native UI contract #47982704452](https://github.com/vcdog/xboard-snell-extension/actions/runs/47982704452)：success。
-- [Validate and build #47982704506](https://github.com/vcdog/xboard-snell-extension/actions/runs/47982704506)：success。
-- 上述 CI 针对 266f622；浏览器用真实锁定 bundle + 模拟 API，不是实际 UAT 业务验收。当前 UAT 部署版本及状态未重新核实，禁止将 CI 成功写成 UAT 已通过。
+- [RC2 native UI contract #47983333743](https://github.com/vcdog/xboard-snell-extension/actions/runs/47983333743)：success。
+- [Validate and build #47983333663](https://github.com/vcdog/xboard-snell-extension/actions/runs/47983333663)：success。
+- 上述 CI 针对 fbfd96f；浏览器用真实锁定 bundle + 模拟 API，不是实际 UAT 业务验收。当前 UAT 部署版本及状态未重新核实，禁止将 CI 成功写成 UAT 已通过。
 
 | 任务 | 状态 | 剩余验收/开发 |
 |---|---|---|
@@ -13,7 +13,7 @@
 | UI-02 五个模块 | 已实现；CI 通过 | UAT 五模块实际业务 |
 | UI-03 主题/响应式 | 已实现；CI 通过 | UAT 视觉验收 |
 | UI-04 原生服务器详情 | 已实现只读卡片；CI 通过 | UAT 上下文跳转 |
-| UI-05 原生服务器节点数 | 待开发 | 全协议准确计数、去重 |
+| UI-05 原生服务器节点数 | 002 已实现；CI 待核实 | 全协议混合计数、退役排除、真实 UAT 对照 |
 | UI-06 原生服务器表单 | 待开发 | 新建/复用 SID、独立组件开关 |
 | UI-07 原生 Snell 节点表单 | 待开发 | 新增/编辑与安全分流 |
 | UI-08 原生节点操作融合 | 待开发 | 安全编辑/复制/重置/删除、详情 |
@@ -31,11 +31,12 @@
 - P02.4：011-theme 独立 CSS 补丁已迁移，注册器支持 CSS 片段，旧 shell.css 路径移除；新增完整产物 SHA256 对照及浏览器主题/响应式计算样式断言，CI 已通过。现有 RC2 七个活动补丁均已拆分，仍由统一构建组合。
 - P03.1：独立补丁只读验证（依赖闭包、目标/片段 SHA256）及构建状态查询已实现。
 - P03.2：可部署完整 RC2 组合、构建清单、隔离目录锁、先记录备份再逐文件原子替换、失败恢复已实现；当前七个基础补丁是不可随意拆除的运行组合。
-- P03.3：基于日志安全回滚、重复应用拒绝、漂移拒绝、故障注入及真实锁定产物回归已编写；P03 exact-commit CI 待核实。未提供单补丁热部署。
+- P03.3：基于日志安全回滚、重复应用拒绝、漂移拒绝、故障注入及真实锁定产物回归已编写；P03 exact-commit 两项 CI 已通过，补丁框架收口。未提供单补丁热部署。
+- P04.1 / UI-05：002-server-count 在原生 MachineController.fetch 的原 `servers_count` 字段增加只读 inventory 聚合；托管 Snell 按非退役 Machine Scope 计数，其余按直接 machine_id，单节点仅归属一次。保留原生节点分发、状态、配置关闭时原生统计；锁定 RC1 控制器并纳入回滚日志。新增真实 SQLite SQL + PHP fetch shim 合约、原生浏览器数量断言及 P03 前端产物等价校验，本次 CI 待核实。
 
 ## 下一步
-1. 先核查 P03 exact-commit CI（P02.4 产物 SHA256 对照、故障注入、状态/回滚/重新应用、浏览器回归）；全部通过后收口补丁框架，直接进入 P04 / UI-05。
-2. UI-05 → UI-06+11 → UI-07+08+10 → UI-09 收尾。
+1. 先核查 UI-05 exact-commit CI；失败则先修复，不宣称 UAT 通过。
+2. 通过后进入 UI-06+11（原生服务器表单与 Snell 专属服务器列表），随后 UI-07+08+10、UI-09 收尾。
 3. 通过 exact-commit CI 后再开展 UAT 候选构建及真实业务验收。
 
 每次提交更新本文件：实际变更、证据链接、待办、阻塞项。未查证的状态写「未核实」，不要沿用过期 CI 结果。

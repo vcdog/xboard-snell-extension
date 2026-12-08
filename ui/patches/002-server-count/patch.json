@@ -1,0 +1,23 @@
+{
+  "id": "002",
+  "operations": [
+    {
+      "target": "app/Http/Controllers/V2/Admin/Server/MachineController.php",
+      "label": "read-only machine inventory aggregation",
+      "anchor": "        $machines = ServerMachine::withCount('servers')",
+      "replace": "        // UI-05: count inventory, not active processes or published subscriptions.\n        // The RC1 path and native runtime dispatcher remain untouched.\n        $counts = null;\n        if (config('app.debug') === false\n            && filter_var(config('snell-extension.rc2_ui', false), FILTER_VALIDATE_BOOLEAN)\n            && filter_var(config('snell-extension.native_preview', false), FILTER_VALIDATE_BOOLEAN)\n            && filter_var(config('snell-extension.native_product_admin', false), FILTER_VALIDATE_BOOLEAN)\n            && filter_var(config('snell-extension.native_machine_integration', false), FILTER_VALIDATE_BOOLEAN)) {\n            $counts = [];\n            // Each v2_server.id has at most one binding and one scope. A managed\n            // Snell node belongs to its Machine scope, never a second direct ID.\n            // Draft/disabled nodes are inventory; retired nodes are history.\n            $rows = \\Illuminate\\Support\\Facades\\DB::select(<<<'SQL'\nSELECT inventory.machine_id, COUNT(*) AS node_count\nFROM (\n    SELECT CASE\n        WHEN n.type = 'snell' AND b.product_managed = 1 THEN\n            CASE WHEN b.product_retired_at = 0 AND s.kind = 'machine'\n                THEN s.native_machine_id ELSE NULL END\n        ELSE n.machine_id\n    END AS machine_id\n    FROM v2_server AS n\n    LEFT JOIN xse_native_nodes AS b ON b.node_id = n.id\n    LEFT JOIN xse_native_scopes AS s ON s.id = b.scope_id\n) AS inventory\nWHERE inventory.machine_id IS NOT NULL\nGROUP BY inventory.machine_id\nSQL);\n            foreach ($rows as $row) {\n                $counts[(int) $row->machine_id] = (int) $row->node_count;\n            }\n        }\n        $machines = ServerMachine::withCount('servers')"
+    },
+    {
+      "target": "app/Http/Controllers/V2/Admin/Server/MachineController.php",
+      "label": "native machine mapping context",
+      "anchor": "            ->map(function (ServerMachine $machine) {",
+      "replace": "            ->map(function (ServerMachine $machine) use ($counts) {"
+    },
+    {
+      "target": "app/Http/Controllers/V2/Admin/Server/MachineController.php",
+      "label": "native count response",
+      "anchor": "                    'servers_count' => $machine->servers_count,",
+      "replace": "                    'servers_count' => $counts === null ? $machine->servers_count : ($counts[(int) $machine->id] ?? 0),"
+    }
+  ]
+}

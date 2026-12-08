@@ -51,6 +51,19 @@ class TransactionTest(unittest.TestCase):
         self.assertTrue(self.restore())
         self.assert_restored()
 
+    def test_ui05_controller_round_trip(self):
+        p = self.root / t.MACHINE
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("old controller")
+        p.chmod(0o640)
+        self.outputs[t.MACHINE] = "new controller"
+        self.before[t.MACHINE] = t.snapshot(p)
+        self.install()
+        self.assertEqual(p.read_text(), "new controller")
+        self.assertEqual(t.status(self.root)["state"], "applied")
+        self.assertTrue(self.restore())
+        self.assert_restored()
+
     def test_drift_refuses_all_rollback_writes(self):
         self.install()
         path = self.root / t.CONFIG

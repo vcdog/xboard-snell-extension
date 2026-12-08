@@ -14,7 +14,8 @@
       "requires": [
         "001"
       ],
-      "state": "planned"
+      "state": "active",
+      "file": "002-server-count/patch.json"
     },
     {
       "id": "003",

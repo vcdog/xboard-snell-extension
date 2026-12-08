@@ -11,17 +11,19 @@ import subprocess
 import sys
 import tempfile
 
-from build import ADMIN,BASE,BUNDLE,CONFIG,LOCK,PRODUCT,STYLE,VIEW,REGISTRY,blob,build
+from build import ADMIN,BASE,BUNDLE,CONFIG,LOCK,MACHINE,PRODUCT,STYLE,VIEW,REGISTRY,blob,build
 REPO=BASE.parents[1]
 def main():
     upstream,dist,root=map(pathlib.Path,sys.argv[1:4])
     for rel in [PRODUCT,STYLE,VIEW,CONFIG]:
         dst=root/rel;dst.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(REPO/'panel/files'/rel,dst)
-    dst=root/ADMIN;dst.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(upstream/ADMIN,dst)
+    for rel in (ADMIN,MACHINE):
+        dst=root/rel;dst.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(upstream/rel,dst)
     # Reproduce the RC1 admin shell using the actual pinned servers adapter.
     adapter=REPO/'panel/adapters/xboard/e68fec50ef48d86f7666c5ff5e758f2a6e9fa313/servers.py'
     def patch(rel,edits):
-        if rel!=ADMIN:return
+        if rel not in (ADMIN,MACHINE):return
+        dst=root/rel
         text=dst.read_text(encoding='utf-8')
         for old,new in edits:
             assert text.count(old)==1
@@ -48,10 +50,12 @@ def main():
     menu='{id:"route-management",title:"nav:routeManagement",label:"",href:"/server/route",icon:Q.jsx(mf,{size:18})}'
     route='{path:"machine",lazy:async()=>({Component:(await xp(async()=>{const{default:e}=await Promise.resolve().then(()=>B3t);return{default:e}},void 0,import.meta.url)).default})}'
     expected=raw.replace(menu,menu+',{id:"snell-extension",title:"",rawTitle:"Snell 扩展",label:"",href:"/server/snell",icon:Q.jsx(_f,{size:18})}',1).replace(route,route+',{path:"snell",Component:XseRc2Page}',1)
-    assert REGISTRY.plan()==['001','012','008','009','013','010','011']
+    assert REGISTRY.plan()==['001','002','012','008','009','013','010','011']
     inputs=REGISTRY.read_inputs(root)
     assert REGISTRY.transform(inputs,['001'])[BUNDLE]==expected
     assert REGISTRY.plan(['013'])==['001','012','013']
+    assert REGISTRY.plan(['002'])==['001','002']
+    assert 'inventory.machine_id' in REGISTRY.transform(inputs,['002'])[MACHINE]
     assert REGISTRY.plan(['008'])==['001','012','008']
     assert REGISTRY.plan(['009'])==['001','012','009']
     assert REGISTRY.plan(['010'])==['001','012','013','010']
@@ -80,8 +84,13 @@ def main():
         command=[sys.executable,str(BASE/'build.py'),str(root),'--check']
         before=subprocess.check_output([sys.executable,baseline,str(root),'--check'])
         after=subprocess.check_output(command)
-        assert before==after, 'P03 generated overlay differs from P02.4 baseline'
-        print('PASS P03 exact output paths and SHA256 parity')
+        # UI-05 changes only the native controller; existing UI outputs remain byte-identical.
+        lines=after.decode().splitlines()
+        added=[line for line in lines if line.startswith(MACHINE+' ')]
+        assert len(added)==1
+        kept='\n'.join(line for line in lines if not line.startswith(MACHINE+' '))+'\n'
+        assert before==kept.encode(), 'UI-05 changed unrelated RC2 overlay outputs'
+        print('PASS UI-05 preserves all P03 UI outputs; one locked controller added')
     result=build(root)
     bundle_rel=next(p for p in result if '/index-xse-rc2-' in p)
     script_rel=next(p for p in result if '/rc2-' in p and p.endswith('/product.js'))
@@ -102,12 +111,14 @@ def main():
     subprocess.run(['node','--input-type=module','--check'],input=result[bundle_rel],text=True,check=True)
     subprocess.run(['node','--check'],input=result[script_rel],text=True,check=True)
     subprocess.run([sys.executable,str(BASE/'build.py'),str(root),'--apply'],check=True)
-    assert all((root/rel).read_bytes()==original[rel] for rel in LOCK if rel!=CONFIG)
+    assert all((root/rel).read_bytes()==original[rel] for rel in LOCK if rel not in (CONFIG,MACHINE))
     assert (root/'public/assets/admin/manifest.json').read_bytes()==manifest
     assert "env('XSE_RC2_UI', false)" in (root/CONFIG).read_text()
     assert "@include('snell-extension.product')" in (root/ADMIN).read_text()
     assert "@include('snell-extension.rc2')" in (root/ADMIN).read_text()
     subprocess.run(['php','-l',str(root/CONFIG)],check=True)
+    subprocess.run(['php','-l',str(root/MACHINE)],check=True)
+    subprocess.run(['php',str(BASE.parent/'patches/002-server-count/test_count.php'),str(root/MACHINE)],check=True)
     info=json.loads(subprocess.check_output(cmd+['--status']))
     assert info['state']=='applied' and info['patches']==REGISTRY.plan()
     repeated=subprocess.run(cmd+['--apply'],capture_output=True,text=True)
@@ -115,7 +126,7 @@ def main():
     assert all((root/rel).read_text(encoding='utf-8')==content for rel,content in result.items())
     subprocess.run(cmd+['--rollback'],check=True)
     assert all((root/rel).read_bytes()==data for rel,data in original.items())
-    assert all(not (root/rel).exists() for rel in result if rel not in [ADMIN,CONFIG])
+    assert all(not (root/rel).exists() for rel in result if rel not in [ADMIN,CONFIG,MACHINE])
     assert (root/'public/assets/admin/manifest.json').read_bytes()==manifest
     assert json.loads(subprocess.check_output(cmd+['--status']))['state']=='unmanaged'
     selected=[flag for pid in REGISTRY.plan() for flag in ('--patch',pid)]

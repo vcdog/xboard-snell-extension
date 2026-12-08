@@ -19,6 +19,12 @@ ADMIN = "resources/views/admin.blade.php"
 CONFIG = "config/snell-extension.php"
 VIEW = "resources/views/snell-extension/rc2.blade.php"
 ORIGINALS = {ADMIN, CONFIG}
+MACHINE = "app/Http/Controllers/V2/Admin/Server/MachineController.php"
+
+
+def originals_for(paths):
+    # P03 journals remain recoverable; UI-05 adds one locked original.
+    return ORIGINALS | ({MACHINE} if MACHINE in paths else set())
 
 
 def digest(data):
@@ -89,9 +95,10 @@ def atomic_write(path, data, meta):
 
 def validate_paths(paths):
     paths = set(paths)
-    if not ORIGINALS | {VIEW} <= paths or len(paths) != 6:
+    originals = originals_for(paths)
+    if not originals | {VIEW} <= paths or len(paths) != len(originals) + 4:
         raise ValueError("unexpected RC2 output set")
-    remaining = paths - ORIGINALS - {VIEW}
+    remaining = paths - originals - {VIEW}
     bundles = [p for p in remaining if re.fullmatch(
         r"public/assets/admin/assets/index-xse-rc2-[0-9a-f]{16}\.js", p)]
     assets = remaining - set(bundles)
@@ -142,7 +149,7 @@ def load_journal(root):
         if not isinstance(rec, dict) or set(rec) != {"before", "after"} or not valid_meta(rec["after"]):
             raise ValueError(f"invalid journal record: {rel}")
         before = rec["before"]
-        if rel in ORIGINALS:
+        if rel in originals_for(records):
             if not valid_meta(before):
                 raise ValueError(f"missing original metadata: {rel}")
             backup = safe_path(state, f"before-{i}")
@@ -228,7 +235,7 @@ def apply(root, outputs, patches, recipe_sha256):
     for i, rel in enumerate(ordered_paths(outputs)):
         path = safe_path(root, rel)
         before = snapshot(path)
-        if (rel in ORIGINALS) != (before is not None):
+        if (rel in originals_for(outputs)) != (before is not None):
             raise ValueError(f"expected original or absent generated file: {rel}")
         if before is not None:
             if not valid_meta(before):

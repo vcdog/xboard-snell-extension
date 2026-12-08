@@ -11,4 +11,5 @@ RUN set -eu; \
     python3 /opt/xse-rc2-ui/rc2/build.py /www --apply; \
     python3 /opt/xse-rc2-ui/rc2/build.py /www --status; \
     php -l /www/config/snell-extension.php; \
+    php -l /www/app/Http/Controllers/V2/Admin/Server/MachineController.php; \
     rm -rf /opt/xse-rc2-ui
