@@ -9,7 +9,7 @@
 3. 只获取当前补丁、相关函数、测试和必要后端契约。不要完整输出 bundle、重复全部 CI 日志或加载全量历史会话。失败日志优先提取失败步骤、错误、最小相关上下文。
 
 ## 当前交接
-上一已验收代码基线：e189a87（UI-05 两项 CI 成功）。P04.2 / UI-06+11 已新增 003-server-form、004-server-list：原生 n3t 可选 Snell，专属页强制开启；新建走 TT，已有 SID 走 capability，不重复创建 Machine；F3t 复用原生统计/表格/筛选，catalog 提供 Snell 独立状态/负载/节点数。旧服务器 DOM 隐藏兼容，专属列表不删除原生 Machine，停用接入需确认。安装凭证仅内存显示且关闭清除；候选安装器与 origin 校验保留。eb2a891 的 Validate and build #47987121833 通过，native UI #47987121667 失败（browser.cjs 原第 128 行，点击后立即读取 aria-checked 得到 false）。F1 `5381c8a` 的 Validate and build #48003288592 通过、native UI #48003288600 失败（等待 5 秒仍未切换），不能归因于断言时序。F2 只在 003 的 XseRc2InstallFields 替换 Snell 本地控制为原生 button role=switch、显式受控状态及点击处理，避免 Radix 隐藏输入与合成 click，保留原生外观、锁定/忙碌保护、键盘操作；真实浏览器新增 Space/Enter、无写请求断言。底层未切换原因仍未证实；必须核查 F2 exact-commit 两项 CI，若仍失败优先检查实际事件及状态生命周期，不跳过断言。通过后直接 UI-07+08+10，重点定位原生节点表单 v5t、协议注册和节点列表操作，新增 005/006/007 补丁。当前十项活动补丁共同构建，UAT 仍使用镜像/开关；禁止直接操作 UAT。
+上一已验收代码基线 e189a87（UI-05 两项 CI 成功）。P04.2/UI-06+11 的 003/004 复用 n3t/TT 与 F3t 原生页面，普通创建不发送 snell_enabled，已有 SID 走 capability，凭证仅内存保留。F2 `6b42efe`：[build #48008904511](https://github.com/vcdog/xboard-snell-extension/actions/runs/48008904511) 通过，[native UI #48008904455](https://github.com/vcdog/xboard-snell-extension/actions/runs/48008904455) 失败（browser.cjs:133 开关状态超时、弹窗仍打开、无 pageerror/写请求）。F3 仅把 Snell 状态/选项重置移至关闭→打开事件，保留 F2 可访问按钮、原有表单提交及浏览器断言；新增 003/test_form.cjs 并接入既有非浏览器单测步骤。真实事件失效根因未完全证实。按用户要求暂停浏览器测试，本提交 [skip ci]，不宣称 exact-commit CI 或 UAT 通过。恢复浏览器验收后先核查 F3，再推进 UI-07+08+10（005/006/007）；不直接操作 UAT。
 
 ## 操作边界
 - 原生主体、单一左侧入口（路由管理下方）、五模块、上下文集成；原生组件尽量复用。

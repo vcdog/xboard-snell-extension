@@ -1,5 +1,10 @@
 // Native add form helpers: no secret persistence, no alternate Machine identity.
 function XseRc2DefaultInstallOptions(){return {ip:"0.0.0.0",port:"",sni:""}}
+// Reset only on a closed -> open transition, not in a post-render effect.
+function XseRc2MachineOpenChange(current,next,only,setOpen,setEnabled,setOptions){
+    if(next&&!current){setEnabled(only);setOptions(XseRc2DefaultInstallOptions())}
+    setOpen(next);
+}
 function XseRc2PrepareInstall(values,options){
     if(!values.is_active)throw Error("启用 Snell 需要启用服务器");
     if(typeof window.xseRc2PrepareInstall!=="function")throw Error("Snell 安装入口尚未就绪");
