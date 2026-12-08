@@ -78,11 +78,13 @@ class Registry:
                 if patch.get("file") != expected:
                     raise ValueError(f"invalid patch file: {pid}")
                 module = load_json(locked_file(self.directory, expected))
-                if module.get("id") != pid or not isinstance(module.get("operations"), list) or not module["operations"]:
+                if module.get("id") != pid or not isinstance(module.get("operations"), list):
                     raise ValueError(f"invalid operations: {pid}")
                 fragments = module.get("fragments", [])
-                if not isinstance(fragments, list) or any(not isinstance(f, str) or not re.fullmatch(r"[a-z][a-z0-9-]*\.js", f) for f in fragments) or len(set(fragments)) != len(fragments):
+                if not isinstance(fragments, list) or any(not isinstance(f, str) or not re.fullmatch(r"[a-z][a-z0-9-]*\.(?:js|html)", f) for f in fragments) or len(set(fragments)) != len(fragments):
                     raise ValueError(f"invalid fragments: {pid}")
+                if not module["operations"] and not fragments:
+                    raise ValueError(f"empty patch: {pid}")
                 self.fragments[pid] = {}
                 for fragment in fragments:
                     self.fragments[pid][fragment] = locked_file(self.directory, f"{pid}-{name}/{fragment}").read_text(encoding="utf-8")

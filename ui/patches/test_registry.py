@@ -119,6 +119,18 @@ class RegistryTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "undeclared"):
                 r.fragment(pid, name)
 
+    def test_fragment_only_html_patch(self):
+        self.save("001-first/patch.json", {"id": "001", "fragments": ["panel.html"], "operations": []})
+        (self.root / "001-first/panel.html").write_text("<section>sample</section>")
+        r = Registry(self.root)
+        self.assertEqual(r.fragment("001", "panel.html"), "<section>sample</section>")
+        self.assertEqual(r.transform({self.target: self.source}, ["001"])[self.target], self.source)
+
+    def test_reject_empty_active_patch(self):
+        self.save("001-first/patch.json", {"id": "001", "operations": [], "fragments": []})
+        with self.assertRaisesRegex(ValueError, "empty patch"):
+            Registry(self.root)
+
     def test_reject_missing_or_unsafe_fragment(self):
         for name in ("../page.js", "missing.js"):
             self.save("001-first/patch.json", {"id": "001", "fragments": [name], "operations": [

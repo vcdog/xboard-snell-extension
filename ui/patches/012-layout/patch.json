@@ -5,7 +5,8 @@
     "controller-head.js",
     "context.js",
     "route.js",
-    "tail.js"
+    "tail.js",
+    "read-only-helpers.js"
   ],
   "operations": [
     {

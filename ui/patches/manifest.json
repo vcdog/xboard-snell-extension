@@ -65,25 +65,29 @@
       "id": "008",
       "name": "monitor",
       "requires": [
-        "001"
+        "012"
       ],
-      "state": "planned"
+      "state": "active",
+      "file": "008-monitor/patch.json"
     },
     {
       "id": "009",
       "name": "billing",
       "requires": [
-        "001"
+        "012"
       ],
-      "state": "planned"
+      "state": "active",
+      "file": "009-billing/patch.json"
     },
     {
       "id": "010",
       "name": "maintenance",
       "requires": [
-        "001"
+        "012",
+        "013"
       ],
-      "state": "planned"
+      "state": "active",
+      "file": "010-maintenance/patch.json"
     },
     {
       "id": "011",

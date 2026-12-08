@@ -1,0 +1,22 @@
+{
+  "id": "009",
+  "fragments": [
+    "panel.html",
+    "render.js",
+    "controller.js"
+  ],
+  "operations": [
+    {
+      "target": "public/snell-extension/product.js",
+      "label": "request signature",
+      "anchor": "async function request(path,data){",
+      "replace": "async function request(path,data,kind=\"product\"){"
+    },
+    {
+      "target": "public/snell-extension/product.js",
+      "label": "readonly allowlist",
+      "anchor": "const response=await fetch(xseProductBase(dialog.dataset.apiBase)+path,{",
+      "replace": "const base=xseProductBase(dialog.dataset.apiBase);\n        if(kind!=='product'&&(kind!=='native'||data!==undefined||!/^\\/(monthly|reconciliation\\/pending)\\?/.test(path)))throw Error('无效只读接口');\n        const response=await fetch((kind==='native'?base.replace(/\\/product$/,'/native'):base)+path,{"
+    }
+  ]
+}

@@ -28,11 +28,19 @@ def source(root,rel):
 def local(name):return (BASE/name).read_text(encoding='utf-8')
 def native_bundle(text):
     return text+'\n'+REGISTRY.fragment('012','page.js')+REGISTRY.fragment('013','native-card.js')+'\n'
+def module_panels():
+    return ''.join(REGISTRY.fragment(pid,'panel.html') for pid in ('008','009','010'))
 def controller():
-    # Preserve the prior closure order until P02.3 moves the remaining modules.
-    return (REGISTRY.fragment('012','controller-head.js')+local('controller.js')
-        +REGISTRY.fragment('012','context.js')+local('controller-billing.js')
-        +REGISTRY.fragment('013','machine-entries.js')+local('controller-maintenance.js')
+    # Shared closure; explicit slots preserve the accepted RC2 execution order.
+    return (REGISTRY.fragment('012','controller-head.js')
+        +REGISTRY.fragment('012','read-only-helpers.js')
+        +'    function renderReadOnly(nodes){\n'
+        +REGISTRY.fragment('008','render.js')
+        +REGISTRY.fragment('009','render.js')
+        +REGISTRY.fragment('010','render.js')
+        +'    }\n'
+        +REGISTRY.fragment('012','context.js')+REGISTRY.fragment('009','controller.js')
+        +REGISTRY.fragment('013','machine-entries.js')+REGISTRY.fragment('010','controller.js')
         +REGISTRY.fragment('012','route.js')+REGISTRY.fragment('013','card.js')
         +REGISTRY.fragment('012','tail.js'))
 def product_js(text):
@@ -40,10 +48,6 @@ def product_js(text):
     // React can detach our host before its passive effect cleanup. Keep
     // lookups inside the retained dialog rather than the live document.
     const $=id=>dialog.querySelector('#xse-product-'+id);""",'detached DOM lifecycle')
-    text=replace(text,'async function request(path,data){','async function request(path,data,kind="product"){','request signature')
-    text=replace(text,'const response=await fetch(xseProductBase(dialog.dataset.apiBase)+path,{',r"""const base=xseProductBase(dialog.dataset.apiBase);
-        if(kind!=='product'&&(kind!=='native'||data!==undefined||!/^\/(monthly|reconciliation\/pending)\?/.test(path)))throw Error('无效只读接口');
-        const response=await fetch((kind==='native'?base.replace(/\/product$/,'/native'):base)+path,{""",'readonly allowlist')
     text=replace(text,"$('advanced').open=false;resources=","$('advanced').open=true;resources=",'advanced reset')
     text=replace(text,'resources={group,machine,scope:scopes};choices();render(nodes);renderMachineScopes();','resources={group,machine,scope:scopes};choices();render(nodes);renderMachineScopes();renderReadOnly(nodes);','refresh')
     start="    launcher.addEventListener('click',()=>{"
@@ -58,7 +62,7 @@ def product_view(text,assets):
     # Static layout anchors were transformed by 012; asset paths remain dynamic.
     text=replace(text,'/snell-extension/product.css','/'+assets+'/product.css','css')
     text=replace(text,'/snell-extension/product.js','/'+assets+'/product.js','js')
-    text=replace(text,'</details>\n    </div>','</details>\n'+local('modules.html')+'\n    </div>','five modules')
+    text=replace(text,'</details>\n    </div>','</details>\n'+module_panels()+'\n    </div>','five modules')
     for k in ['monitor','billing','maintenance']:
         text=replace(text,f'data-xse-panel="{k}" hidden',f'data-xse-panel="{k}" id="xse2-panel-{k}" role="tabpanel" aria-labelledby="xse2-tab-{k}" hidden','aria')
     return text
@@ -68,7 +72,7 @@ def build(root):
     new=native_bundle(patched[BUNDLE])
     name='assets/index-xse-rc2-'+hashlib.sha256(new.encode()).hexdigest()[:16]+'.js'
     js=product_js(patched[PRODUCT]);css=patched[STYLE]+'\n'+local('shell.css')
-    assets='snell-extension/rc2-'+hashlib.sha256((js+css+original[VIEW]+local('modules.html')).encode()).hexdigest()[:16]
+    assets='snell-extension/rc2-'+hashlib.sha256((js+css+original[VIEW]+module_panels()).encode()).hexdigest()[:16]
     admin=source(root,ADMIN)
     gate="""sort($locales);
     $xseRc2Ui = config('app.debug') === false

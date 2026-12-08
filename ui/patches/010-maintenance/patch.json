@@ -1,0 +1,9 @@
+{
+  "id": "010",
+  "fragments": [
+    "panel.html",
+    "render.js",
+    "controller.js"
+  ],
+  "operations": []
+}

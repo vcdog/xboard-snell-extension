@@ -1,11 +1,11 @@
 # 开发状态（滚动更新）
 
-更新时间：2026-12-08。分支：`feature/snell-m69-r5-rc2-ui`。最近已验收代码基线 [d6e7087](https://github.com/vcdog/xboard-snell-extension/commit/d6e7087692710160cb6290ad3a88d2b68ce5805e)。
+更新时间：2026-12-08。分支：`feature/snell-m69-r5-rc2-ui`。最近已验收代码基线 [97257c5](https://github.com/vcdog/xboard-snell-extension/commit/97257c55e734bb04f8ef81da73cff384d3f5ed0e)。
 
 ## 最近证据
-- [RC2 native UI contract #47967206442](https://github.com/vcdog/xboard-snell-extension/actions/runs/47967206442)：success。
-- [Validate and build #47967206452](https://github.com/vcdog/xboard-snell-extension/actions/runs/47967206452)：success。
-- 上述 CI 针对 d6e7087；浏览器用真实锁定 bundle + 模拟 API，不是实际 UAT 业务验收。当前 UAT 部署版本及状态未重新核实，禁止将 CI 成功写成 UAT 已通过。
+- [RC2 native UI contract #47968695272](https://github.com/vcdog/xboard-snell-extension/actions/runs/47968695272)：success。
+- [Validate and build #47968695293](https://github.com/vcdog/xboard-snell-extension/actions/runs/47968695293)：success。
+- 上述 CI 针对 97257c5；浏览器用真实锁定 bundle + 模拟 API，不是实际 UAT 业务验收。当前 UAT 部署版本及状态未重新核实，禁止将 CI 成功写成 UAT 已通过。
 
 | 任务 | 状态 | 剩余验收/开发 |
 |---|---|---|
@@ -26,12 +26,13 @@
 ## 补丁批次
 - P01：注册器、锁定文件、依赖排序、精确锚点内存变换及构建接入已通过 d6e7087 CI。
 - P02.1：001 导航/路由已迁移并通过 CI。
-- P02.2：012 五模块布局、013 原生服务器详情已拆分；支持替换/移除型锚点和声明式 JS 片段；新旧产物 SHA256 对照已加入 CI，本次提交待核实。
-- P02.3/P02.4：运行监控、对账、维护、主题待迁移；旧 JS 业务片段及 modules.html 暂保留。
+- P02.2：012 五模块布局、013 原生服务器详情已拆分；支持替换/移除型锚点和声明式 JS 片段；新旧产物 SHA256 对照及真实 bundle 浏览器 CI 均已通过。
+- P02.3：008/009/010 的 HTML、渲染及事件处理迁入对应目录；009 管理只读接口锚点，共享函数移入 012。旧 modules.html 和三个 controller 文件移除；本次 CI 待核实。
+- P02.4：011 主题 shell.css 待迁移。
 - P03：已有注册器单测，本次新增替换/移除、片段检查及组合验收；独立部署/回滚命令未实现。
 
 ## 下一步
-1. 先核查 P02.2 exact-commit CI（含 P01 产物 SHA256 对照）；通过后 P02.3 迁移 008/009/010，P02.4 迁移 011。P03 完善测试和回滚。
+1. 先核查 P02.3 exact-commit CI（含 P02.2 产物 SHA256 对照）；通过后 P02.4 迁移 011，再进入 P03。
 2. UI-05 → UI-06+11 → UI-07+08+10 → UI-09 收尾。
 3. 通过 exact-commit CI 后再开展 UAT 候选构建及真实业务验收。
 
