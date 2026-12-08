@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "upstream_blob": "5330d58c30fd553a57624eef6992bd2bbaa9f828",
+  "target": "assets/index-CEIYH7i8.js",
+  "anchors": [
+    {
+      "label": "native node form",
+      "scope": "form",
+      "anchor": "function v5t(){const{t:e}=jy(\"server\"),"
+    },
+    {
+      "label": "native form context",
+      "scope": "form",
+      "anchor": "{isOpen:r,setIsOpen:s,editingServer:o,setEditingServer:a,serverType:l,setServerType:c,newNodePreset:d,openNewNode:u,refetch:h}=u4t()"
+    },
+    {
+      "label": "protocol selection",
+      "scope": "form",
+      "anchor": "Q.jsx(Nzt,{children:rqt.map(({type:e,label:t})=>Q.jsx(Lzt,{value:e,className:\"cursor-pointer font-mono text-xs\""
+    },
+    {
+      "label": "protocol fields",
+      "scope": "form",
+      "anchor": "r&&(l?Q.jsx(o5t,{serverType:l,value:w,onChange:L})"
+    },
+    {
+      "label": "native machine field",
+      "scope": "form",
+      "anchor": "name:\"machine_id\",render:({field:t})=>{const n=b.find(e=>e.id===t.value)"
+    },
+    {
+      "label": "native save dispatch",
+      "scope": "form",
+      "anchor": "(await qL({...s,type:l,transfer_enable:i})).data&&(D(),gE.success(e(\"form.success\")),h())"
+    },
+    {
+      "label": "native protocol registry",
+      "scope": "global",
+      "anchor": "const rqt=[{type:\"shadowsocks\",label:\"Shadowsocks\"}"
+    },
+    {
+      "label": "ordinary save endpoint",
+      "scope": "global",
+      "anchor": "qL=e=>RL(UL+\"/server/manage/save\",e)"
+    },
+    {
+      "label": "next component boundary",
+      "scope": "global",
+      "anchor": "function b5t({column:e,title:t,options:n})"
+    }
+  ]
+}

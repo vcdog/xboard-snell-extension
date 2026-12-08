@@ -8,7 +8,7 @@
 | 002 | UI-05 节点计数 | 002-server-count/patch.json；原生 MachineController.fetch 的 `servers_count` | 001 | CI 通过 |
 | 003 | UI-06 服务器表单 | 003-server-form/{patch.json,native-form.js,bridge.js,test_form.cjs}；n3t/TT | 001,012 | 已实现，F2 浏览器 CI 失败；F3 生命周期待验 |
 | 004 | UI-11 服务器列表 | 004-server-list/{patch.json,native-list.js,bridge.js,test_list.cjs}；F3t/j3t/HGt/r3t/h3t | 002,003,012,013 | 已实现，F2 浏览器 CI 未完成；F3 待验 |
-| 005 | UI-07 节点表单 | 原生表单定位/接口需复核 | 001,003 | 待开发 |
+| 005 | UI-07 节点表单 | 005-node-form/{anchors.json,contract.js,verify_anchors.cjs,test_contract.cjs} | 001,003 | P04.3.1 契约与锚点完成；planned，P04.3.2 接线待开发 |
 | 006 | UI-10 节点列表 | 原生列表及协议过滤待定位 | 001,005 | 待开发 |
 | 007 | UI-08 节点操作 | 原生行操作与 Snell 安全接口 | 005,006 | 待开发 |
 | 008 | 运行监控 | 008-monitor/{panel.html,render.js} | 012 | 已迁移，CI 通过 |

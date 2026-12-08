@@ -27,6 +27,7 @@
 | 详情扩展卡 | XseRc2MachineCard；machineId、open、onNavigate | 013-machine-detail/native-card.js |
 | 原生服务器表单 | n3t / t3t；TT → /server/machine/save；e3t 原生凭证弹窗 | 003-server-form/patch.json，R4 NativeMachineAdmin.save |
 | Snell 专属列表 | F3t snellOnly；DT → native machine fetch；R4 catalog/capability；su.createPortal | 004-server-list 与 012-layout |
-| 原生节点表单/协议注册/行操作 | 尚未在本轮重新核实 | UI-07/08 开工时补录准确锚点 |
+| 原生节点表单 | v5t / u4t；rqt 表单内协议选择、o5t 协议字段、machine_id、qL → /server/manage/save；b5t 为下一个组件边界 | 005-node-form/anchors.json；锁定 blob 9 个唯一锚点实查 |
+| 原生节点行操作 | 尚未在本轮重新核实 | UI-08 开工时补录准确锚点 |
 
 只使用 `ui/patches/{001-navigation,002-server-count,003-server-form,004-server-list,012-layout,013-machine-detail}/patch.json` 及现有 `build.py` 中已验证的精确锚点；新增锚点必须对真实锁定产物检查出现次数、组件上下文和接口契约。上游变化先重新预检，不沿用旧符号猜测。现有真实 bundle CI 在 `.github/workflows/rc2-native-ui.yml`。

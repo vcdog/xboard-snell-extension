@@ -11,6 +11,8 @@
 ## 当前交接
 上一已验收代码基线 e189a87（UI-05 两项 CI 成功）。P04.2/UI-06+11 的 003/004 复用 n3t/TT 与 F3t 原生页面，普通创建不发送 snell_enabled，已有 SID 走 capability，凭证仅内存保留。F2 `6b42efe`：[build #48008904511](https://github.com/vcdog/xboard-snell-extension/actions/runs/48008904511) 通过，[native UI #48008904455](https://github.com/vcdog/xboard-snell-extension/actions/runs/48008904455) 失败（browser.cjs:133 开关状态超时、弹窗仍打开、无 pageerror/写请求）。F3 仅把 Snell 状态/选项重置移至关闭→打开事件，保留 F2 可访问按钮、原有表单提交及浏览器断言；新增 003/test_form.cjs 并接入既有非浏览器单测步骤。真实事件失效根因未完全证实。按用户要求暂停浏览器测试，本提交 [skip ci]，不宣称 exact-commit CI 或 UAT 通过。恢复浏览器验收后先核查 F3，再推进 UI-07+08+10（005/006/007）；不直接操作 UAT。
 
+P04.3.1 / UI-07：005 已新增锁定原生 v5t 表单锚点预检与纯函数写请求契约，实际锁定 bundle 的 9 个锚点均唯一且表单内锚点位于 v5t 边界；21 组 JS 契约检查通过。普通 qL 与 Snell product 接口分流；仅启用的 Machine Scope；仅 v5/v6（后端 create/edit 明确拒绝 v4）；未使用草稿 /edit，已使用节点仅显式 /metadata，Shadow-TLS 走独立 /transport/draft；不隐式创建、激活或发布。005 仍为 planned，未注入原生页面。下一步 P04.3.2 原生字段、资源桥接及提交接线，之后激活并做非浏览器锁定产物回归。F3 浏览器失败证据保留、暂停浏览器测试；本提交 [skip ci]，不宣称 CI/UAT 通过。
+
 ## 操作边界
 - 原生主体、单一左侧入口（路由管理下方）、五模块、上下文集成；原生组件尽量复用。
 - 锁定上游，最小增量、精确锚点、失败即停止。保留 RC1 fallback，不修改原始 bundle。
