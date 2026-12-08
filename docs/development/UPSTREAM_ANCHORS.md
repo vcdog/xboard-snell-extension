@@ -1,0 +1,30 @@
+# 上游锁定及锚点索引
+
+用途：按索引直接定位小范围代码，避免每次读取完整 bundle。机器可执行锁定以 `ui/rc2/build.py` 中 LOCK 为准；下列是 2026-12-08 核查的基线，不是跨版本承诺。
+
+| 对象 | 锁定值 |
+|---|---|
+| RC2 初始扩展基线（既有 runbook） | 79ebc0734cc2d321493775f4748be9cb5460e31a |
+| cedar2025/Xboard | e68fec50ef48d86f7666c5ff5e758f2a6e9fa313 |
+| cedar2025/xboard-admin-dist | ef5f43da335092cbff8fdf0ad7ff9b4d92d7d0d7 |
+| public/assets/admin/assets/index-CEIYH7i8.js | Git blob 5330d58c30fd553a57624eef6992bd2bbaa9f828 |
+| public/snell-extension/product.js | Git blob 893b284dc0caa729427dccb17c51850941ee9241 |
+| public/snell-extension/product.css | Git blob f424823f2806e57914d92fc129957842c712043c |
+| resources/views/snell-extension/product.blade.php | Git blob f78456b3ff57d818c66dd82566b3db921498e29e |
+| config/snell-extension.php | Git blob e67b5f67954e2cf7a893e3b50a604292a76d7c4f |
+
+## 已定位
+| 区域 | 定位 | 来源 |
+|---|---|---|
+| 导航注册 | Vlt；id:"route-management" / href:"/server/route" | RC2 runbook / build.py |
+| 导航渲染 | ect / tct / ict | RC2 runbook |
+| 已认证机器路由 | path:"machine" / B3t | build.py |
+| 原生服务器页面 | B3t | RC2 runbook |
+| 原生服务器详情 | A3t；I3t、R3t、M3t 相邻 JSX | RC2 runbook / build.py |
+| 新增扩展页 | XseRc2Page；path:"snell" | native-components.js / build.py |
+| 详情扩展卡 | XseRc2MachineCard；machineId、open、onNavigate | native-components.js |
+| 原生服务器表单 | n3t（verify.py 检查符号存在） | verify.py；提交逻辑需复核 |
+| F3t | verify.py 检查符号存在 | 具体职责需复核 |
+| 原生节点表单/协议注册/行操作 | 尚未在本轮重新核实 | UI-07/08 开工时补录准确锚点 |
+
+只使用 `build.py` 中已验证的精确锚点；新增锚点必须对真实锁定产物检查出现次数、组件上下文和接口契约。上游变化先重新预检，不沿用旧符号猜测。现有真实 bundle CI 在 `.github/workflows/rc2-native-ui.yml`。
