@@ -50,7 +50,8 @@ def main():
     menu='{id:"route-management",title:"nav:routeManagement",label:"",href:"/server/route",icon:Q.jsx(mf,{size:18})}'
     route='{path:"machine",lazy:async()=>({Component:(await xp(async()=>{const{default:e}=await Promise.resolve().then(()=>B3t);return{default:e}},void 0,import.meta.url)).default})}'
     expected=raw.replace(menu,menu+',{id:"snell-extension",title:"",rawTitle:"Snell 扩展",label:"",href:"/server/snell",icon:Q.jsx(_f,{size:18})}',1).replace(route,route+',{path:"snell",Component:XseRc2Page}',1)
-    assert REGISTRY.plan()==['001','002','012','008','009','013','010','011']
+    assert REGISTRY.plan()==['001','002','012','003','013','004','008','009','010','011']
+    assert REGISTRY.plan(['004'])==['001','002','012','003','013','004']
     inputs=REGISTRY.read_inputs(root)
     assert REGISTRY.transform(inputs,['001'])[BUNDLE]==expected
     assert REGISTRY.plan(['013'])==['001','012','013']
@@ -84,18 +85,17 @@ def main():
         command=[sys.executable,str(BASE/'build.py'),str(root),'--check']
         before=subprocess.check_output([sys.executable,baseline,str(root),'--check'])
         after=subprocess.check_output(command)
-        # UI-05 changes only the native controller; existing UI outputs remain byte-identical.
-        lines=after.decode().splitlines()
-        added=[line for line in lines if line.startswith(MACHINE+' ')]
-        assert len(added)==1
-        kept='\n'.join(line for line in lines if not line.startswith(MACHINE+' '))+'\n'
-        assert before==kept.encode(), 'UI-05 changed unrelated RC2 overlay outputs'
-        print('PASS UI-05 preserves all P03 UI outputs; one locked controller added')
+        # UI-06/11 changes native UI assets and generated Blade, not the count controller.
+        def stable(output):
+            return {line.split(' ',1)[0]:line.split(' ',1)[1] for line in output.decode().splitlines()
+                    if line.startswith((MACHINE+' ',CONFIG+' '))}
+        assert stable(before)==stable(after) and len(stable(after))==2
+        print('PASS UI-06/11 preserves UI-05 controller and config')
     result=build(root)
     bundle_rel=next(p for p in result if '/index-xse-rc2-' in p)
     script_rel=next(p for p in result if '/rc2-' in p and p.endswith('/product.js'))
     css_rel=next(p for p in result if '/rc2-' in p and p.endswith('/product.css'))
-    assert result[css_rel]==inputs[STYLE]+'\n'+theme
+    assert result[css_rel]==REGISTRY.transform(inputs)[STYLE]+'\n'+theme
     assert result[css_rel].count(theme)==1
     assert result[bundle_rel].count('id:"snell-extension"')==1
     assert 'rawTitle:"Snell 扩展"' in result[bundle_rel]
@@ -105,6 +105,10 @@ def main():
     assert 'id="xse-product-open"' in original[VIEW].decode('utf-8')
     assert 'launcher.' not in result[script_rel]
     assert rc2_view.count('data-xse-tab=')==5
+    assert rc2_view.count('id="xse-rc2-native-server-host"')==1
+    assert 'hidden aria-hidden="true" inert data-xse-legacy-server-dom' in rc2_view
+    assert 'function F3t({snellOnly:xseOnly=false}={})' in result[bundle_rel]
+    assert 'snell_enabled:true' in result[bundle_rel]
     assert result[bundle_rel].count('path:"snell",Component:XseRc2Page')==1
     assert result[bundle_rel].count('Q.jsx(XseRc2MachineCard,')==1
     assert 'function n3t(' in result[bundle_rel] and 'function F3t(' in result[bundle_rel]

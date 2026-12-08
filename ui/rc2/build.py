@@ -10,7 +10,7 @@ sys.path.insert(0,str(BASE.parent/'patches'))
 from registry import Registry, blob, locked_file
 import transaction
 REGISTRY=Registry()
-REQUIRED={'001','002','008','009','010','011','012','013'}
+REQUIRED={'001','002','003','004','008','009','010','011','012','013'}
 BUNDLE='public/assets/admin/assets/index-CEIYH7i8.js'
 PRODUCT='public/snell-extension/product.js'
 STYLE='public/snell-extension/product.css'
@@ -29,7 +29,7 @@ def source(root,rel):
     if rel in LOCK and blob(data)!=LOCK[rel]:raise ValueError(f'RC1 fingerprint mismatch: {rel}')
     return data.decode('utf-8')
 def native_bundle(text):
-    return text+'\n'+REGISTRY.fragment('012','page.js')+REGISTRY.fragment('013','native-card.js')+'\n'
+    return text+'\n'+REGISTRY.fragment('012','page.js')+REGISTRY.fragment('013','native-card.js')+'\n'+REGISTRY.fragment('003','native-form.js')+'\n'+REGISTRY.fragment('004','native-list.js')+'\n'
 def module_panels():
     return ''.join(REGISTRY.fragment(pid,'panel.html') for pid in ('008','009','010'))
 def controller():
@@ -44,7 +44,7 @@ def controller():
         +REGISTRY.fragment('012','context.js')+REGISTRY.fragment('009','controller.js')
         +REGISTRY.fragment('013','machine-entries.js')+REGISTRY.fragment('010','controller.js')
         +REGISTRY.fragment('012','route.js')+REGISTRY.fragment('013','card.js')
-        +REGISTRY.fragment('012','tail.js'))
+        +REGISTRY.fragment('003','bridge.js')+REGISTRY.fragment('004','bridge.js')+REGISTRY.fragment('012','tail.js'))
 def product_js(text):
     text=replace(text,"    const $=id=>document.getElementById('xse-product-'+id);\n    const dialog=$('dialog'),launcher=$('open');if(!dialog||!launcher)return;", """    const dialog=document.getElementById('xse-product-dialog');if(!dialog)return;
     // React can detach our host before its passive effect cleanup. Keep
@@ -71,7 +71,7 @@ def product_view(text,assets):
 def build_plan(selected=None):
     order=REGISTRY.plan(selected)
     if set(order)!=REQUIRED:
-        raise ValueError('RC2 runnable profile requires exactly the eight wired patches; use registry --check --patch for partial validation')
+        raise ValueError('RC2 runnable profile requires exactly the ten wired patches; use registry --check --patch for partial validation')
     return order
 def recipe_sha256(order):
     recipe={'input_lock':REGISTRY.lock,'patches':{pid:REGISTRY.patches[pid] for pid in order},

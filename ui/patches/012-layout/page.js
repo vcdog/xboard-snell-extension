@@ -9,10 +9,17 @@ function XseRc2Attach(callback,deps){
     },deps);
 }
 function XseRc2Page(){
-    const host=H.useRef(null),{search}=ig();
-    XseRc2Attach(()=>host.current&&window.xseRc2Mount(host.current,search),[search]);
+    const host=H.useRef(null),{search}=ig(),[serverHost,setServerHost]=H.useState(null);
+    XseRc2Attach(()=>{
+        const dialog=document.getElementById("xse-product-dialog");
+        if(!dialog||!host.current)return;
+        const sync=event=>setServerHost(event.detail==="servers"?dialog.querySelector("#xse-rc2-native-server-host"):null);
+        dialog.addEventListener("xse-rc2-tab",sync);
+        const dispose=window.xseRc2Mount(host.current,search);
+        return ()=>{dialog.removeEventListener("xse-rc2-tab",sync);dispose();};
+    },[search]);
     return Q.jsxs(eot,{children:[
         Q.jsxs(tot,{children:[Q.jsx(Eut,{}),Q.jsxs("div",{className:"ml-auto flex items-center space-x-4",children:[Q.jsx(Lut,{}),Q.jsx(sht,{})]})]}),
-        Q.jsx(not,{className:"flex flex-col",fixedHeight:true,children:Q.jsx("div",{className:"min-h-0 flex-1 overflow-auto",ref:host})})
+        Q.jsx(not,{className:"flex flex-col",fixedHeight:true,children:Q.jsxs(Q.Fragment,{children:[Q.jsx("div",{className:"min-h-0 flex-1 overflow-auto",ref:host}),serverHost&&su.createPortal(Q.jsx(F3t,{snellOnly:true}),serverHost)]})})
     ]});
 }

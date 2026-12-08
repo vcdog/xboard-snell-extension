@@ -1,0 +1,45 @@
+{
+  "id": "003",
+  "fragments": [
+    "native-form.js",
+    "bridge.js"
+  ],
+  "operations": [
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "native create form options",
+      "anchor": "function n3t({refetch:e,dialogTrigger:t,defaultValues:n,type:i=\"add\"}){",
+      "replace": "function n3t({refetch:e,dialogTrigger:t,defaultValues:n,type:i=\"add\",snellOnly:xseOnly=false}){"
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "native form Snell state",
+      "anchor": "[h,g]=H.useState(null);H.useEffect(()=>{o&&(\"edit\"===i&&n?s.reset",
+      "replace": "[h,g]=H.useState(null),[xseEnabled,xseSetEnabled]=H.useState(xseOnly),[xseOptions,xseSetOptions]=H.useState(XseRc2DefaultInstallOptions),[xseCredential,xseSetCredential]=H.useState(null),xseBusy=H.useRef(false);H.useEffect(()=>{if(o){xseSetEnabled(xseOnly);xseSetOptions(XseRc2DefaultInstallOptions())}},[o,xseOnly]);H.useEffect(()=>{const clear=()=>{if(document.hidden)xseSetCredential(null)};document.addEventListener(\"visibilitychange\",clear);return()=>document.removeEventListener(\"visibilitychange\",clear)},[]);H.useEffect(()=>{o&&(\"edit\"===i&&n?s.reset"
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "native form submit preserves ordinary payload",
+      "anchor": "onSubmit:s.handleSubmit(async t=>{c(!0);try{const n=await TT(t);n.data&&(gE.success(r(\"edit\"===i?\"messages.updateSuccess\":\"messages.createSuccess\")),\"add\"===i&&n.data.token&&(u(n.data.token),g(n.data.install_command??null)),e?.(),s.reset(),a(!1))}catch{gE.error(r(\"messages.saveFailed\"))}finally{c(!1)}})",
+      "replace": "\"data-xse-native-machine-form\":\"true\",onSubmit:s.handleSubmit(async t=>{if(xseBusy.current)return;xseBusy.current=true;c(!0);try{const xseOn=\"add\"===i&&xseEnabled,xseInstall=xseOn?XseRc2PrepareInstall(t,xseOptions):null;const n=await TT(xseOn?{...t,snell_enabled:true}:t);if(n.data){if(xseOn)xseSetCredential(XseRc2CaptureCredential(n.data.snell,n.data.id,xseInstall));gE.success(r(\"edit\"===i?\"messages.updateSuccess\":\"messages.createSuccess\"));if(\"add\"===i&&n.data.token){u(n.data.token);g(n.data.install_command??null)}e?.();s.reset();a(!1);if(xseOn)window.xseRc2RefreshMachineResources?.()}}catch{gE.error(r(\"messages.saveFailed\"))}finally{xseBusy.current=false;c(!1)}})"
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "native add-only Snell switch",
+      "anchor": "Q.jsx(Yy,{children:Q.jsx(oZt,{checked:e.value,onCheckedChange:e.onChange})})]})})]}),Q.jsxs(ftt,{className:\"flex flex-row items-center justify-end gap-3 border-t bg-muted/20 px-6 py-4 sm:space-x-0\"",
+      "replace": "Q.jsx(Yy,{children:Q.jsx(oZt,{checked:e.value,onCheckedChange:e.onChange})})]})}),\"add\"===i&&Q.jsx(XseRc2InstallFields,{enabled:xseEnabled,onEnabled:xseSetEnabled,locked:xseOnly,options:xseOptions,onOptions:xseSetOptions,busy:l})]}),Q.jsxs(ftt,{className:\"flex flex-row items-center justify-end gap-3 border-t bg-muted/20 px-6 py-4 sm:space-x-0\""
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "sequential independent credential dialog",
+      "anchor": "Q.jsx(e3t,{token:d,installCommand:h,onClose:()=>{u(null),g(null)}})]})}function i3t(",
+      "replace": "Q.jsx(e3t,{token:d,installCommand:h,onClose:()=>{u(null),g(null)}}),Q.jsx(XseRc2CredentialDialog,{credential:d?null:xseCredential,onClose:()=>xseSetCredential(null)})]})}function i3t("
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "native add form marker",
+      "anchor": "children:t||Q.jsxs(Lf,{variant:\"outline\",size:\"sm\",className:\"space-x-2\",children:[Q.jsx(YXt,{icon:\"ion:add\"}),Q.jsx(\"span\",{children:r(\"form.add\")})]})}),Q.jsxs(ptt,{className:\"max-w-md gap-0 overflow-hidden p-0 sm:rounded-2xl\",children:[Q.jsxs(mtt,{className:\"border-b bg-muted/20 px-6 pb-4 pt-6\",children:[Q.jsx(_tt,{className:\"font-mono text-lg tracking-tight\",children:r(\"edit\"===i?\"form.edit\":\"form.create\")}),Q.jsx(vtt,{className:\"font-mono text-xs opacity-70\",children:r(\"edit\"===i?\"form.editDescription\":\"form.createDescription\")})]}),Q.jsx(zy,{...s,children:Q.jsxs(\"form\",{\"data-xse-native-machine-form\":\"true\"",
+      "replace": "children:t||Q.jsxs(Lf,{\"data-xse-native-machine-add\":\"true\",variant:\"outline\",size:\"sm\",className:\"space-x-2\",children:[Q.jsx(YXt,{icon:\"ion:add\"}),Q.jsx(\"span\",{children:r(\"form.add\")})]})}),Q.jsxs(ptt,{className:\"max-w-md gap-0 overflow-hidden p-0 sm:rounded-2xl\",children:[Q.jsxs(mtt,{className:\"border-b bg-muted/20 px-6 pb-4 pt-6\",children:[Q.jsx(_tt,{className:\"font-mono text-lg tracking-tight\",children:r(\"edit\"===i?\"form.edit\":\"form.create\")}),Q.jsx(vtt,{className:\"font-mono text-xs opacity-70\",children:r(\"edit\"===i?\"form.editDescription\":\"form.createDescription\")})]}),Q.jsx(zy,{...s,children:Q.jsxs(\"form\",{\"data-xse-native-machine-form\":\"true\""
+    }
+  ]
+}

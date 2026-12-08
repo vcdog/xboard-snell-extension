@@ -8,9 +8,28 @@ const root=path.resolve(process.argv[2]);
 const origin='https://cloud-test.ijeko.com',admin='/api/v2/xse-ci-admin';
 const token='Bearer synthetic-ui-admin',now=Math.floor(Date.now()/1000);
 const machines=[{id:14,name:'SG-server-01',notes:'Native fixture',is_active:true,last_seen_at:now,servers_count:3,load_status:{cpu:1,mem:{used:100,total:1000},disk:{used:200,total:1000},net:{in_speed:0,out_speed:0},updated_at:now}}];
+machines.push(
+    {id:15,name:'ordinary-only-fixture',notes:'Native only',is_active:true,last_seen_at:now,servers_count:4,load_status:null},
+    {id:16,name:'snell-zero-fixture',notes:'Zero nodes',is_active:true,last_seen_at:now,servers_count:0,load_status:null}
+);
 const scopes=[{id:3,name:'SG Snell',kind:'machine',native_machine_id:14,enabled:true,machine_admission_enabled:true,last_seen:now}];
 const nodes=[{node_id:53,name:'sg-snell-02',native_machine_id:14,scope_id:3,host:'example.invalid',port:43311,version:6,mode:'default',rate:'1.00',group_ids:[3],state:'enabled',network_mode:true,network_ready:true,published:true,publication_enabled:true,revision:1,last_snapshot_at:now,traffic_upload:'100',traffic_download:'200',runtime:{online_users:1,connections:2,observed_at:now,metrics:{kernel_status:true}}}];
 const state={machine_id:14,machine_active:true,native_last_seen_at:now,snell_enabled:true,admission_available:true,scope_id:3,snell_last_seen_at:now,snell_runtime_status:'online',maintenance:null,nodes:[{id:53,name:nodes[0].name}]};
+const syntheticSnellToken='c'.repeat(64);
+const catalog=[
+    {...state,snell_nodes_count:1,snell_load:{cpu_basis_points:2300,mem_used:100,mem_total:1000,disk_used:200,disk_total:1000,observed_at:now}},
+    {machine_id:15,machine_active:true,snell_enabled:false,scope_id:null,snell_nodes_count:0,snell_last_seen_at:0,snell_runtime_status:'not_configured',snell_load:null},
+    {machine_id:16,machine_active:true,snell_enabled:true,scope_id:6,snell_nodes_count:0,snell_last_seen_at:0,snell_runtime_status:'never_seen',snell_load:null}
+];
+scopes.push({id:6,name:'zero fixture',kind:'machine',native_machine_id:16,enabled:true,machine_admission_enabled:true,last_seen:0});
+const writes=[];
+function enableFixture(id){
+    const item=catalog.find(row=>row.machine_id===id);
+    if(!item||!item.machine_active)throw Error('fixture identity unavailable');
+    item.snell_enabled=true;item.scope_id=id+100;item.snell_runtime_status='never_seen';
+    scopes.push({id:item.scope_id,name:'enabled fixture',kind:'machine',native_machine_id:id,enabled:true,machine_admission_enabled:true,last_seen:0});
+    return {...item,token:syntheticSnellToken};
+}
 const staticDir=path.join(root,'public/assets/admin/assets');
 const patched=fs.readdirSync(staticDir).find(x=>x.startsWith('index-xse-rc2-')&&x.endsWith('.js'));
 assert.ok(patched);
@@ -57,15 +76,30 @@ async function main(){
             if(!u.pathname.startsWith('/api/v2/'))return route.abort();
             const p=u.pathname;calls.push({p,method:req.method(),query:u.search});
             if(req.headers().authorization!==token)return route.fulfill({status:401,json:{message:'unauthorized'}});
-            if(req.method()!=='GET')return route.fulfill({status:403,json:{message:'writes denied in fixture'}});
             const ok=data=>route.fulfill({json:{status:'success',data}});
             const json=data=>route.fulfill({json:data});
+            if(req.method()!=='GET'){
+                const body=req.postDataJSON();
+                writes.push({p,body});
+                if(req.method()==='POST'&&p===admin+'/server/machine/save'&&['plain-native-ci','new-snell-ci'].includes(body.name)&&!body.id&&body.is_active===true){
+                    const id=body.name==='plain-native-ci'?18:19;
+                    if(machines.some(m=>m.id===id))return route.fulfill({status:409,json:{message:'duplicate fixture creation'}});
+                    machines.push({id,name:body.name,notes:body.notes||'',is_active:true,last_seen_at:0,servers_count:0,load_status:null});
+                    catalog.push({machine_id:id,machine_active:true,snell_enabled:false,scope_id:null,snell_nodes_count:0,snell_last_seen_at:0,snell_runtime_status:'not_configured',snell_load:null});
+                    const snell=body.snell_enabled===true?enableFixture(id):null;
+                    return ok({id,token:'synthetic-native-'+id,install_command:'synthetic native install '+id,...(snell?{snell}:{})});
+                }
+                if(req.method()==='POST'&&p===admin+'/snell/product/machine/capability'&&body.machine_id===15&&body.snell_enabled===true)
+                    return json(enableFixture(15));
+                return route.fulfill({status:403,json:{message:'unexpected mutation denied in fixture'}});
+            }
             if(p===admin+'/snell/product/context'){
                 const kind=u.searchParams.get('kind');
                 return json({items:kind==='group'?[{id:3,name:'UAT'}]:kind==='machine'?machines:scopes,next_after:null});
             }
             if(p===admin+'/snell/product/index')return json({nodes,next_after:null});
             if(p===admin+'/snell/product/machine/status')return json(state);
+            if(p===admin+'/snell/product/machine/catalog')return json({items:catalog,next_after:null});
             if(p===admin+'/snell/native/monthly')return json({upload:123,download:456});
             if(p===admin+'/snell/native/reconciliation/pending')return json([]);
             if(p===admin+'/server/machine/fetch')return ok(machines);
@@ -84,11 +118,69 @@ async function main(){
         const machineRow=page.getByRole('row').filter({hasText:'SG-server-01'});
         await machineRow.getByText('3',{exact:true}).first().waitFor({timeout:30000});
         assert.equal(await page.getByRole('button',{name:'Snell 扩展部署',exact:true}).count(),0);
+        const nativeAdd=page.locator('[data-xse-native-machine-add="true"]');
+        await nativeAdd.click();
+        let nativeForm=page.locator('[data-xse-native-machine-form="true"]');
+        let snellSwitch=nativeForm.locator('[data-xse-snell-switch="true"]');
+        await snellSwitch.waitFor();
+        assert.equal(await snellSwitch.getAttribute('aria-checked'),'false');
+        await snellSwitch.click();
+        assert.equal(await snellSwitch.getAttribute('aria-checked'),'true');
+        await nativeForm.locator('[name="xse_ip"]').waitFor();
+        await snellSwitch.click();
+        await nativeForm.locator('[name="xse_ip"]').waitFor({state:'detached'});
+        await nativeForm.locator('input[name="name"]').fill('plain-native-ci');
+        await nativeForm.locator('input[name="name"]').press('Tab');
+        await nativeForm.locator('button[type="submit"]').click();
+        await page.getByText('synthetic-native-18',{exact:true}).waitFor();
+        await page.keyboard.press('Escape');
+        await page.getByText('synthetic-native-18',{exact:true}).waitFor({state:'hidden'});
+        assert.equal(writes.length,1);
+        assert.equal(Object.hasOwn(writes[0].body,'snell_enabled'),false);
         await menu.click();
         await page.locator('#xse-product-content').waitFor({state:'visible'});
         assert.equal(await page.locator('#xse-product-dialog').evaluate(d=>d.matches(':modal')),false);
         assert.equal(await menu.getAttribute('aria-current'),'page');
         assert.equal(await page.locator('[data-xse-tab]').count(),5);
+        const serverHost=page.locator('#xse-rc2-native-server-host');
+        const snellRow=serverHost.getByRole('row').filter({hasText:'SG-server-01'});
+        await snellRow.getByText('1',{exact:true}).first().waitFor({timeout:30000});
+        await serverHost.getByRole('row').filter({hasText:'snell-zero-fixture'}).getByText('0',{exact:true}).first().waitFor();
+        assert.equal(await serverHost.getByText('ordinary-only-fixture',{exact:true}).count(),0);
+        assert.equal(await serverHost.getByText('plain-native-ci',{exact:true}).count(),0);
+        assert.equal(await serverHost.locator('button.text-destructive').count(),0);
+        assert.equal(await page.locator('[data-xse-legacy-server-dom]').isVisible(),false);
+        await serverHost.locator('[data-xse-native-machine-add="true"]').click();
+        nativeForm=page.locator('[data-xse-native-machine-form="true"]');
+        snellSwitch=nativeForm.locator('[data-xse-snell-switch="true"]');
+        await snellSwitch.waitFor();
+        assert.equal(await snellSwitch.getAttribute('aria-checked'),'true');
+        assert.equal(await snellSwitch.isDisabled(),true);
+        await nativeForm.locator('input[name="name"]').fill('new-snell-ci');
+        await nativeForm.locator('input[name="name"]').press('Tab');
+        await nativeForm.locator('button[type="submit"]').click();
+        await page.getByText('synthetic-native-19',{exact:true}).waitFor();
+        await page.keyboard.press('Escape');
+        const command=page.getByRole('textbox',{name:'Snell 安装命令',exact:true});
+        await command.waitFor({timeout:15000});
+        assert.match(await command.inputValue(),/--scope-id 119 --machine-id 19/);
+        assert.match(await command.inputValue(),/--candidate-tag 'm6\.9-uat-r5-rc1'/);
+        await page.getByRole('button',{name:'关闭并清除凭证'}).click();
+        await command.waitFor({state:'detached'});
+        await serverHost.getByText('new-snell-ci',{exact:true}).waitFor();
+        await serverHost.getByRole('button',{name:'启用已有服务器'}).click();
+        await page.getByRole('combobox',{name:'已有原生服务器'}).selectOption('15');
+        await page.getByRole('button',{name:'确认启用 Snell'}).click();
+        await command.waitFor();
+        assert.match(await command.inputValue(),/--scope-id 115 --machine-id 15/);
+        await page.getByRole('button',{name:'关闭并清除凭证'}).click();
+        await command.waitFor({state:'detached'});
+        await serverHost.getByText('ordinary-only-fixture',{exact:true}).waitFor();
+        assert.equal(writes.length,3);
+        assert.equal(writes[1].body.snell_enabled,true);
+        assert.deepEqual(writes[2].body,{machine_id:15,snell_enabled:true});
+        assert.equal(machines.filter(m=>m.id===15).length,1);
+        assert.equal(await page.locator('body').getByText(syntheticSnellToken,{exact:true}).count(),0);
         await page.locator('[data-xse-tab="nodes"]').click();
         await page.locator('#xse-product-rows').getByText('53 · sg-snell-02').waitFor();
         await page.locator('[data-xse-tab="monitor"]').click();
@@ -162,9 +254,10 @@ async function main(){
         await page.goto(origin+'/admin?rc1=1#/server/machine');
         await page.locator('#xse-product-open').waitFor({state:'visible',timeout:30000});
         assert.equal(await page.locator('a[href="#/server/snell"]').count(),0);
-        assert.equal(calls.filter(c=>c.method!=='GET').length,0);
+        assert.equal(calls.filter(c=>c.method!=='GET').length,3);
+        assert.equal(writes.length,3);
         assert.deepEqual(errors,[]);
-        console.log('PASS actual React sidebar, route, tabs, read-only API, Machine context, dark/mobile and original RC1 rollback fixture');
+        console.log('PASS actual React sidebar, native add form and Snell-only list, same-SID capability, credential clearing, tabs, read-only API, Machine context, dark/mobile and RC1 fallback');
     }catch(e){
         console.error('Synthetic failure state',JSON.stringify({url:page.url(),errors,calls:calls.slice(-20),ui:await page.evaluate(()=>({notice:document.querySelector('#xse-product-notice')?.textContent,open:document.querySelector('#xse-product-dialog')?.open,contentHidden:document.querySelector('#xse-product-content')?.hidden,body:document.body.innerText.slice(0,1600)})).catch(()=>null)}));
         throw e;

@@ -14,6 +14,7 @@
         for(const b of all('[data-xse-tab]')){const active=b.dataset.xseTab===name;b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;}
         for(const p of all('[data-xse-panel]'))p.hidden=p.dataset.xsePanel!==name;
         $('advanced').open=true;
+        dialog.dispatchEvent(new CustomEvent('xse-rc2-tab',{detail:name}));
     }
     for(const b of all('[data-xse-tab]'))b.addEventListener('click',()=>selectTab(b.dataset.xseTab));
     $('tabs').addEventListener('keydown',e=>{

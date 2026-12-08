@@ -21,19 +21,23 @@
       "id": "003",
       "name": "server-form",
       "requires": [
-        "001"
+        "001",
+        "012"
       ],
-      "state": "planned"
+      "state": "active",
+      "file": "003-server-form/patch.json"
     },
     {
       "id": "004",
       "name": "server-list",
       "requires": [
-        "001",
         "002",
-        "003"
+        "003",
+        "012",
+        "013"
       ],
-      "state": "planned"
+      "state": "active",
+      "file": "004-server-list/patch.json"
     },
     {
       "id": "005",

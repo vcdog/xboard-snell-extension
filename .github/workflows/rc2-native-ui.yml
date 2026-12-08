@@ -25,11 +25,11 @@ jobs:
           ref: ef5f43da335092cbff8fdf0ad7ff9b4d92d7d0d7
           path: upstream-admin-dist
           persist-credentials: false
-      - name: Checkout last accepted P03 overlay for migration parity
+      - name: Checkout last accepted UI-05 overlay for migration parity
         uses: actions/checkout@v4
         with:
-          ref: fbfd96f5777ae840e60a5ec702e8882ba89c3f4c
-          path: rc2-p03-baseline
+          ref: e189a872b0452ec523f4130b0e3f37ae033a3459
+          path: rc2-ui05-baseline
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -42,9 +42,9 @@ jobs:
           python3 ui/patches/registry.py --plan
       - name: Actual pinned bundle and rollback preflight
         run: |
-          export XSE_RC2_BASELINE_BUILD="$GITHUB_WORKSPACE/rc2-p03-baseline/ui/rc2/build.py"
+          export XSE_RC2_BASELINE_BUILD="$GITHUB_WORKSPACE/rc2-ui05-baseline/ui/rc2/build.py"
           python3 ui/rc2/verify.py upstream-ui-source upstream-admin-dist "$RUNNER_TEMP/xse-rc2-root"
-          node --test panel/tests/product_ui_test.cjs
+          node --test panel/tests/product_ui_test.cjs ui/patches/004-server-list/test_list.cjs
       - name: Install pinned Playwright
         run: |
           npm install --prefix "$RUNNER_TEMP/xse-rc2-browser" --no-save --no-package-lock --ignore-scripts playwright@1.51.1
