@@ -23,6 +23,9 @@ const catalog=[
 ];
 scopes.push({id:6,name:'zero fixture',kind:'machine',native_machine_id:16,enabled:true,machine_admission_enabled:true,last_seen:0});
 const writes=[];
+const nodeWrites=[];
+const nativeNodes=[{id:101,type:'vless',name:'native-node-ci',rate:'1.00',group_ids:['3'],host:'native.example.invalid',port:443,server_port:443,parent_id:'0',route_ids:[],custom_outbounds:[],custom_routes:[],protocol_settings:{},machine_id:14,show:true,enabled:true,transfer_enable:0,rate_time_enable:false,rate_time_ranges:[],tags:[]}];
+let snellCreated=null;
 function enableFixture(id){
     const item=catalog.find(row=>row.machine_id===id);
     if(!item||!item.machine_active)throw Error('fixture identity unavailable');
@@ -81,6 +84,14 @@ async function main(){
             if(req.method()!=='GET'){
                 const body=req.postDataJSON();
                 writes.push({p,body});
+                if(p.includes('/server/manage')||p.includes('/snell/product/create')||p.includes('/snell/product/edit')||p.includes('/snell/product/metadata')||p.includes('/snell/product/transport/draft'))nodeWrites.push({p,body});
+                if(req.method()==='POST'&&p===admin+'/snell/product/create'){
+                    assert.equal(body.scope_id,3);assert.equal(body.port,body.server_port??body.port);
+                    snellCreated={node_id:201,scope_id:body.scope_id,revision:1,state:'draft',native_machine_id:14,host:body.host,port:body.port,public_port:String(body.port),version:body.version,mode:body.mode,network_mode:true,shadowtls_available:true,shadowtls:{enabled:false}};
+                    return json({node_id:201,revision:1,state:'draft'});
+                }
+                if(req.method()==='POST'&&p===admin+'/server/manage/save'&&body.name==='native-node-ci')
+                    return ok({id:101});
                 if(req.method()==='POST'&&p===admin+'/server/machine/save'&&['plain-native-ci','new-snell-ci'].includes(body.name)&&!body.id&&body.is_active===true){
                     const id=body.name==='plain-native-ci'?18:19;
                     if(machines.some(m=>m.id===id))return route.fulfill({status:409,json:{message:'duplicate fixture creation'}});
@@ -98,6 +109,8 @@ async function main(){
                 return json({items:kind==='group'?[{id:3,name:'UAT'}]:kind==='machine'?machines:scopes,next_after:null});
             }
             if(p===admin+'/snell/product/index')return json({nodes,next_after:null});
+            if(p===admin+'/server/manage/getNodes')return ok(nativeNodes);
+            if(p===admin+'/server/group/fetch')return ok([{id:3,name:'UAT'}]);
             if(p===admin+'/snell/product/machine/status')return json(state);
             if(p===admin+'/snell/product/machine/catalog')return json({items:catalog,next_after:null});
             if(p===admin+'/snell/native/monthly')return json({upload:123,download:456});
@@ -151,6 +164,56 @@ async function main(){
         await page.getByText('synthetic-native-18',{exact:true}).waitFor({state:'hidden'});
         assert.equal(writes.length,1);
         assert.equal(Object.hasOwn(writes[0].body,'snell_enabled'),false);
+        // UI-07: the native node form keeps ordinary qL creation unchanged and
+        // routes an explicitly selected Snell node to the product endpoint.
+        await page.goto(origin+'/admin#/server/manage');
+        const contextReadsBeforeNative=calls.filter(c=>c.p===admin+'/snell/product/context').length;
+        await page.getByRole('button',{name:/add node|新增节点|添加节点/i}).first().click();
+        let nodeForm=page.locator('[data-xse-native-node-dialog="true"]');
+        await nodeForm.waitFor({state:'visible',timeout:15000});
+        let protocol=nodeForm.locator('[data-xse-node-protocol="true"]');
+        await protocol.click();
+        await page.getByRole('option',{name:'VLess',exact:true}).click();
+        await nodeForm.locator('[name="name"]').fill('native-node-ci');
+        await nodeForm.locator('[name="host"]').fill('native.example.invalid');
+        await nodeForm.locator('[name="port"]').fill('443');
+        await nodeForm.locator('[name="server_port"]').fill('443');
+        await nodeForm.locator('[data-xse-node-submit="true"]').click();
+        await nodeForm.waitFor({state:'hidden'});
+        const nativeNodeSaveCount=nodeWrites.filter(x=>x.p===admin+'/server/manage/save').length;
+        assert.equal(nativeNodeSaveCount,1);assert.equal(nodeWrites.filter(x=>x.p===admin+'/snell/product/create').length,0);
+        assert.equal(calls.filter(c=>c.p===admin+'/snell/product/context').length,contextReadsBeforeNative,'ordinary form must not read Snell resources');
+        assert.equal(nodeWrites.find(x=>x.p===admin+'/server/manage/save').body.name,'native-node-ci');
+        await page.getByRole('button',{name:/add node|新增节点|添加节点/i}).first().click();
+        nodeForm=page.locator('[data-xse-native-node-dialog="true"]');
+        await nodeForm.waitFor({state:'visible',timeout:15000});
+        protocol=nodeForm.locator('[data-xse-node-protocol="true"]');
+        await protocol.click();
+        await page.getByRole('option',{name:'Snell',exact:true}).click();
+        await page.getByText('Snell 版本',{exact:true}).waitFor();
+        await nodeForm.locator('[data-xse-snell-version="true"]').click();
+        assert.equal(await page.getByRole('option',{name:'V5',exact:true}).count(),1);
+        assert.equal(await page.getByRole('option',{name:'V6',exact:true}).count(),1);
+        assert.equal(await page.getByRole('option',{name:'V4',exact:true}).count(),0);
+        await page.getByRole('option',{name:'V6',exact:true}).click();
+        const machineSelect=nodeForm.locator('[data-xse-node-machine-select="true"]');
+        await machineSelect.waitFor();
+        await machineSelect.click();
+        assert.equal(await page.getByRole('option',{name:/SG-server-01/}).count(),1);
+        assert.equal(await page.getByRole('option',{name:/ordinary-only-fixture/}).count(),0);
+        await page.getByRole('option',{name:/SG-server-01/}).click();
+        await nodeForm.locator('[data-xse-node-groups="true"]').click();
+        await page.getByText('UAT',{exact:true}).last().click();
+        await nodeForm.locator('[name="name"]').fill('snell-node-ci');
+        await nodeForm.locator('[name="host"]').fill('snell.example.invalid');
+        await nodeForm.locator('[name="port"]').fill('43311');
+        await nodeForm.locator('[name="server_port"]').fill('43311');
+        await nodeForm.getByRole('button',{name:/submit|保存|提交/i}).last().click();
+        await page.waitForTimeout(500);
+        assert.equal(nodeWrites.filter(x=>x.p===admin+'/snell/product/create').length,1);
+        assert.equal(nodeWrites.filter(x=>x.p===admin+'/server/manage/save').length,nativeNodeSaveCount,'Snell must never use native qL');
+        assert.deepEqual(nodeWrites.find(x=>x.p===admin+'/snell/product/create').body,{scope_id:3,name:'snell-node-ci',rate:'1',group_ids:[3],version:6,mode:'default',
+            code:null,tags:[],transfer_enable:'0',rate_time_enable:false,rate_time_ranges:[],host:'snell.example.invalid',port:43311,network_mode:true,ingress_preview:false});
         await menu.click();
         await page.locator('#xse-product-content').waitFor({state:'visible'});
         assert.equal(await page.locator('#xse-product-dialog').evaluate(d=>d.matches(':modal')),false);
@@ -190,9 +253,10 @@ async function main(){
         await page.getByRole('button',{name:'关闭并清除凭证'}).click();
         await command.waitFor({state:'detached'});
         await serverHost.getByText('ordinary-only-fixture',{exact:true}).waitFor();
-        assert.equal(writes.length,3);
-        assert.equal(writes[1].body.snell_enabled,true);
-        assert.deepEqual(writes[2].body,{machine_id:15,snell_enabled:true});
+        const machineWrites=writes.filter(x=>x.p===admin+'/server/machine/save'||x.p===admin+'/snell/product/machine/capability');
+        assert.equal(machineWrites.length,3);
+        assert.equal(machineWrites.find(x=>x.body.name==='new-snell-ci').body.snell_enabled,true);
+        assert.deepEqual(machineWrites.find(x=>x.p===admin+'/snell/product/machine/capability').body,{machine_id:15,snell_enabled:true});
         assert.equal(machines.filter(m=>m.id===15).length,1);
         assert.equal(await page.locator('body').getByText(syntheticSnellToken,{exact:true}).count(),0);
         await page.locator('[data-xse-tab="nodes"]').click();
@@ -268,10 +332,10 @@ async function main(){
         await page.goto(origin+'/admin?rc1=1#/server/machine');
         await page.locator('#xse-product-open').waitFor({state:'visible',timeout:30000});
         assert.equal(await page.locator('a[href="#/server/snell"]').count(),0);
-        assert.equal(calls.filter(c=>c.method!=='GET').length,3);
-        assert.equal(writes.length,3);
+        assert.equal(calls.filter(c=>c.method!=='GET').length,5);
+        assert.equal(writes.length,5);
         assert.deepEqual(errors,[]);
-        console.log('PASS actual React sidebar, native add form and Snell-only list, same-SID capability, credential clearing, tabs, read-only API, Machine context, dark/mobile and RC1 fallback');
+        console.log('PASS actual React sidebar, server form, ordinary/Snell node form split, Snell-only list, same-SID capability, credential clearing, tabs, Machine context, dark/mobile and RC1 fallback');
     }catch(e){
         console.error('Synthetic failure state',JSON.stringify({url:page.url(),errors,calls:calls.slice(-20),ui:await page.evaluate(()=>({notice:document.querySelector('#xse-product-notice')?.textContent,open:document.querySelector('#xse-product-dialog')?.open,contentHidden:document.querySelector('#xse-product-content')?.hidden,body:document.body.innerText.slice(0,1600)})).catch(()=>null)}));
         throw e;

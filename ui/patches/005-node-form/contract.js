@@ -134,3 +134,4 @@ function XseRc2NodeContract(){
     return {eligible,create,editDraft,metadata,transport,route,gibToBytes};
 }
 if(typeof module!=='undefined'&&module.exports)module.exports=XseRc2NodeContract;
+if(typeof globalThis!=='undefined')globalThis.XseRc2NodeContract=XseRc2NodeContract;

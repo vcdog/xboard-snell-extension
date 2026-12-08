@@ -9,9 +9,9 @@
 3. 只获取当前补丁、相关函数、测试和必要后端契约。不要完整输出 bundle、重复全部 CI 日志或加载全量历史会话。失败日志优先提取失败步骤、错误、最小相关上下文。
 
 ## 当前交接
-上一已验收代码基线 e189a87（UI-05 两项 CI 成功）。P04.2/UI-06+11 的 003/004 复用 n3t/TT 与 F3t 原生页面，普通创建不发送 snell_enabled，已有 SID 走 capability，凭证仅内存保留。F2 `6b42efe`：[build #48008904511](https://github.com/vcdog/xboard-snell-extension/actions/runs/48008904511) 通过，[native UI #48008904455](https://github.com/vcdog/xboard-snell-extension/actions/runs/48008904455) 失败（browser.cjs:133 开关状态超时、弹窗仍打开、无 pageerror/写请求）。F3 仅把 Snell 状态/选项重置移至关闭→打开事件，保留 F2 可访问按钮、原有表单提交及浏览器断言；新增 003/test_form.cjs 并接入既有非浏览器单测步骤。真实事件失效根因未完全证实。按用户要求暂停浏览器测试，本提交 [skip ci]，不宣称 exact-commit CI 或 UAT 通过。恢复浏览器验收后先核查 F3，再推进 UI-07+08+10（005/006/007）；不直接操作 UAT。
+P04.2-F3 已定位并修复：空必填字段在开关点击期间触发 blur 校验，错误文本插入造成按钮在 pointerdown/up 之间移动，React onClick 丢失；003 现在仅对鼠标左键 pointer-down capture 调用 preventDefault，实际切换仍由 click 完成，键盘与触摸不变。本地锁定 bundle Chromium 已通过。
 
-P04.3.1 / UI-07：005 已新增锁定原生 v5t 表单锚点预检与纯函数写请求契约，实际锁定 bundle 的 9 个锚点均唯一且表单内锚点位于 v5t 边界；21 组 JS 契约检查通过。普通 qL 与 Snell product 接口分流；仅启用的 Machine Scope；仅 v5/v6（后端 create/edit 明确拒绝 v4）；未使用草稿 /edit，已使用节点仅显式 /metadata，Shadow-TLS 走独立 /transport/draft；不隐式创建、激活或发布。005 仍为 planned，未注入原生页面。下一步 P04.3.2 原生字段、资源桥接及提交接线，之后激活并做非浏览器锁定产物回归。F3 浏览器失败证据保留、暂停浏览器测试；本提交 [skip ci]，不宣称 CI/UAT 通过。
+P04.3.1–3 / UI-07：005 已激活。v5t 原生弹窗增加 Snell 类型、V5/V6 字段、仅合格 Machine Scope 的服务器选择及独立资源桥。普通协议保持原 qL 载荷且不读取 Snell API；Snell 新增只走 `/create`，未使用草稿走 revision-checked `/edit`，Shadow-TLS 变化随后走 `/transport/draft`，enabled/stopped 仅走 `/metadata`，跨原生/Snell 转换被阻断，不隐式激活或发布。19 项 registry、9 项 transaction、23 项 Node 测试、9 个锁定锚点和真实 Chromium 本地通过；完整 verify 已运行到 PHP 步骤，本机无 PHP，exact-commit CI 尚未运行，不宣称 CI/UAT 通过。下一步按 P04.4.1/4.2 开发 006，再按 P04.5.1/5.2 开发 007；禁止提前进入 UAT。
 
 ## 操作边界
 - 原生主体、单一左侧入口（路由管理下方）、五模块、上下文集成；原生组件尽量复用。

@@ -1,0 +1,93 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+require('./contract.js');
+const form=require('./node-form.js');
+
+const context={
+    machines:[{id:7,name:'M7',is_active:true},{id:8,name:'M8',is_active:true}],
+    scopes:[{id:13,kind:'machine',native_machine_id:7,enabled:true,machine_admission_enabled:true},
+        {id:14,kind:'machine',native_machine_id:8,enabled:true,machine_admission_enabled:false}]
+};
+const values={id:null,machine_id:7,name:'Snell test',host:'node.example.com',port:'43311',server_port:'43311',
+    rate:'1.25',group_ids:['3'],tags:['uat'],code:'',transfer_enable_gb:'1',rate_time_enable:false,
+    rate_time_ranges:[],parent_id:'0',route_ids:[],custom_outbounds:[],custom_routes:[],ips:[],excludes:[],
+    listen_address:'',protocol_settings:{version:'6',mode:'default',shadowtls_enabled:false,sni:'',handshake_port:''}};
+const row={node_id:53,scope_id:13,revision:4,state:'draft',native_machine_id:7,name:values.name,
+    host:values.host,port:43311,public_port:'43311',version:6,mode:'default',rate:'1.25',group_ids:[3],
+    tags:['uat'],code:null,transfer_enable:'1073741824',rate_time_enable:false,rate_time_ranges:[],
+    network_mode:true,shadowtls_available:true,shadowtls:{enabled:false,handshake_port:null,sni:null}};
+
+function harness(raw){
+    const events={native:[],snell:[],success:[],error:[],closed:0,refetched:0,refreshed:0};
+    global.gE={success:m=>events.success.push(m),error:m=>events.error.push(m)};
+    global.qL=async payload=>{events.native.push(payload);return {data:{id:91}}};
+    global.window={__xseRc2NodeContext:context,xseRc2NodeRequest:async(path,data)=>{
+        events.snell.push({path,data});
+        const revision=path==='/create'?1:(events.snell.length+4);
+        return {node_id:path==='/create'?77:53,revision,state:path==='/metadata'?undefined:'draft',...(path==='/metadata'?{metadata_only:true}:{})};
+    },xseRc2RefreshNodeResources:()=>events.refreshed++};
+    const api={...raw,__xseBusy:false,getValues(){return raw}};
+    const args={form:api,close:()=>events.closed++,refetch:()=>events.refetched++,translate:k=>k};
+    return {events,args};
+}
+
+test('managed row normalization is lossless enough for revision-checked editing',()=>{
+    const normalized=form.XseRc2NormalizeNodeEditing({...row,shadowtls:{enabled:true,handshake_port:443,sni:'tls.example.com'}});
+    assert.equal(normalized.id,53);assert.equal(normalized.type,'snell');assert.equal(normalized.machine_id,7);
+    assert.deepEqual(normalized.group_ids,['3']);assert.equal(normalized.port,'43311');assert.equal(normalized.server_port,'43311');
+    assert.deepEqual(normalized.protocol_settings,{id:53,xse_state:'draft',version:'6',mode:'default',shadowtls_enabled:true,handshake_port:'443',sni:'tls.example.com'});
+    assert.equal(form.XseRc2TransferGiB(normalized,'1073741824'),'1');
+    assert.equal(form.XseRc2TransferGiB(normalized,'536870912'),'0.5');
+});
+
+test('ordinary save preserves qL payload and never calls Snell',async()=>{
+    const raw={...values,type:undefined,protocol_settings:{method:'aes-128-gcm'}};
+    const {events,args}=harness(raw);
+    await form.XseRc2NodeSubmit({...args,serverType:'shadowsocks',editing:null});
+    assert.equal(events.snell.length,0);assert.equal(events.native.length,1);
+    assert.deepEqual(events.native[0],(()=>{const {transfer_enable_gb:_,...rest}=raw;return {...rest,type:'shadowsocks',transfer_enable:1073741824}})());
+    assert.equal(events.closed,1);assert.equal(events.refetched,1);assert.deepEqual(events.error,[]);
+    const invalid={...raw,transfer_enable_gb:'not-a-number'};
+    const second=harness(invalid);
+    await form.XseRc2NodeSubmit({...second.args,serverType:'shadowsocks',editing:null});
+    assert.equal(second.events.native[0].transfer_enable,0,'ordinary conversion must retain the original parseFloat fallback');
+    assert.deepEqual(second.events.error,[]);
+});
+
+test('Snell create uses only /create with exact planned payload',async()=>{
+    const {events,args}=harness(values);
+    await form.XseRc2NodeSubmit({...args,serverType:'snell',editing:null});
+    assert.equal(events.native.length,0);assert.equal(events.snell.length,1);assert.equal(events.snell[0].path,'/create');
+    assert.deepEqual(events.snell[0].data,{scope_id:13,name:'Snell test',rate:'1.25',group_ids:[3],version:6,mode:'default',
+        code:null,tags:['uat'],transfer_enable:'1073741824',rate_time_enable:false,rate_time_ranges:[],
+        host:'node.example.com',port:43311,network_mode:true,ingress_preview:false});
+    assert.equal(events.closed,1);assert.equal(events.refreshed,1);assert.deepEqual(events.error,[]);
+});
+
+test('draft edit sequences revisioned /edit then changed transport',async()=>{
+    const raw={...values,id:53,protocol_settings:{version:'6',mode:'default',id:53,xse_state:'draft',shadowtls_enabled:true,sni:'tls.example.com',handshake_port:'43312'}};
+    const {events,args}=harness(raw);
+    await form.XseRc2NodeSubmit({...args,serverType:'snell',editing:row});
+    assert.deepEqual(events.snell.map(x=>x.path),['/edit','/transport/draft']);
+    assert.equal(events.snell[0].data.revision,4);assert.equal(events.snell[1].data.revision,5);
+    assert.equal(events.snell[1].data.shadowtls_enabled,true);assert.equal(events.snell[1].data.handshake_port,43312);
+    assert.equal(events.native.length,0);assert.deepEqual(events.error,[]);
+});
+
+test('used Snell edit is metadata-only and conversion never reaches qL',async()=>{
+    const used={...row,state:'enabled'};
+    let h=harness({...values,id:53,name:'Renamed',protocol_settings:{version:'6',mode:'default',id:53,xse_state:'enabled',shadowtls_enabled:false}});
+    await form.XseRc2NodeSubmit({...h.args,serverType:'snell',editing:used});
+    assert.deepEqual(h.events.snell.map(x=>x.path),['/metadata']);assert.deepEqual(h.events.snell[0].data,{scope_id:13,node_id:53,revision:4,name:'Renamed',tags:['uat']});
+    h=harness({...values,id:53});
+    await form.XseRc2NodeSubmit({...h.args,serverType:'vless',editing:used});
+    assert.equal(h.events.native.length,0);assert.equal(h.events.snell.length,0);assert.match(h.events.error[0],/禁止跨原生协议与 Snell 转换/);
+});
+
+test('transport comparison and response identity reject unsafe drift',()=>{
+    assert.equal(form.XseRc2TransportChanged({shadowtls_enabled:false},row),false);
+    assert.equal(form.XseRc2TransportChanged({shadowtls_enabled:true,handshake_port:'443',sni:'tls.example.com'},{...row,shadowtls:{enabled:true,handshake_port:443,sni:'tls.example.com'}}),false);
+    assert.equal(form.XseRc2TransportChanged({shadowtls_enabled:true,handshake_port:'444',sni:'tls.example.com'},{...row,shadowtls:{enabled:true,handshake_port:443,sni:'tls.example.com'}}),true);
+    assert.throws(()=>form.XseRc2NodeResponse({node_id:54,revision:5,state:'draft'},row,'draft'),/身份/);
+});

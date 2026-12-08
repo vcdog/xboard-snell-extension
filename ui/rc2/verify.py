@@ -47,11 +47,13 @@ def main():
     finally:p.write_bytes(original[BUNDLE])
     # Verify migrated navigation against the exact previous RC2 substitutions.
     raw=original[BUNDLE].decode('utf-8')
+    subprocess.run(['node',str(BASE.parent/'patches/005-node-form/verify_anchors.cjs'),str(root/BUNDLE)],check=True)
     menu='{id:"route-management",title:"nav:routeManagement",label:"",href:"/server/route",icon:Q.jsx(mf,{size:18})}'
     route='{path:"machine",lazy:async()=>({Component:(await xp(async()=>{const{default:e}=await Promise.resolve().then(()=>B3t);return{default:e}},void 0,import.meta.url)).default})}'
     expected=raw.replace(menu,menu+',{id:"snell-extension",title:"",rawTitle:"Snell 扩展",label:"",href:"/server/snell",icon:Q.jsx(_f,{size:18})}',1).replace(route,route+',{path:"snell",Component:XseRc2Page}',1)
-    assert REGISTRY.plan()==['001','002','012','003','013','004','008','009','010','011']
+    assert REGISTRY.plan()==['001','002','012','003','013','004','005','008','009','010','011']
     assert REGISTRY.plan(['004'])==['001','002','012','003','013','004']
+    assert REGISTRY.plan(['005'])==['001','012','003','005']
     inputs=REGISTRY.read_inputs(root)
     assert REGISTRY.transform(inputs,['001'])[BUNDLE]==expected
     assert REGISTRY.plan(['013'])==['001','012','013']
@@ -90,7 +92,7 @@ def main():
             return {line.split(' ',1)[0]:line.split(' ',1)[1] for line in output.decode().splitlines()
                     if line.startswith((MACHINE+' ',CONFIG+' '))}
         assert stable(before)==stable(after) and len(stable(after))==2
-        print('PASS UI-06/11 preserves UI-05 controller and config')
+        print('PASS UI-06/07/11 preserves UI-05 controller and config')
     result=build(root)
     bundle_rel=next(p for p in result if '/index-xse-rc2-' in p)
     script_rel=next(p for p in result if '/rc2-' in p and p.endswith('/product.js'))
@@ -112,6 +114,7 @@ def main():
     assert result[bundle_rel].count('path:"snell",Component:XseRc2Page')==1
     assert result[bundle_rel].count('Q.jsx(XseRc2MachineCard,')==1
     assert 'function n3t(' in result[bundle_rel] and 'function F3t(' in result[bundle_rel]
+    assert 'function XseRc2NodeSubmit(' in result[bundle_rel] and 'type:"snell"' in result[bundle_rel]
     subprocess.run(['node','--input-type=module','--check'],input=result[bundle_rel],text=True,check=True)
     subprocess.run(['node','--check'],input=result[script_rel],text=True,check=True)
     subprocess.run([sys.executable,str(BASE/'build.py'),str(root),'--apply'],check=True)
