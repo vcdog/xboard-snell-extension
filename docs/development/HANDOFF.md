@@ -45,7 +45,7 @@ P05.2-R2：锁定提交 `2b1e034` 的 [offline candidate #48269936967](https://g
 
 P05.3.1：新增 `scripts/uat-rc2-preflight.py`，复用已有 MariaDB/Redis 只读隔离校验；校验候选文件/锁/来源、实际 RC1 镜像与 journal before 指纹、UAT 身份及挂载冲突。实际 RC1 ID 不同必须停止，不能绕过或直接覆盖；自定义挂载、合并 Compose、备份、部署批准仍为单独门禁。增加独立测试并接入 Validate and build；当前提交 CI 待核查。下一步由运维在真实 UAT 主机执行只读预检，取得结果后才可进入部署，不触碰生产。
 
-P05.3.2-ARM64：候选锁切换为 `linux/arm64`，但应用源码仍精确锁定 `502466e`。构建/Actions 产物和只读预检已改为按锁架构工作，ARM64 交叉构建不替代真实 ARM64 主机验收。先等三项 CI 与 artifact 校验，再只在 `/acdata/dba_tools/Xboard/Xboard_test` 预检和重建测试面板；禁止触碰生产。
+P05.3.2-ARM64 已完成测试部署：`59fcb29` 三项 CI 全绿，artifact 16285744114 / ZIP digest `e406995e...1ce2` 已下载并完成包内校验。真实主机预检确认 runner RC1 ID 与实际 RC1 不同后拒绝直接覆盖；随后严格以实际 RC1 + 锁定 `502466e` 原生构建，journal/recipe/7 个输出 SHA 与 artifact 一致，测试容器运行主机候选 `77fa351...`。Compose、数据卷和 3 个订阅兼容只读挂载保持不变，无迁移/Node/DB/Redis 变更。Chrome 只读验收单一左侧入口、2 台服务器、6 个节点、显隐/标签/资源/操作下拉及零控制台错误；未做真实写操作，`live_uat_verified=false`、`production_ready=false`。18076 是容器 loopback WebSocket 与宿主发布边界的独立待审计项；生产未触碰。
 
 ## 操作边界
 - 原生主体、单一左侧入口（路由管理下方）、五模块、上下文集成；原生组件尽量复用。
