@@ -49,13 +49,15 @@ def main():
     raw=original[BUNDLE].decode('utf-8')
     subprocess.run(['node',str(BASE.parent/'patches/005-node-form/verify_anchors.cjs'),str(root/BUNDLE)],check=True)
     subprocess.run(['node',str(BASE.parent/'patches/006-node-list/verify_anchors.cjs'),str(root/BUNDLE)],check=True)
+    subprocess.run(['node',str(BASE.parent/'patches/007-node-actions/verify_anchors.cjs'),str(root/BUNDLE)],check=True)
     menu='{id:"route-management",title:"nav:routeManagement",label:"",href:"/server/route",icon:Q.jsx(mf,{size:18})}'
     route='{path:"machine",lazy:async()=>({Component:(await xp(async()=>{const{default:e}=await Promise.resolve().then(()=>B3t);return{default:e}},void 0,import.meta.url)).default})}'
     expected=raw.replace(menu,menu+',{id:"snell-extension",title:"",rawTitle:"Snell 扩展",label:"",href:"/server/snell",icon:Q.jsx(_f,{size:18})}',1).replace(route,route+',{path:"snell",Component:XseRc2Page}',1)
-    assert REGISTRY.plan()==['001','002','012','003','013','004','005','006','008','009','010','011']
+    assert REGISTRY.plan()==['001','002','012','003','013','004','005','006','007','008','009','010','011']
     assert REGISTRY.plan(['004'])==['001','002','012','003','013','004']
     assert REGISTRY.plan(['005'])==['001','012','003','005']
     assert REGISTRY.plan(['006'])==['001','002','012','003','013','004','005','006']
+    assert REGISTRY.plan(['007'])==['001','012','003','005','002','013','004','006','007']
     inputs=REGISTRY.read_inputs(root)
     assert REGISTRY.transform(inputs,['001'])[BUNDLE]==expected
     assert REGISTRY.plan(['013'])==['001','012','013']
@@ -121,6 +123,8 @@ def main():
     assert 'window.xseRc2ServerNodeInventory()' in result[bundle_rel]
     assert rc2_view.count('id="xse-rc2-native-node-host"')==1
     assert 'hidden aria-hidden="true" inert data-xse-legacy-node-dom' in rc2_view
+    assert 'function XseRc2NodeActionContract()' in result[bundle_rel]
+    assert 'window.xseRc2NodeActionRequest' in result[script_rel]
     subprocess.run(['node','--input-type=module','--check'],input=result[bundle_rel],text=True,check=True)
     subprocess.run(['node','--check'],input=result[script_rel],text=True,check=True)
     subprocess.run([sys.executable,str(BASE/'build.py'),str(root),'--apply'],check=True)

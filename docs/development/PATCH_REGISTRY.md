@@ -1,6 +1,6 @@
 # 补丁注册表（研发索引）
 
-机器可读注册表：`ui/patches/manifest.json`，输入锁：`ui/patches/upstream.lock`，注册器：`ui/patches/registry.py`。已接入 RC2 构建；001–006、008–013 为 active；007 为 planned。013 继续负责原生详情扩展。
+机器可读注册表：`ui/patches/manifest.json`，输入锁：`ui/patches/upstream.lock`，注册器：`ui/patches/registry.py`。已接入 RC2 构建；001–013 全部为 active。013 继续负责原生详情扩展。
 
 | ID | 任务/作用 | 现有实现或拟定位 | 依赖（拟） | 状态 |
 |---|---|---|---|---|
@@ -10,7 +10,7 @@
 | 004 | UI-11 服务器列表 | 004-server-list/{patch.json,native-list.js,bridge.js,test_list.cjs}；F3t/j3t/HGt/r3t/h3t | 002,003,012,013 | 本地真实 Chromium 通过；exact-commit CI 待跑 |
 | 005 | UI-07 节点表单 | 005-node-form/{patch.json,anchors.json,contract.js,node-form.js,bridge.js,test_contract.cjs,test_form.cjs,verify_anchors.cjs}；v5t/rqt/o5t/qL | 001,003 | P04.3.1–3 已接线并激活；本地锁定产物与 Chromium 通过，CI 待跑 |
 | 006 | UI-10 节点列表 | 006-node-list/{patch.json,anchors.json,native-list.js,bridge.js,test_list.cjs,verify_anchors.cjs}；X5t/Q5t/HGt/Z5t/v5t | 001,004,005,012 | P04.4.1–2 已接线并激活；本地锁定产物与 Chromium 通过，CI 待跑 |
-| 007 | UI-08 节点操作 | 原生行操作与 Snell 安全接口 | 005,006 | 待开发 |
+| 007 | UI-08 节点操作 | 007-node-actions/{patch.json,contract.js,actions.js,bridge.js,test_contract.cjs,verify_anchors.cjs}；原生行操作与 Snell 安全接口 | 005,006 | P04.5.1–2 已接线并激活；本地 Chromium/契约通过，CI/UAT 待跑 |
 | 008 | 运行监控 | 008-monitor/{panel.html,render.js} | 012 | 已迁移，CI 通过 |
 | 009 | 流量与对账 | 009-billing/{patch.json,panel.html,render.js,controller.js} | 012 | 已迁移，CI 通过 |
 | 010 | 配置维护 | 010-maintenance/{panel.html,render.js,controller.js} | 012,013 | 已迁移，CI 通过 |
@@ -26,11 +26,11 @@ P01 已接入注册器；P02.2 增加替换/移除及声明式 JS 片段，构�
 - `python3 -m unittest discover -s ui/patches -p 'test_*.py' -v`：注册器单测。
 - `python3 ui/rc2/build.py <RC1面板目录> --check`：预检，不写文件。
 - `python3 ui/patches/registry.py --check <RC1面板目录> --patch 009`：只读验证单补丁及依赖；可重复 --patch 组合，输出目标和片段 SHA256，不生成可部署页面。
-- `python3 ui/rc2/build.py <RC1面板目录> --apply`：完整 RC2 组合构建；也可显式选择覆盖十二个活动补丁的依赖闭包，不接受缺项组合。
+- `python3 ui/rc2/build.py <RC1面板目录> --apply`：完整 RC2 组合构建；也可显式选择覆盖十三个活动补丁的依赖闭包，不接受缺项组合。
 - `python3 ui/rc2/build.py <RC1面板目录> --status`：读取 `.xse-rc2-ui/journal.json`，校验受管文件与备份；unmanaged 不表示一定为 RC1。
 - `python3 ui/rc2/build.py <RC1面板目录> --rollback`：离线恢复原 config/admin、UI-05 控制器与权限、清除受管新增文件；漂移拒绝，不清除无关文件。重复应用拒绝，异常可通过日志恢复。
 - `python3 -m unittest discover -s ui/rc2 -p 'test_transaction.py' -v`：合成文件故障注入测试。
-- 以上构建/回滚只允许在隔离离线构建目录使用，禁止在运行中的容器执行。十二个活动补丁共同构建，不支持独立热部署；UAT 仍按镜像/开关回滚。
+- 以上构建/回滚只允许在隔离离线构建目录使用，禁止在运行中的容器执行。十三个活动补丁共同构建，不支持独立热部署；UAT 仍按镜像/开关回滚。
 - `ui/rc2/verify.py`、`ui/rc2/browser.cjs`、`.github/workflows/rc2-native-ui.yml`：锁定产物校验、浏览器模拟 API 验收。
 - `deploy/xboard-test/Dockerfile.rc2-ui`、`compose.rc2-ui.yaml`：现有 UAT 构建入口。
 

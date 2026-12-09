@@ -46,7 +46,8 @@ jobs:
           python3 ui/rc2/verify.py upstream-ui-source upstream-admin-dist "$RUNNER_TEMP/xse-rc2-root"
           node ui/patches/005-node-form/verify_anchors.cjs upstream-admin-dist/assets/index-CEIYH7i8.js
           node ui/patches/006-node-list/verify_anchors.cjs upstream-admin-dist/assets/index-CEIYH7i8.js
-          node --test panel/tests/product_ui_test.cjs ui/patches/003-server-form/test_form.cjs ui/patches/004-server-list/test_list.cjs ui/patches/005-node-form/test_contract.cjs ui/patches/005-node-form/test_form.cjs ui/patches/006-node-list/test_list.cjs
+          node ui/patches/007-node-actions/verify_anchors.cjs upstream-admin-dist/assets/index-CEIYH7i8.js
+          node --test panel/tests/product_ui_test.cjs ui/patches/003-server-form/test_form.cjs ui/patches/004-server-list/test_list.cjs ui/patches/005-node-form/test_contract.cjs ui/patches/005-node-form/test_form.cjs ui/patches/006-node-list/test_list.cjs ui/patches/007-node-actions/test_contract.cjs
       - name: Install pinned Playwright
         run: |
           npm install --prefix "$RUNNER_TEMP/xse-rc2-browser" --no-save --no-package-lock --ignore-scripts playwright@1.51.1

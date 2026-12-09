@@ -19,13 +19,13 @@
 | UI-04 原生服务器详情 | 已实现只读卡片；CI 通过 | UAT 上下文跳转 |
 | UI-05 原生服务器节点数 | 002 CI 通过 | 全协议混合计数、退役排除、真实 UAT 对照 |
 | UI-06 原生服务器表单 | 003 F3 本地真实 Chromium 通过 | exact-commit CI；UAT 新建/复用 SID 与独立凭证 |
-| UI-07 原生 Snell 节点表单 | P04.3.1–3 已实现并激活；本地真实 Chromium 通过 | exact-commit CI；待 007 接入编辑入口；UAT |
-| UI-08 原生节点操作融合 | 待开发 | 安全编辑/复制/重置/删除、详情 |
+| UI-07 原生 Snell 节点表单 | P04.3.1–3 已实现并激活；007 已接入草稿编辑入口；本地真实 Chromium 通过 | exact-commit CI；UAT |
+| UI-08 原生节点操作融合 | P04.5.1/5.2 已实现并激活；本地 30 项 JS、注册器/事务单测和真实 Chromium 通过 | exact-commit CI；UAT 详情、编辑、复制、生命周期及展示基线 |
 | UI-09 冗余入口及统一风格 | 部分完成；菜单清理 CI 通过 | 后续模块统一、完整 UAT |
 | UI-10 Snell 专属节点列表 | P04.4.1–2 已实现并激活；本地真实 Chromium 通过 | exact-commit CI；UAT 数据对照 |
 | UI-11 Snell 专属服务器列表 | 004 本地真实 Chromium 通过 | exact-commit CI；独立心跳与节点数真实 UAT |
 
-Snell 服务器和节点列表均已切换至原生 React 组件变体；旧 DOM 隐藏并保持 inert，仅供控制器兼容。005 提供节点表单，006 提供独立 Snell 查询缓存、筛选、状态/统计和只读操作占位；行操作仍待 007。
+Snell 服务器和节点列表均已切换至原生 React 组件变体；旧 DOM 隐藏并保持 inert，仅供控制器兼容。005 提供节点表单，006 提供独立 Snell 查询缓存、筛选与状态/统计，007 提供受 revision 约束的专用 Snell 行操作。
 
 ## 补丁批次
 - P01：注册器、锁定文件、依赖排序、精确锚点内存变换及构建接入已通过 d6e7087 CI。
@@ -41,11 +41,11 @@ Snell 服务器和节点列表均已切换至原生 React 组件变体；旧 DOM
 
 - P04.3.1 / UI-07：005 先完成锁定原生 v5t 表单锚点预检与纯函数写请求契约；实际锁定 bundle 的 9 个边界锚点唯一，21 组契约检查覆盖普通 qL 与 Snell product 分流、Machine Scope、V5/V6、草稿/已使用节点和独立 Shadow-TLS 边界。
 - P04.3.2–3 / UI-07：005 已激活并注入锁定 v5t。Snell 目录仅在显式选择 Snell 时按上限分页加载，普通 qL 不读取/写入扩展 API；V4 不展示，V5/V6、Machine Scope、同端口和策略字段由 contract 双重校验。新增 `/create`、草稿 `/edit` + 独立 `/transport/draft`、已使用节点 `/metadata` 分流及跨协议阻断。真实 Chromium 验证普通 qL 和 Snell `/create` 精确载荷；编辑序列由纯函数/请求测试覆盖，等待 006 提供实际入口。未改后端、部署或 UAT。
-- P04.4.1–2 / UI-10：006 复用 X5t/Q5t/HGt/Z5t 原生表格壳，Snell 数据只从有界 `/snell/product/index` 读取并使用独立 query key；失败可见且不回退原生节点目录。列表提供 Machine/权限组/状态/搜索、准确的发布/运行状态、BigInt 流量、草稿/启用/停止/退役统计和 Machine URL 上下文。原生选择、批量、排序及 B5t 危险操作不进入 Snell 变体，007 前只显示只读操作占位。旧节点 DOM 保留隐藏 inert。本地 9 个锁定锚点、3 项 006 单测和真实 Chromium（含读取失败、不回退、历史独立节点及大整数流量）通过；完整 verify 到 PHP 前通过，本机无 PHP。未改后端、部署或 UAT。
+- P04.4.1–2 / UI-10：006 复用 X5t/Q5t/HGt/Z5t 原生表格壳，Snell 数据只从有界 `/snell/product/index` 读取并使用独立 query key；失败可见且不回退原生节点目录。列表提供 Machine/权限组/状态/搜索、准确的发布/运行状态、BigInt 流量、草稿/启用/停止/退役统计和 Machine URL 上下文。原生选择、批量、排序及 B5t 危险操作不进入 Snell 变体，旧节点 DOM 保留隐藏 inert。本地 9 个锁定锚点、3 项 006 单测和真实 Chromium（含读取失败、不回退、历史独立节点及大整数流量）通过；完整 verify 到 PHP 前通过，本机无 PHP。未改后端、部署或 UAT。
+- P04.5.1–2 / UI-08：007 用独立 React 行操作替换 006 占位。详情只读显示 node/scope/revision、Machine/历史独立归属、V5/V6+mode、发布意图、运行与 BigInt 流量；Machine 草稿复用 005 `/edit`，enabled/stopped 仅元数据编辑；复制只接受已启用 Machine Scope，固定 `relocate_draft=false` 且不复制凭证/流量/发布状态；生命周期和展示基线操作均有二次确认、精确身份/版本/序列响应校验。历史独立和退役节点只读，专用桥仅允许 `/copy`、`/state`、`/metadata`、`/usage/reset`，无原生 `/server/manage` 写入。本地 4 项 007 契约测试、30 项前端/表单/列表/契约测试、19 项注册器及 9 项事务测试和真实 Chromium 全通过；锁定构建语法、锚点与预检通过，verify 在本机因无 `php` 停在 PHP lint 步骤，exact-commit CI/UAT 未宣称通过。
 
 ## 下一步
-1. P04.5.1/5.2：实现 007 的编辑、复制、详情、展示基线重置、停止/退役及安全保护；不得使用原生节点写接口处理 Snell ID。
-2. P04.6：完成 UI-09 页面统一和冗余入口清理。
-3. 005–007 与 UI-09 全部本地通过后推送同一精确 HEAD，要求两项 exact-commit CI 成功；最后才构建 Xboard-test 候选并开展 UAT。生产环境不动。
+1. P04.6：完成 UI-09 页面统一和冗余入口清理。
+2. 005–007 与 UI-09 全部本地通过后推送同一精确 HEAD，要求两项 exact-commit CI 成功；最后才构建 Xboard-test 候选并开展 UAT。生产环境不动。
 
 每次提交更新本文件：实际变更、证据链接、待办、阻塞项。未查证的状态写「未核实」，不要沿用过期 CI 结果。
