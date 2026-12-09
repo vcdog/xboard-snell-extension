@@ -57,6 +57,8 @@ Snell 服务器和节点列表均已切换至原生 React 组件变体；旧 DOM
 
 - P04.7.2–4：006 显隐复用原生 oZt 与 sqt.snell (#8b5cf6)，007 仅允许已启用托管网络节点通过 /publication 写发布意图、明确确认、响应 revision+1、拒绝不就绪开启、允许取消待就绪；不乐观标记已发布，独立目录每30秒刷新，目录失败禁用显隐。Snell V5/V6 标签同主色，Shadow-TLS 用 STLS 青色标签（无 V4 开放）。增加发布拒绝、pending/ready、颜色和只读回归；本批 CI 待核实。
 
+- P04.7.5：006 节点状态圆点复用原生 Yot/Xot/Qot Tooltip，悬浮时只读 /machine/status，Machine/Scope 15 秒共享缓存，校验身份、节点 revision、采样 TTL、数值范围；CPU/内存/磁盘取 Snell Machine 真实主机采样，用户/连接取对应节点真实 runtime，未上报/过期显式未知；无 native fallback，无新增写接口。新增纯函数及真实 bundle 悬浮/缓存回归；待 exact-commit CI。
+
 ## 下一步
 1. P05.1：锁定 exact-commit CI 证据和 RC1 组件，已完成。
 2. P05.2：旧 6b1edc9 候选构建已成功；P04.7 变更后须重新验收、锁定并构建。实际主机验收未完成。

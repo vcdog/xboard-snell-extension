@@ -41,3 +41,21 @@ window.xseRc2ServerNodeInventory=async()=>{
     }
     throw Error('Snell 节点目录超过安全加载范围');
 };
+
+// Bounded read-only cache by actual Machine/Scope. No native metrics fallback.
+const xseNodeMachineCache=new Map();
+window.xseRc2NodeMachineStatus=(machine,scope)=>{
+    const id=xseNodeListId(machine,'服务器 ID'),sid=xseNodeListId(scope,'Scope ID'),key=id+':'+sid;
+    const old=xseNodeMachineCache.get(key);
+    if(old&&(old.pending||Date.now()-old.at<15000))return old.promise;
+    const entry={pending:true,at:0,promise:null};
+    entry.promise=xseNodeRequest('/machine/status?machine_id='+id).then(data=>{
+        if(!data||Number(data.machine_id)!==id||Number(data.scope_id)!==sid||!Array.isArray(data.nodes)||data.nodes.length>1000)throw Error('服务器监控身份不匹配');
+        entry.pending=false;entry.at=Date.now();
+        return {machine_id:id,scope_id:sid,snell_runtime_status:data.snell_runtime_status,snell_load:data.snell_load??null,nodes:data.nodes.map(n=>({id:n.id,revision:n.revision,activated:n.activated,runtime:n.runtime??null}))};
+    }).catch(error=>{if(xseNodeMachineCache.get(key)===entry)xseNodeMachineCache.delete(key);throw error});
+    xseNodeMachineCache.set(key,entry);
+    if(xseNodeMachineCache.size>100)xseNodeMachineCache.delete(xseNodeMachineCache.keys().next().value);
+    return entry.promise;
+};
+window.addEventListener('xse-rc2-node-refresh',()=>xseNodeMachineCache.clear());

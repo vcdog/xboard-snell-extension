@@ -64,7 +64,7 @@ function XseRc2NodeColumns(refetch,t,machines,inventoryFailed=false){
     const cols=base.map(column=>{
         const key=column.id??column.accessorKey;
         if(key==="show")return {...column,cell:({row})=>Q.jsx(XseRc2NodeVisibility,{node:row.original,refetch,inventoryFailed}),size:72};
-        if(key==="name")return {...column,cell:({row})=>Q.jsxs("div",{className:"space-y-0.5",children:[Q.jsx("span",{className:"font-medium",children:row.original.name}),Q.jsxs("div",{className:"flex flex-wrap items-center gap-1",children:[
+        if(key==="name")return {...column,cell:({row})=>Q.jsxs("div",{className:"space-y-0.5",children:[Q.jsxs("div",{className:"flex items-center gap-2",children:[Q.jsx(XseRc2NodeResourceIndicator,{node:row.original,inventoryFailed}),Q.jsx("span",{className:"font-medium",children:row.original.name})]}),Q.jsxs("div",{className:"flex flex-wrap items-center gap-1",children:[
             Q.jsx(nKt,{variant:"outline",className:"px-1.5 py-0 text-[10px] font-medium",style:{borderColor:sqt.snell,color:sqt.snell},"data-xse-snell-version-label":"true",children:"Snell v"+row.original.version}),
             row.original.shadowtls?.enabled===true&&Q.jsx(nKt,{variant:"outline",className:"px-1.5 py-0 text-[10px] border-teal-600/50 text-teal-700 dark:text-teal-300","data-xse-stls-label":"true",children:"STLS"})
         ]}),Q.jsx("span",{className:"block text-[10px] text-muted-foreground",children:row.original.runtime_observed?"已上报运行状态":"运行状态未知"})]})};
@@ -85,4 +85,69 @@ function XseRc2SnellToolbar({table,refetch,groups,machines,isLoading,isError,row
     const filtered=table.getState().columnFilters.length>0;
     const machineOptions=[{label:"独立历史节点",value:"__standalone__"},...machines.map(m=>({label:`${m.name} · SID:${m.id}`,value:String(m.id)}))];
     return Q.jsxs("div",{className:"space-y-2",children:[Q.jsx(XseRc2NodeSummary,{rows}),isError&&Q.jsxs("div",{role:"alert",className:"flex items-center gap-2 rounded-lg border p-3 text-sm",children:[Q.jsx("span",{children:"Snell 节点读取失败，当前数据不可确认。"}),Q.jsx(Lf,{variant:"outline",size:"sm",onClick:refetch,children:"重试"})]}),Q.jsxs("div",{className:"flex flex-wrap items-center gap-2",children:[Q.jsx(v5t,{snellOnly:true,hideTrigger:Boolean(machineId)}),Q.jsx(u8e,{placeholder:"搜索 Snell 节点",value:table.getColumn("name")?.getFilterValue()??"",onChange:e=>table.getColumn("name")?.setFilterValue(e.target.value),className:"h-8 w-[180px]"}),table.getColumn("machine")&&Q.jsx(b5t,{column:table.getColumn("machine"),title:"服务器",options:machineOptions}),table.getColumn("group_ids")&&Q.jsx(b5t,{column:table.getColumn("group_ids"),title:"权限组",options:groups.map(g=>({label:g.name,value:String(g.id)}))}),table.getColumn("state")&&Q.jsx(b5t,{column:table.getColumn("state"),title:"状态",options:XseRc2NodeStateOptions()}),Q.jsx(Lf,{variant:"outline",size:"sm",onClick:refetch,disabled:isLoading,children:"刷新"}),filtered&&Q.jsx(Lf,{variant:"ghost",size:"sm",onClick:()=>table.resetColumnFilters(),children:"清除筛选"})]})]});
+}
+
+// P04.7.5: host resource samples and node runtime are distinct, and neither
+// is substituted by native xboard-node metrics or zero-filled when missing.
+function XseRc2MetricFresh(sample,now){
+    return Boolean(sample&&Number.isSafeInteger(sample.observed_at)&&sample.observed_at>0&&Number.isSafeInteger(sample.cache_ttl)&&sample.cache_ttl>0&&sample.cache_ttl<=1800&&now>=sample.observed_at&&now-sample.observed_at<sample.cache_ttl);
+}
+function XseRc2ResourceView(node,status,now){
+    const unknown={host:null,runtime:null};
+    if(!node||node.native_machine_id==null||!status||Number(status.machine_id)!==Number(node.native_machine_id)||Number(status.scope_id)!==Number(node.scope_id))return unknown;
+    const sample=status.snell_load,metric=n=>Number.isSafeInteger(n)&&n>=0;
+    let host=null,runtime=null;
+    if(status.snell_runtime_status==="online"&&XseRc2MetricFresh(sample,now)&&metric(sample.mem_used)&&metric(sample.mem_total)&&sample.mem_total>0&&sample.mem_used<=sample.mem_total&&metric(sample.disk_used)&&metric(sample.disk_total)&&sample.disk_total>0&&sample.disk_used<=sample.disk_total){
+        const percent=(used,total)=>Math.round(1000*used/total)/10;
+        const cpu=metric(sample.cpu_basis_points)&&sample.cpu_basis_points<=10000?sample.cpu_basis_points/100:null;
+        host={cpu,memory:percent(sample.mem_used,sample.mem_total),disk:percent(sample.disk_used,sample.disk_total),mem_used:sample.mem_used,mem_total:sample.mem_total,disk_used:sample.disk_used,disk_total:sample.disk_total,observed_at:sample.observed_at};
+    }
+    const found=Array.isArray(status.nodes)?status.nodes.filter(x=>Number(x.id)===Number(node.node_id)&&Number(x.revision)===Number(node.revision)):[],r=found.length===1&&found[0].activated===true?found[0].runtime:null;
+    if(node.state==="enabled"&&XseRc2MetricFresh(r,now)&&metric(r.online_users)&&r.online_users<=2000&&metric(r.connections)&&r.connections>=r.online_users&&r.connections<=1000000){
+        runtime={online:r.online_users,connections:r.connections,kernel:typeof r.metrics?.kernel_status==="boolean"?r.metrics.kernel_status:null,observed_at:r.observed_at};
+    }
+    return {host,runtime};
+}
+function XseRc2ResourceBar({label,value,detail}){
+    return Q.jsxs("div",{className:"space-y-1",children:[
+        Q.jsxs("div",{className:"flex items-center justify-between gap-2 text-[11px]",children:[Q.jsx("span",{className:"font-semibold",children:label}),Q.jsx("span",{className:"font-mono",children:value===null?"—":value+"%"})]}),
+        detail&&Q.jsx("div",{className:"text-[10px] opacity-80",children:detail}),
+        value!==null&&Q.jsx("div",{className:"h-1 overflow-hidden rounded-full bg-neutral-500/30",children:Q.jsx("div",{className:value>=90?"h-full bg-red-500":value>=70?"h-full bg-yellow-500":"h-full bg-emerald-500",style:{width:value+"%"}})})
+    ]});
+}
+function XseRc2NodeResourceIndicator({node,inventoryFailed}){
+    const [open,setOpen]=H.useState(false),[status,setStatus]=H.useState(null),[error,setError]=H.useState(""),[now,setNow]=H.useState(()=>Math.floor(Date.now()/1000));
+    H.useEffect(()=>{
+        if(!open||inventoryFailed||node.native_machine_id==null)return;
+        let live=true;setStatus(null);setError("");setNow(Math.floor(Date.now()/1000));
+        const get=window.xseRc2NodeMachineStatus;
+        if(typeof get!=="function"){setError("监控接口尚未就绪");return}
+        const load=()=>get(node.native_machine_id,node.scope_id).then(data=>{if(live){setStatus(data);setError("");setNow(Math.floor(Date.now()/1000))}}).catch(()=>{if(live){setStatus(null);setError("服务器监控读取失败")}});
+        load();
+        const timer=setInterval(()=>{if(live)setNow(Math.floor(Date.now()/1000))},3000);
+        return()=>{live=false;clearInterval(timer)};
+    },[open,node.native_machine_id,node.scope_id,inventoryFailed]);
+    const {host,runtime}=XseRc2ResourceView(node,inventoryFailed?null:status,now);
+    const fresh=XseRc2MetricFresh(node.runtime,Math.floor(Date.now()/1000));
+    const dot=node.state!=="enabled"?"bg-muted-foreground/40":fresh&&node.runtime.metrics?.kernel_status===true?"bg-emerald-500":fresh&&node.runtime.metrics?.kernel_status===false?"bg-destructive":"bg-yellow-500";
+    const bytes=(u,t)=>XseRc2FormatBytes(String(u))+" / "+XseRc2FormatBytes(String(t));
+    return Q.jsx(Zot,{delayDuration:150,children:Q.jsxs(Yot,{open,onOpenChange:setOpen,children:[
+        Q.jsx(Xot,{asChild:true,children:Q.jsx("button",{type:"button",className:"inline-flex size-5 shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring","aria-label":"节点资源状态","data-xse-node-resource":"true",children:Q.jsx("span",{className:"size-2.5 rounded-full "+dot})})}),
+        Q.jsx(Qot,{side:"top",align:"center",sideOffset:10,className:"w-[260px] p-3",children:Q.jsxs("div",{"data-xse-resource-card":"true",className:"space-y-3",children:[
+            Q.jsx("p",{className:"font-medium",children:"所属服务器资源"}),
+            inventoryFailed?Q.jsx("p",{children:"节点目录不可确认，请先刷新"}):node.native_machine_id==null?Q.jsx("p",{children:"历史独立节点，无托管服务器资源"}):error?Q.jsx("p",{children:error}):!status?Q.jsx("p",{children:"正在读取监控…"}):!host?Q.jsx("p",{children:"服务器资源未上报或已过期"}):Q.jsxs(Q.Fragment,{children:[
+                Q.jsx(XseRc2ResourceBar,{label:"CPU 使用率",value:host.cpu}),
+                Q.jsx(XseRc2ResourceBar,{label:"内存使用",value:host.memory,detail:bytes(host.mem_used,host.mem_total)}),
+                Q.jsx(XseRc2ResourceBar,{label:"磁盘使用",value:host.disk,detail:bytes(host.disk_used,host.disk_total)}),
+                Q.jsx("p",{className:"text-[10px] opacity-80",children:"服务器上报："+new Date(host.observed_at*1000).toLocaleString()})
+            ]}),
+            Q.jsxs("div",{className:"space-y-1 border-t border-current/20 pt-2 text-[11px]",children:[
+                Q.jsx("p",{className:"font-medium",children:"Snell 节点运行"}),
+                Q.jsx("p",{children:"运行状态："+(runtime?.kernel===true?"正常":runtime?.kernel===false?"异常":"未知")}),
+                Q.jsx("p",{children:"在线用户："+(runtime?runtime.online:"—")}),
+                Q.jsx("p",{children:"连接数："+(runtime?runtime.connections:"—")}),
+                Q.jsx("p",{className:"text-[10px] opacity-80",children:runtime?"节点上报："+new Date(runtime.observed_at*1000).toLocaleString():"未上报或版本/采样已过期"})
+            ]})
+        ]})})
+    ]})});
 }

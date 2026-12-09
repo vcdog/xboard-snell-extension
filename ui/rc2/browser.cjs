@@ -14,14 +14,14 @@ machines.push(
 );
 const scopes=[{id:3,name:'SG Snell',kind:'machine',native_machine_id:14,enabled:true,machine_admission_enabled:true,last_seen:now}];
 const nodes=[
-    {node_id:53,name:'sg-snell-02',native_machine_id:14,scope_id:3,host:'example.invalid',port:43311,version:6,mode:'default',rate:'1.00',group_ids:[3],state:'enabled',network_mode:true,network_ready:true,published:true,publication_enabled:true,revision:1,last_snapshot_at:now,traffic_upload:'100',traffic_download:'200',usage_reset_sequence:0,usage_baseline_upload:'0',usage_baseline_download:'0',transfer_enable:'0',runtime:{online_users:1,connections:2,observed_at:now,metrics:{kernel_status:true}}},
+    {node_id:53,name:'sg-snell-02',native_machine_id:14,scope_id:3,host:'example.invalid',port:43311,version:6,mode:'default',rate:'1.00',group_ids:[3],state:'enabled',network_mode:true,network_ready:true,published:true,publication_enabled:true,revision:1,last_snapshot_at:now,traffic_upload:'100',traffic_download:'200',usage_reset_sequence:0,usage_baseline_upload:'0',usage_baseline_download:'0',transfer_enable:'0',runtime:{online_users:1,connections:2,observed_at:now,cache_ttl:1800,metrics:{kernel_status:true}}},
     {node_id:54,name:'historical-draft',native_machine_id:null,scope_id:7,host:'draft.example.invalid',port:43312,version:5,mode:'default',rate:'1.00',group_ids:[3],state:'draft',network_mode:false,published:false,publication_enabled:false,revision:2,last_snapshot_at:0,traffic_upload:'9007199254740993',traffic_download:'7',usage_baseline_upload:'3',usage_baseline_download:'2',transfer_enable:'9223372036854775807',runtime:null},
     {node_id:55,name:'historical-retired',native_machine_id:null,scope_id:8,host:'retired.example.invalid',port:43313,version:6,mode:'unshaped',rate:'1.00',group_ids:[3],state:'retired',network_mode:false,published:false,publication_enabled:false,revision:3,last_snapshot_at:0,traffic_upload:'0',traffic_download:'0',usage_baseline_upload:'0',usage_baseline_download:'0',transfer_enable:'0',runtime:null}
 ];
 const state={machine_id:14,machine_active:true,native_last_seen_at:now,snell_enabled:true,admission_available:true,scope_id:3,snell_last_seen_at:now,snell_runtime_status:'online',maintenance:null,nodes:[{id:53,name:nodes[0].name}]};
 const syntheticSnellToken='c'.repeat(64);
 const catalog=[
-    {...state,snell_nodes_count:1,snell_load:{cpu_basis_points:2300,mem_used:100,mem_total:1000,disk_used:200,disk_total:1000,observed_at:now}},
+    {...state,snell_nodes_count:1,snell_load:{cpu_basis_points:2300,mem_used:100,mem_total:1000,disk_used:200,disk_total:1000,observed_at:now,cache_ttl:1800}},
     {machine_id:15,machine_active:true,snell_enabled:false,scope_id:null,snell_nodes_count:0,snell_last_seen_at:0,snell_runtime_status:'not_configured',snell_load:null},
     {machine_id:16,machine_active:true,snell_enabled:true,scope_id:6,snell_nodes_count:0,snell_last_seen_at:0,snell_runtime_status:'never_seen',snell_load:null}
 ];
@@ -155,7 +155,7 @@ async function main(){
             if(p===admin+'/snell/product/index')return rejectNodeInventory?route.fulfill({status:503,json:{message:'synthetic inventory failure'}}):json({nodes,next_after:null});
             if(p===admin+'/server/manage/getNodes')return ok(nativeNodes);
             if(p===admin+'/server/group/fetch')return ok([{id:3,name:'UAT'}]);
-            if(p===admin+'/snell/product/machine/status')return json(state);
+            if(p===admin+'/snell/product/machine/status')return json({...state,snell_load:catalog[0].snell_load,nodes:nodes.filter(n=>n.scope_id===3&&n.state!=='retired').map(n=>({id:n.node_id,name:n.name,revision:n.revision,activated:n.state==='enabled',runtime:n.runtime}))});
             if(p===admin+'/snell/product/machine/catalog')return json({items:catalog,next_after:null});
             if(p===admin+'/snell/native/monthly')return json({upload:123,download:456});
             if(p===admin+'/snell/native/reconciliation/pending')return json([]);
@@ -316,6 +316,22 @@ async function main(){
         assert.equal(calls.filter(c=>c.p===admin+'/server/manage/getNodes').length,nativeNodeReadsBefore,'Snell list must not fall back to native node inventory');
         assert.equal(await nodeHost.getByRole('button',{name:/删除|重置流量|停用/}).count(),0,'managed actions must never expose native write labels');
         const actionRow=nodeHost.getByRole('row').filter({hasText:'sg-snell-02'});
+        const resourceReads=()=>calls.filter(x=>x.p===admin+'/snell/product/machine/status').length;
+        const readsBeforeHover=resourceReads(),resourceTrigger=actionRow.getByRole('button',{name:'节点资源状态',exact:true});
+        await resourceTrigger.hover();
+        const resourceCard=page.locator('[data-xse-resource-card="true"]:visible');
+        await resourceCard.getByText('23%',{exact:true}).waitFor();
+        await resourceCard.getByText('10%',{exact:true}).waitFor();
+        await resourceCard.getByText('20%',{exact:true}).waitFor();
+        await resourceCard.getByText('连接数：2',{exact:true}).waitFor();
+        assert.equal(resourceReads(),readsBeforeHover+1,'monitor status is loaded only on hover');
+        await nodeHost.getByRole('button',{name:'刷新',exact:true}).hover();
+        await resourceCard.waitFor({state:'hidden'});
+        await resourceTrigger.hover();
+        await resourceCard.getByText('23%',{exact:true}).waitFor();
+        assert.equal(resourceReads(),readsBeforeHover+1,'repeat hover shares the short-lived Machine cache');
+        await nodeHost.getByRole('button',{name:'刷新',exact:true}).hover();
+        await resourceCard.waitFor({state:'hidden'});
         const openNodeMenu=async row=>{await row.getByRole('button',{name:'节点操作',exact:true}).click();return page.getByRole('menu')};
         const chooseNodeAction=async(row,name)=>{const menu=await openNodeMenu(row);await menu.getByRole('menuitem',{name,exact:true}).click()};
         assert.equal(await actionRow.locator('[data-xse-node-actions]').count(),1);

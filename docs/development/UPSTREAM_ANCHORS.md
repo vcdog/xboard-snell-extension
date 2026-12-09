@@ -35,4 +35,6 @@ P04.7.1：直接核查锁定 blob 中 B5t：Vst/Wst/Ust/$st/Zst/Fat 为原生菜
 
 P04.7.2–4：F5t 原生显隐使用 oZt 与 sqt[e.type]；005 已注册 sqt.snell=#8b5cf6，006/007 复用该映射但不调用 F5t/XL。
 
+P04.7.5：锁定 U5t 使用 Yot/Xot/Qot 展示运行状态；006 复用该 Tooltip 原语与已有 Snell /machine/status 数据，不使用原生 z5t 的原生 load_status 或伪造指标。
+
 只使用 `ui/patches/{001-navigation,002-server-count,003-server-form,004-server-list,005-node-form,006-node-list,007-node-actions,012-layout,013-machine-detail}/patch.json` 及现有 `build.py` 中已验证的精确锚点；新增锚点必须对真实锁定产物检查出现次数、组件上下文和接口契约。007 为锁定 bundle 片段补丁，运行时依赖 006 的 actions 列锚点指纹，不重复修改 minified bundle。上游变化先重新预检，不沿用旧符号猜测。现有真实 bundle CI 在 `.github/workflows/rc2-native-ui.yml`。

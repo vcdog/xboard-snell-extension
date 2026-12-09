@@ -25,3 +25,17 @@ test('fails closed on duplicate identities, invalid states, protocols and counte
     assert.throws(()=>rows([{...base,traffic_upload:'1e3'}],[],[]),/流量/);
     assert.throws(()=>rows([{...base,group_ids:[3,3]}],[],[]),/权限组/);
 });
+
+test('resource card uses only fresh matching Snell host and node metrics',()=>{
+    const now=2000,node={...base,state:'enabled'};
+    const r={observed_at:1990,cache_ttl:45,online_users:2,connections:4,metrics:{kernel_status:true}};
+    const status={machine_id:14,scope_id:3,snell_runtime_status:'online',snell_load:{observed_at:1990,cache_ttl:45,cpu_basis_points:2300,mem_used:100,mem_total:1000,disk_used:200,disk_total:1000},nodes:[{id:53,revision:7,activated:true,runtime:r}]};
+    const view=context.XseRc2ResourceView(node,status,now);
+    assert.equal(view.host.cpu,23);assert.equal(view.host.memory,10);assert.equal(view.host.disk,20);assert.equal(view.runtime.connections,4);
+    assert.equal(context.XseRc2ResourceView({...node,scope_id:4},status,now).host,null);
+    assert.equal(context.XseRc2ResourceView({...node,revision:8},status,now).runtime,null);
+    assert.equal(context.XseRc2ResourceView(node,status,2040).host,null);
+    assert.equal(context.XseRc2ResourceView(node,status,2040).runtime,null);
+    assert.equal(context.XseRc2ResourceView(node,{...status,snell_load:{...status.snell_load,cpu_basis_points:null}},now).host.cpu,null);
+    assert.equal(context.XseRc2ResourceView(node,{...status,snell_load:{...status.snell_load,mem_used:2000}},now).host,null);
+});
