@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "upstream_blob": "5330d58c30fd553a57624eef6992bd2bbaa9f828",
+  "target": "assets/index-CEIYH7i8.js",
+  "anchors": [
+    {"label":"native node dialog","scope":"global","anchor":"function v5t(){const{t:e}=jy(\"server\"),"},
+    {"label":"native add trigger","scope":"global","anchor":"Q.jsxs(Lf,{variant:\"outline\",size:\"sm\",className:\"space-x-2\",onClick:u,children:[Q.jsx(YXt,{icon:\"ion:add\"}),Q.jsx(\"div\",{children:e(\"form.add_node\")})]})"},
+    {"label":"native node list","scope":"list","anchor":"function X5t(){const{t:e}=jy(\"server\"),"},
+    {"label":"native node query","scope":"list","anchor":"{data:x,refetch:w,isLoading:C}=pC({queryKey:[\"nodeList\"],queryFn:async()=>{const{data:e}=await $L();return e},refetchInterval:!g&&3e4"},
+    {"label":"native row synchronization","scope":"list","anchor":"H.useEffect(()=>{!g&&Array.isArray(x)&&v(x)},[x,g]);"},
+    {"label":"native node columns","scope":"list","anchor":"columns:Z5t(w,e,b),state:{sorting:u,columnVisibility:s,rowSelection:i,columnFilters:a,columnSizing:m,pagination:c},enableRowSelection:!0"},
+    {"label":"native table shell","scope":"table","anchor":"function Q5t({table:e,searchParams:t,setSearchParams:n,refetch:i,saveOrder:r,isSortMode:s,groups:o,machines:a,isLoading:l,handleDragStart:c,handleDrop:d}){"},
+    {"label":"native toolbar mount","scope":"table","anchor":"toolbar:e=>Q.jsx(x5t,{table:e,refetch:i,saveOrder:r,isSortMode:s,groups:o,machines:a}),draggable:s,"},
+    {"label":"native route component boundary","scope":"global","anchor":"const J5t=Object.freeze(Object.defineProperty"}
+  ]
+}

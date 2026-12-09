@@ -54,9 +54,12 @@
       "name": "node-list",
       "requires": [
         "001",
-        "005"
+        "004",
+        "005",
+        "012"
       ],
-      "state": "planned"
+      "state": "active",
+      "file": "006-node-list/patch.json"
     },
     {
       "id": "007",

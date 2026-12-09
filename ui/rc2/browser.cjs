@@ -13,7 +13,11 @@ machines.push(
     {id:16,name:'snell-zero-fixture',notes:'Zero nodes',is_active:true,last_seen_at:now,servers_count:0,load_status:null}
 );
 const scopes=[{id:3,name:'SG Snell',kind:'machine',native_machine_id:14,enabled:true,machine_admission_enabled:true,last_seen:now}];
-const nodes=[{node_id:53,name:'sg-snell-02',native_machine_id:14,scope_id:3,host:'example.invalid',port:43311,version:6,mode:'default',rate:'1.00',group_ids:[3],state:'enabled',network_mode:true,network_ready:true,published:true,publication_enabled:true,revision:1,last_snapshot_at:now,traffic_upload:'100',traffic_download:'200',runtime:{online_users:1,connections:2,observed_at:now,metrics:{kernel_status:true}}}];
+const nodes=[
+    {node_id:53,name:'sg-snell-02',native_machine_id:14,scope_id:3,host:'example.invalid',port:43311,version:6,mode:'default',rate:'1.00',group_ids:[3],state:'enabled',network_mode:true,network_ready:true,published:true,publication_enabled:true,revision:1,last_snapshot_at:now,traffic_upload:'100',traffic_download:'200',usage_baseline_upload:'0',usage_baseline_download:'0',transfer_enable:'0',runtime:{online_users:1,connections:2,observed_at:now,metrics:{kernel_status:true}}},
+    {node_id:54,name:'historical-draft',native_machine_id:null,scope_id:7,host:'draft.example.invalid',port:43312,version:5,mode:'default',rate:'1.00',group_ids:[3],state:'draft',network_mode:false,published:false,publication_enabled:false,revision:2,last_snapshot_at:0,traffic_upload:'9007199254740993',traffic_download:'7',usage_baseline_upload:'3',usage_baseline_download:'2',transfer_enable:'9223372036854775807',runtime:null},
+    {node_id:55,name:'historical-retired',native_machine_id:null,scope_id:8,host:'retired.example.invalid',port:43313,version:6,mode:'unshaped',rate:'1.00',group_ids:[3],state:'retired',network_mode:false,published:false,publication_enabled:false,revision:3,last_snapshot_at:0,traffic_upload:'0',traffic_download:'0',usage_baseline_upload:'0',usage_baseline_download:'0',transfer_enable:'0',runtime:null}
+];
 const state={machine_id:14,machine_active:true,native_last_seen_at:now,snell_enabled:true,admission_available:true,scope_id:3,snell_last_seen_at:now,snell_runtime_status:'online',maintenance:null,nodes:[{id:53,name:nodes[0].name}]};
 const syntheticSnellToken='c'.repeat(64);
 const catalog=[
@@ -26,6 +30,7 @@ const writes=[];
 const nodeWrites=[];
 const nativeNodes=[{id:101,type:'vless',name:'native-node-ci',rate:'1.00',group_ids:['3'],host:'native.example.invalid',port:443,server_port:443,parent_id:'0',route_ids:[],custom_outbounds:[],custom_routes:[],protocol_settings:{},machine_id:14,show:true,enabled:true,transfer_enable:0,rate_time_enable:false,rate_time_ranges:[],tags:[]}];
 let snellCreated=null;
+let rejectNodeInventory=false;
 function enableFixture(id){
     const item=catalog.find(row=>row.machine_id===id);
     if(!item||!item.machine_active)throw Error('fixture identity unavailable');
@@ -108,7 +113,7 @@ async function main(){
                 const kind=u.searchParams.get('kind');
                 return json({items:kind==='group'?[{id:3,name:'UAT'}]:kind==='machine'?machines:scopes,next_after:null});
             }
-            if(p===admin+'/snell/product/index')return json({nodes,next_after:null});
+            if(p===admin+'/snell/product/index')return rejectNodeInventory?route.fulfill({status:503,json:{message:'synthetic inventory failure'}}):json({nodes,next_after:null});
             if(p===admin+'/server/manage/getNodes')return ok(nativeNodes);
             if(p===admin+'/server/group/fetch')return ok([{id:3,name:'UAT'}]);
             if(p===admin+'/snell/product/machine/status')return json(state);
@@ -259,8 +264,24 @@ async function main(){
         assert.deepEqual(machineWrites.find(x=>x.p===admin+'/snell/product/machine/capability').body,{machine_id:15,snell_enabled:true});
         assert.equal(machines.filter(m=>m.id===15).length,1);
         assert.equal(await page.locator('body').getByText(syntheticSnellToken,{exact:true}).count(),0);
+        const nativeNodeReadsBefore=calls.filter(c=>c.p===admin+'/server/manage/getNodes').length;
         await page.locator('[data-xse-tab="nodes"]').click();
-        await page.locator('#xse-product-rows').getByText('53 · sg-snell-02').waitFor();
+        const nodeHost=page.locator('#xse-rc2-native-node-host');
+        await nodeHost.getByText('sg-snell-02',{exact:true}).waitFor();
+        assert.match(await nodeHost.locator('[data-xse-node-summary="true"]').innerText(),/总数 3.*草稿 1.*启用 1.*退役 1.*已发布 1/s);
+        assert.match(await nodeHost.getByRole('row').filter({hasText:'sg-snell-02'}).innerText(),/累计 300 B.*本期 300 B.*操作将在 007 启用/s);
+        assert.match(await nodeHost.getByRole('row').filter({hasText:'historical-draft'}).innerText(),/运行状态未知.*独立部署.*—.*8 PB/s);
+        assert.equal(await nodeHost.getByText('1',{exact:true}).count(),1,'actual runtime online users must be shown');
+        assert.equal(await page.locator('[data-xse-legacy-node-dom]').isVisible(),false);
+        assert.equal(calls.filter(c=>c.p===admin+'/server/manage/getNodes').length,nativeNodeReadsBefore,'Snell list must not fall back to native node inventory');
+        assert.equal(await nodeHost.getByRole('button',{name:/删除|重置流量|停用/}).count(),0,'006 remains read-only');
+        rejectNodeInventory=true;
+        await nodeHost.getByRole('button',{name:'刷新',exact:true}).click();
+        await nodeHost.getByRole('alert').getByText(/数据不可确认/).waitFor();
+        assert.equal(calls.filter(c=>c.p===admin+'/server/manage/getNodes').length,nativeNodeReadsBefore,'failed Snell refresh must not read native inventory');
+        rejectNodeInventory=false;
+        await nodeHost.getByRole('button',{name:'重试',exact:true}).click();
+        await nodeHost.getByRole('alert').waitFor({state:'detached'});
         await page.locator('[data-xse-tab="monitor"]').click();
         await page.locator('#xse-product-monitor-rows').getByText('已上报运行').waitFor();
         await page.locator('[data-xse-tab="billing"]').click();
@@ -284,8 +305,15 @@ async function main(){
         await page.waitForURL(/\/server\/snell\?tab=nodes&machine=14/);
         await page.locator('#xse-product-content').waitFor({state:'visible'});
         assert.match(page.url(),/\/server\/snell\?tab=nodes&machine=14/);
-        assert.equal(await page.locator('#xse-product-node [name="scope_id"]').inputValue(),'3');
-        assert.equal(await page.locator('#xse-product-scope [name="native_machine_id"]').inputValue(),'14');
+        await nodeHost.getByText('sg-snell-02',{exact:true}).waitFor();
+        assert.equal(await nodeHost.getByRole('row').filter({hasText:'sg-snell-02'}).count(),1);
+        await nodeHost.getByRole('button',{name:'添加 Snell 节点',exact:true}).click();
+        nodeForm=page.locator('[data-xse-native-node-dialog="true"]');
+        await nodeForm.locator('[data-xse-snell-protocol-fields="true"]').waitFor({state:'visible'});
+        await nodeForm.locator('[data-xse-node-machine-select="true"]').waitFor();
+        assert.match(await nodeForm.locator('[data-xse-node-machine-select="true"]').innerText(),/SG-server-01/);
+        await page.keyboard.press('Escape');
+        await nodeForm.waitFor({state:'hidden'});
         const themeStyle=()=>page.locator('#xse-product-dialog').evaluate(dialog=>{
             const probe=document.createElement('span');
             probe.style.backgroundColor='hsl(var(--background,0 0% 100%))';

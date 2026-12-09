@@ -9,7 +9,7 @@
 - P04.2 `eb2a891`：[Validate and build #47987121833](https://github.com/vcdog/xboard-snell-extension/actions/runs/47987121833) 成功；[RC2 native UI contract #47987121667](https://github.com/vcdog/xboard-snell-extension/actions/runs/47987121667) 失败。注册器、回滚预检与 12 项 JS 单测通过；真实 bundle 浏览器点击开关后立即读取 `aria-checked` 为 false（原第 128 行）。
 - P04.2-F1 `5381c8a`：[Validate and build #48003288592](https://github.com/vcdog/xboard-snell-extension/actions/runs/48003288592) 成功；[RC2 native UI contract #48003288600](https://github.com/vcdog/xboard-snell-extension/actions/runs/48003288600) 失败，等待 5 秒后开关仍未切换，非单纯即时读取时序。
 - P04.2-F2 `6b42efe`：[Validate and build #48008904511](https://github.com/vcdog/xboard-snell-extension/actions/runs/48008904511) 成功；[RC2 native UI #48008904455](https://github.com/vcdog/xboard-snell-extension/actions/runs/48008904455) 失败，browser.cjs:133 等待 aria-checked=true 超时；弹窗仍打开、无 pageerror、无写请求。F3 移除 Snell 状态打开后的 effect 重置，改为关闭→打开时明确初始化，保持 F2 按钮、提交、凭证及原测试；新增非浏览器表单回归。根因未完全证实。按暂停浏览器测试要求，本提交使用 [skip ci]，不宣称 CI 或 UAT 已通过。
-- 本地 F3 复核已确定根因是 blur 校验插入错误文本导致 pointerdown/up 间按钮移动；`42dd539` 以鼠标左键 pointer-down capture 阻止重排，真实 Chromium 通过。005 的锁定锚点、普通/Snell 请求分流、真实 bundle 新增表单也已本地通过；这些证据尚未替代 exact-commit CI。
+- 本地 F3 复核已确定根因是 blur 校验插入错误文本导致 pointerdown/up 间按钮移动；`42dd539` 以鼠标左键 pointer-down capture 阻止重排，真实 Chromium 通过。005 表单及 006 Snell 专属节点列表也已通过锁定 bundle、本地单测和真实 Chromium；这些证据尚未替代 exact-commit CI。
 
 | 任务 | 状态 | 剩余验收/开发 |
 |---|---|---|
@@ -19,13 +19,13 @@
 | UI-04 原生服务器详情 | 已实现只读卡片；CI 通过 | UAT 上下文跳转 |
 | UI-05 原生服务器节点数 | 002 CI 通过 | 全协议混合计数、退役排除、真实 UAT 对照 |
 | UI-06 原生服务器表单 | 003 F3 本地真实 Chromium 通过 | exact-commit CI；UAT 新建/复用 SID 与独立凭证 |
-| UI-07 原生 Snell 节点表单 | P04.3.1–3 已实现并激活；本地真实 Chromium 通过 | exact-commit CI；待 006 提供列表编辑入口；UAT |
+| UI-07 原生 Snell 节点表单 | P04.3.1–3 已实现并激活；本地真实 Chromium 通过 | exact-commit CI；待 007 接入编辑入口；UAT |
 | UI-08 原生节点操作融合 | 待开发 | 安全编辑/复制/重置/删除、详情 |
 | UI-09 冗余入口及统一风格 | 部分完成；菜单清理 CI 通过 | 后续模块统一、完整 UAT |
-| UI-10 Snell 专属节点列表 | 待开发 | 原生布局/组件复用、Snell 过滤 |
+| UI-10 Snell 专属节点列表 | P04.4.1–2 已实现并激活；本地真实 Chromium 通过 | exact-commit CI；UAT 数据对照 |
 | UI-11 Snell 专属服务器列表 | 004 本地真实 Chromium 通过 | exact-commit CI；独立心跳与节点数真实 UAT |
 
-Snell 服务器列表已切换至原生 React 组件变体；旧表单及列表 DOM 仅隐藏保留用于控制器兼容。原生节点弹窗已接入 005；Snell 专属节点列表及行操作仍待 006/007。
+Snell 服务器和节点列表均已切换至原生 React 组件变体；旧 DOM 隐藏并保持 inert，仅供控制器兼容。005 提供节点表单，006 提供独立 Snell 查询缓存、筛选、状态/统计和只读操作占位；行操作仍待 007。
 
 ## 补丁批次
 - P01：注册器、锁定文件、依赖排序、精确锚点内存变换及构建接入已通过 d6e7087 CI。
@@ -41,10 +41,11 @@ Snell 服务器列表已切换至原生 React 组件变体；旧表单及列表 
 
 - P04.3.1 / UI-07：005 先完成锁定原生 v5t 表单锚点预检与纯函数写请求契约；实际锁定 bundle 的 9 个边界锚点唯一，21 组契约检查覆盖普通 qL 与 Snell product 分流、Machine Scope、V5/V6、草稿/已使用节点和独立 Shadow-TLS 边界。
 - P04.3.2–3 / UI-07：005 已激活并注入锁定 v5t。Snell 目录仅在显式选择 Snell 时按上限分页加载，普通 qL 不读取/写入扩展 API；V4 不展示，V5/V6、Machine Scope、同端口和策略字段由 contract 双重校验。新增 `/create`、草稿 `/edit` + 独立 `/transport/draft`、已使用节点 `/metadata` 分流及跨协议阻断。真实 Chromium 验证普通 qL 和 Snell `/create` 精确载荷；编辑序列由纯函数/请求测试覆盖，等待 006 提供实际入口。未改后端、部署或 UAT。
+- P04.4.1–2 / UI-10：006 复用 X5t/Q5t/HGt/Z5t 原生表格壳，Snell 数据只从有界 `/snell/product/index` 读取并使用独立 query key；失败可见且不回退原生节点目录。列表提供 Machine/权限组/状态/搜索、准确的发布/运行状态、BigInt 流量、草稿/启用/停止/退役统计和 Machine URL 上下文。原生选择、批量、排序及 B5t 危险操作不进入 Snell 变体，007 前只显示只读操作占位。旧节点 DOM 保留隐藏 inert。本地 9 个锁定锚点、3 项 006 单测和真实 Chromium（含读取失败、不回退、历史独立节点及大整数流量）通过；完整 verify 到 PHP 前通过，本机无 PHP。未改后端、部署或 UAT。
 
 ## 下一步
-1. P04.4.1：定位并复用原生节点列表组件，完成 006 最小列表变体；通过后再做 P04.4.2 Snell 筛选、状态及统计。
-2. P04.5.1/5.2：在 006 通过后实现 007 的编辑、复制、详情、重置、退役及安全保护；随后 P04.6 做 UI-09 收尾。
-3. 005–007 与 UI-09 全部本地通过后提交并推送同一精确 HEAD，要求两项 exact-commit CI 成功；最后才构建 Xboard-test 候选并开展 UAT。生产环境不动。
+1. P04.5.1/5.2：实现 007 的编辑、复制、详情、展示基线重置、停止/退役及安全保护；不得使用原生节点写接口处理 Snell ID。
+2. P04.6：完成 UI-09 页面统一和冗余入口清理。
+3. 005–007 与 UI-09 全部本地通过后推送同一精确 HEAD，要求两项 exact-commit CI 成功；最后才构建 Xboard-test 候选并开展 UAT。生产环境不动。
 
 每次提交更新本文件：实际变更、证据链接、待办、阻塞项。未查证的状态写「未核实」，不要沿用过期 CI 结果。

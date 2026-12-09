@@ -11,7 +11,9 @@
 ## 当前交接
 P04.2-F3 已定位并修复：空必填字段在开关点击期间触发 blur 校验，错误文本插入造成按钮在 pointerdown/up 之间移动，React onClick 丢失；003 现在仅对鼠标左键 pointer-down capture 调用 preventDefault，实际切换仍由 click 完成，键盘与触摸不变。本地锁定 bundle Chromium 已通过。
 
-P04.3.1–3 / UI-07：005 已激活。v5t 原生弹窗增加 Snell 类型、V5/V6 字段、仅合格 Machine Scope 的服务器选择及独立资源桥。普通协议保持原 qL 载荷且不读取 Snell API；Snell 新增只走 `/create`，未使用草稿走 revision-checked `/edit`，Shadow-TLS 变化随后走 `/transport/draft`，enabled/stopped 仅走 `/metadata`，跨原生/Snell 转换被阻断，不隐式激活或发布。19 项 registry、9 项 transaction、23 项 Node 测试、9 个锁定锚点和真实 Chromium 本地通过；完整 verify 已运行到 PHP 步骤，本机无 PHP，exact-commit CI 尚未运行，不宣称 CI/UAT 通过。下一步按 P04.4.1/4.2 开发 006，再按 P04.5.1/5.2 开发 007；禁止提前进入 UAT。
+P04.3.1–3 / UI-07：005 已激活。v5t 原生弹窗增加 Snell 类型、V5/V6 字段、仅合格 Machine Scope 的服务器选择及独立资源桥。普通协议保持原 qL 载荷且不读取 Snell API；Snell 新增只走 `/create`，未使用草稿走 revision-checked `/edit`，Shadow-TLS 变化随后走 `/transport/draft`，enabled/stopped 仅走 `/metadata`，跨原生/Snell 转换被阻断，不隐式激活或发布。
+
+P04.4.1–2 / UI-10：006 已激活。复用 X5t/Q5t/HGt/Z5t 原生表格壳；Snell 目录仅走有界 `/snell/product/index` 和独立缓存，提供 Machine/权限组/状态/搜索、发布与运行状态、BigInt 流量和汇总。原生选择、批量、排序及 B5t 写操作被移除，007 前显示只读占位；旧节点 DOM 隐藏 inert。9 个锁定锚点、3 项 006 单测和真实 Chromium 本地通过，失败路径不回退 `/server/manage/getNodes`。完整 verify 已运行到 PHP 步骤，本机无 PHP，exact-commit CI 尚未运行，不宣称 CI/UAT 通过。下一步 P04.5.1/5.2 开发 007；禁止提前进入 UAT。
 
 ## 操作边界
 - 原生主体、单一左侧入口（路由管理下方）、五模块、上下文集成；原生组件尽量复用。

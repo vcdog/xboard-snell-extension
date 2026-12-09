@@ -1,0 +1,168 @@
+{
+  "id": "006",
+  "fragments": ["native-list.js", "bridge.js"],
+  "operations": [
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "mount native node dialog from Snell toolbar",
+      "anchor": "function v5t(){",
+      "replace": "function v5t({snellOnly:xseOnly=false,hideTrigger:xseHide=false}={}){"
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "open native dialog preselected as Snell",
+      "anchor": "Q.jsxs(Lf,{variant:\"outline\",size:\"sm\",className:\"space-x-2\",onClick:u,children:[Q.jsx(YXt,{icon:\"ion:add\"}),Q.jsx(\"div\",{children:e(\"form.add_node\")})]})",
+      "replace": "!xseHide&&Q.jsxs(Lf,{variant:\"outline\",size:\"sm\",className:\"space-x-2\",onClick:()=>{u();xseOnly&&c(\"snell\")},children:[Q.jsx(YXt,{icon:\"ion:add\"}),Q.jsx(\"div\",{children:xseOnly?\"添加 Snell 节点\":e(\"form.add_node\")})]})"
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "mark node list variant",
+      "anchor": "function X5t(){",
+      "replace": "function X5t({snellOnly:xseOnly=false}={}){"
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "separate native and Snell node query",
+      "anchor": "{data:x,refetch:w,isLoading:C}=pC({queryKey:[\"nodeList\"],queryFn:async()=>{const{data:e}=await $L();return e},refetchInterval:!g&&3e4",
+      "replace": "{data:x,refetch:w,isLoading:C,isError:xseFailed}=pC({queryKey:xseOnly?[\"xseSnellNodeList\"]:[\"nodeList\"],queryFn:async()=>xseOnly?window.xseRc2ServerNodeInventory():(async()=>{const{data:e}=await $L();return e})(),refetchInterval:xseOnly?false:!g&&3e4"
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "preserve native row synchronization",
+      "anchor": "H.useEffect(()=>{!g&&Array.isArray(x)&&v(x)},[x,g]);",
+      "replace": "H.useEffect(()=>{!xseOnly&&!g&&Array.isArray(x)&&v(x)},[x,g,xseOnly]);"
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "normalize Snell rows and refresh events",
+      "anchor": "H.useEffect(()=>{Array.isArray(k)&&y(k)},[k]),H.useEffect(()=>{const e=t.get(\"machine_id\");e&&l(t=>[...t.filter(e=>\"machine\"!==e.id),{id:\"machine\",value:[e]}])},[t]),",
+      "replace": "H.useEffect(()=>{Array.isArray(k)&&y(k)},[k]),H.useEffect(()=>{if(!xseOnly||g||!Array.isArray(x))return;v(XseRc2NodeRows(x,S||[],k||[]))},[x,g,xseOnly,S,k]),H.useEffect(()=>{if(!xseOnly)return;const refresh=()=>w();window.addEventListener(\"xse-rc2-node-refresh\",refresh);return()=>window.removeEventListener(\"xse-rc2-node-refresh\",refresh)},[xseOnly,w]),H.useEffect(()=>{const e=t.get(xseOnly?\"machine\":\"machine_id\");e&&l(t=>[...t.filter(e=>\"machine\"!==e.id),{id:\"machine\",value:[e]}])},[t,xseOnly]),"
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "use safe Snell node columns",
+      "anchor": "columns:Z5t(w,e,b),state:{sorting:u,columnVisibility:s,rowSelection:i,columnFilters:a,columnSizing:m,pagination:c},enableRowSelection:!0",
+      "replace": "columns:xseOnly?XseRc2NodeColumns(w,e,b):Z5t(w,e,b),state:{sorting:u,columnVisibility:s,rowSelection:i,columnFilters:a,columnSizing:m,pagination:c},enableRowSelection:!xseOnly"
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "pass Snell node list mode",
+      "anchor": "Q.jsx(Q5t,{table:N,searchParams:t,setSearchParams:n,refetch:w,saveOrder:async()=>{",
+      "replace": "Q.jsx(Q5t,{snellOnly:xseOnly,table:N,searchParams:t,setSearchParams:n,refetch:w,isError:xseFailed,saveOrder:async()=>{"
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "mark native node table shell variant",
+      "anchor": "function Q5t({table:e,searchParams:t,setSearchParams:n,refetch:i,saveOrder:r,isSortMode:s,groups:o,machines:a,isLoading:l,handleDragStart:c,handleDrop:d}){",
+      "replace": "function Q5t({snellOnly:xseOnly=false,table:e,searchParams:t,setSearchParams:n,refetch:i,isError:xseFailed=false,saveOrder:r,isSortMode:s,groups:o,machines:a,isLoading:l,handleDragStart:c,handleDrop:d}){"
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "expose Snell protocol setter to machine context",
+      "anchor": "const{t:u}=jy(\"server\"),{openNewNode:h}=u4t(),g=",
+      "replace": "const{t:u}=jy(\"server\"),{openNewNode:h,setServerType:xseSetType}=u4t(),g="
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "use extension machine query context",
+      "anchor": "g=t.get(\"machine_id\"),p=a.find(e=>String(e.id)===g)??null,m=\"1\"===t.get(\"open_create\");H.useEffect(()=>{g&&m&&",
+      "replace": "g=t.get(xseOnly?\"machine\":\"machine_id\"),p=a.find(e=>String(e.id)===g)??null,m=!xseOnly&&\"1\"===t.get(\"open_create\");H.useEffect(()=>{!xseOnly&&g&&m&&"
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "preselect Snell in machine context add action",
+      "anchor": "onClick:()=>h({machine_id:p.id,enabled:!0})",
+      "replace": "onClick:()=>{h({machine_id:p.id,enabled:!0});xseOnly&&xseSetType(\"snell\")}"
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "label Snell contextual add action",
+      "anchor": "children:u(\"manage.add_node_to_server\")",
+      "replace": "children:xseOnly?\"添加 Snell 节点\":u(\"manage.add_node_to_server\")"
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "clear extension machine context safely",
+      "anchor": "return t.delete(\"machine_id\"),t.delete(\"open_create\"),t}),e.getColumn(\"machine\")?.setFilterValue(void 0)",
+      "replace": "return t.delete(xseOnly?\"machine\":\"machine_id\"),t.delete(\"open_create\"),t}),e.getColumn(\"machine\")?.setFilterValue(void 0)"
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "reuse native table with Snell toolbar",
+      "anchor": "toolbar:e=>Q.jsx(x5t,{table:e,refetch:i,saveOrder:r,isSortMode:s,groups:o,machines:a}),draggable:s,",
+      "replace": "toolbar:table=>xseOnly?Q.jsx(XseRc2SnellToolbar,{table,refetch:i,groups:o,machines:a,isLoading:l,isError:xseFailed,rows:table.getPreFilteredRowModel().rows.map(row=>row.original),machineId:g}):Q.jsx(x5t,{table,refetch:i,saveOrder:r,isSortMode:s,groups:o,machines:a}),draggable:xseOnly?false:s,"
+    },
+    {
+      "target": "resources/views/snell-extension/product.blade.php",
+      "label": "point node tab to native host",
+      "anchor": "aria-controls=\"xse-product-advanced\"",
+      "replace": "aria-controls=\"xse-rc2-native-node-host\""
+    },
+    {
+      "target": "resources/views/snell-extension/product.blade.php",
+      "label": "mount native Snell node list and retain legacy controller DOM inert",
+      "anchor": "<details id=\"xse-product-advanced\" data-xse-panel=\"nodes\" role=\"tabpanel\" aria-labelledby=\"xse2-tab-nodes\" open hidden>",
+      "replace": "<div id=\"xse-rc2-native-node-host\" data-xse-panel=\"nodes\" role=\"tabpanel\" aria-labelledby=\"xse2-tab-nodes\" hidden></div>\n        <details id=\"xse-product-advanced\" open hidden aria-hidden=\"true\" inert data-xse-legacy-node-dom>"
+    },
+    {
+      "target": "public/snell-extension/product.css",
+      "label": "native node CSS isolation: paragraph",
+      "anchor": ".xse-dialog p:not(:where(#xse-rc2-native-server-host *)){",
+      "replace": ".xse-dialog p:not(:where(#xse-rc2-native-server-host *,#xse-rc2-native-node-host *)){"
+    },
+    {
+      "target": "public/snell-extension/product.css",
+      "label": "native node CSS isolation: section",
+      "anchor": ".xse-dialog section:not(:where(#xse-rc2-native-server-host *)){",
+      "replace": ".xse-dialog section:not(:where(#xse-rc2-native-server-host *,#xse-rc2-native-node-host *)){"
+    },
+    {
+      "target": "public/snell-extension/product.css",
+      "label": "native node CSS isolation: button",
+      "anchor": ".xse-dialog button:not(:where(#xse-rc2-native-server-host *)){",
+      "replace": ".xse-dialog button:not(:where(#xse-rc2-native-server-host *,#xse-rc2-native-node-host *)){"
+    },
+    {
+      "target": "public/snell-extension/product.css",
+      "label": "native node CSS isolation: disabled button",
+      "anchor": ".xse-dialog button:disabled:not(:where(#xse-rc2-native-server-host *)){",
+      "replace": ".xse-dialog button:disabled:not(:where(#xse-rc2-native-server-host *,#xse-rc2-native-node-host *)){"
+    },
+    {
+      "target": "public/snell-extension/product.css",
+      "label": "native node CSS isolation: submit button",
+      "anchor": ".xse-dialog button[type=submit]:not(:where(#xse-rc2-native-server-host *)){",
+      "replace": ".xse-dialog button[type=submit]:not(:where(#xse-rc2-native-server-host *,#xse-rc2-native-node-host *)){"
+    },
+    {
+      "target": "public/snell-extension/product.css",
+      "label": "native node CSS isolation: form fields",
+      "anchor": ".xse-dialog input:not(:where(#xse-rc2-native-server-host *)),.xse-dialog select:not(:where(#xse-rc2-native-server-host *)),.xse-dialog textarea:not(:where(#xse-rc2-native-server-host *)){",
+      "replace": ".xse-dialog input:not(:where(#xse-rc2-native-server-host *,#xse-rc2-native-node-host *)),.xse-dialog select:not(:where(#xse-rc2-native-server-host *,#xse-rc2-native-node-host *)),.xse-dialog textarea:not(:where(#xse-rc2-native-server-host *,#xse-rc2-native-node-host *)){"
+    },
+    {
+      "target": "public/snell-extension/product.css",
+      "label": "native node CSS isolation: table",
+      "anchor": ".xse-dialog table:not(:where(#xse-rc2-native-server-host *)){",
+      "replace": ".xse-dialog table:not(:where(#xse-rc2-native-server-host *,#xse-rc2-native-node-host *)){"
+    },
+    {
+      "target": "public/snell-extension/product.css",
+      "label": "native node CSS isolation: cells",
+      "anchor": ".xse-dialog th:not(:where(#xse-rc2-native-server-host *)),.xse-dialog td:not(:where(#xse-rc2-native-server-host *)){",
+      "replace": ".xse-dialog th:not(:where(#xse-rc2-native-server-host *,#xse-rc2-native-node-host *)),.xse-dialog td:not(:where(#xse-rc2-native-server-host *,#xse-rc2-native-node-host *)){"
+    },
+    {
+      "target": "public/snell-extension/product.css",
+      "label": "native node CSS isolation: table header",
+      "anchor": ".xse-dialog th:not(:where(#xse-rc2-native-server-host *)){",
+      "replace": ".xse-dialog th:not(:where(#xse-rc2-native-server-host *,#xse-rc2-native-node-host *)){"
+    },
+    {
+      "target": "public/snell-extension/product.css",
+      "label": "native node CSS isolation: cell button",
+      "anchor": ".xse-dialog td button:not(:where(#xse-rc2-native-server-host *)){",
+      "replace": ".xse-dialog td button:not(:where(#xse-rc2-native-server-host *,#xse-rc2-native-node-host *)){"
+    }
+  ]
+}
