@@ -1,0 +1,57 @@
+name: RC2 Xboard-test offline candidate
+on:
+  push:
+    branches: ["feature/snell-m69-r5-rc2-ui"]
+    paths:
+      - '.github/workflows/rc2-uat-candidate.yml'
+      - 'deploy/xboard-test/build-rc2-candidate.sh'
+      - 'deploy/xboard-test/rc2-candidate.lock.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  offline-image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify exact accepted source and CI gates
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          lock=deploy/xboard-test/rc2-candidate.lock.json
+          source_sha=$(jq -er '.source_commit | select(test("^[0-9a-f]{40}$"))' "$lock")
+          jq -e '.schema == 1 and .profile == "xboard-test-rc2-ui-only" and .production_ready == false and .live_uat_verified == false' "$lock" >/dev/null
+          for spec in 'build|Validate and build' 'native_ui|Snell RC2 native UI contract'; do
+            key=${spec%%|*}
+            name=${spec#*|}
+            run=$(jq -er --arg key "$key" '.ci[$key]' "$lock")
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$source_sha" --arg name "$name" '.head_sha == $sha and .name == $name and .status == "completed" and .conclusion == "success"' >/dev/null
+          done
+          echo "source=$source_sha" >> "$GITHUB_OUTPUT"
+          echo "PASS: both exact-source CI gates"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.gate.outputs.source }}
+          path: candidate-source
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build and verify offline UAT image
+        run: |
+          bash deploy/xboard-test/build-rc2-candidate.sh \
+            "$GITHUB_WORKSPACE/candidate-source" \
+            "$GITHUB_WORKSPACE/deploy/xboard-test/rc2-candidate.lock.json" \
+            "$RUNNER_TEMP/rc2-uat-candidate"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: rc2-xboard-test-offline-candidate
+          path: ${{ runner.temp }}/rc2-uat-candidate/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

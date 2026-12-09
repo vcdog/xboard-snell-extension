@@ -25,6 +25,9 @@ P04.6 / UI-09：RC2 活动页面只保留一个“Snell 扩展”菜单入口，
 - Node/Core 与已发布的 RC1 prerelease 保持原 pin，已核查 release 471186577 的 AMD64/ARM64 资产 digest 与版本锁一致（未重新下载二进制）。不新增迁移、计费变更或节点升级。
 - P05.2：离线候选镜像及校验/来源证据；构建成功、产物校验、实际 UAT 主机镜像/自定义挂载预检是不同门禁。P05.3 之前不部署，不触碰 DB、Redis、生产、真实用户。正式 UAT 尚未运行，production_ready=false。
 
+## P05.2 当前交接
+候选构建脚本与独立 Actions Workflow 已提交；按锁定的 6b1edc9 源码构建 RC1+RC2，输出离线镜像、SHA256、journal、来源证据及专用 Compose override。只在 GitHub runner 构建，不运行服务、不发布。实际构建结果必须核查该次 workflow 和 artifact；未确认成功前不得写作候选包已交付。P05.3 实际主机预检、备份与部署仍需批准。
+
 ## 操作边界
 - 原生主体、单一左侧入口（路由管理下方）、五模块、上下文集成；原生组件尽量复用。
 - 锁定上游，最小增量、精确锚点、失败即停止。保留 RC1 fallback，不修改原始 bundle。

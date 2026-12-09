@@ -13,6 +13,14 @@ Append compose.rc2-ui.yaml after compose.snell.yaml in existing UAT project. Set
 
 Rollback: set XSE_RC2_UI=false and recreate UAT panel, or omit the extra override and restore original RC1 image. Clear config/view cache. No migrate:rollback.
 
+## P05.2 — offline candidate build (not live deployment)
+
+The candidate workflow [.github/workflows/rc2-uat-candidate.yml](../.github/workflows/rc2-uat-candidate.yml) checks the two successful runs for the exact source in [rc2-candidate.lock.json](../deploy/xboard-test/rc2-candidate.lock.json), reconstructs RC1 from the pinned application files and resolved upstream image digest, applies the full 13-patch overlay, checks labels and all seven output file hashes, saves and reloads the linux/amd64 Docker archive, and uploads an unpublished Actions artifact. No services start, no secrets or UAT host files enter the build, no registry or Release is updated. The artifact contains the image archive, SHA256SUMS.txt, lock, overlay journal, candidate-evidence.json and candidate-specific Compose override (feature gate defaults false).
+
+The hosted build uses a reconstructed RC1, not the operator's existing local RC1. The actual UAT image ID/labels, app files, architecture, DB schema/account, Redis, native subscriptions and bind-mounted custom templates must still be checked on the real host. Do not replace or shadow existing custom mounts. If the host base differs or is not amd64, stop and build the same locked overlay offline on the actual verified RC1 base for the host architecture instead; do not relabel a mismatched base. Keep the current RC1 image intact.
+
+After a successful workflow, obtain the artifact from its exact Actions run and unpack it in a separate UAT staging directory. Verify `sha256sum -c SHA256SUMS.txt`, check candidate-evidence.json against the lock and source CI, then `docker load -i xboard-test-rc2-linux-amd64.tar.gz` only after actual host preflight and operator approval. Loading the image does not start it. Compare loaded image ID/labels with evidence. For later P05.3, use the actual UAT base Compose plus existing compose.snell.yaml then compose.rc2-candidate.yaml; verify the merged project and mount identity before recreating only the UAT panel. No migration, Node upgrade, DB/Redis replacement, production change or public release. Retain original RC1 and prior Compose for rollback. Actual UAT and production readiness remain false.
+
 ## P03 offline build-tree verification and recovery
 
 Use the same revision of the repository on an isolated, non-serving RC1 build tree only (Linux/Docker). These commands do not start, stop, or update running services.
