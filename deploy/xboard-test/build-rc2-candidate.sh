@@ -9,7 +9,11 @@ out=$(realpath -m "$3")
 source_sha=$(jq -er '.source_commit | select(test("^[0-9a-f]{40}$"))' "$lock")
 panel_sha=$(jq -er '.rc1_panel_commit | select(test("^[0-9a-f]{40}$"))' "$lock")
 candidate=$(jq -er '.candidate | select(test("^m6\\.9-uat-r5-rc2-ui1-[0-9a-f]{7}$"))' "$lock")
-platform=$(jq -er '.platform | select(. == "linux/amd64")' "$lock")
+# Candidates are built for the architecture recorded in the lock.  Keep the
+# allow-list explicit so a malformed lock can never silently select the host
+# architecture (or an unsupported multi-platform value).
+platform=$(jq -er '.platform | select(. == "linux/amd64" or . == "linux/arm64")' "$lock")
+platform_slug=${platform//\//-}
 upstream=$(jq -er '.upstream.image | select(. == "ghcr.io/cedar2025/xboard:e68fec5")' "$lock")
 [[ "$candidate" == "m6.9-uat-r5-rc2-ui1-${source_sha:0:7}" ]]
 [[ $(git -C "$source_dir" rev-parse HEAD) == "$source_sha" ]]
@@ -73,13 +77,14 @@ old = 'local/xboard-test-snell-uat:m6.9-uat-r5-rc2-ui1'
 assert src.count(old) == 1
 Path(sys.argv[2]).write_text(src.replace(old, sys.argv[3]))
 PY
-docker save "$image" | gzip -n -1 > "$out/xboard-test-rc2-linux-amd64.tar.gz"
-gzip -t "$out/xboard-test-rc2-linux-amd64.tar.gz"
+archive="$out/xboard-test-rc2-${platform_slug}.tar.gz"
+docker save "$image" | gzip -n -1 > "$archive"
+gzip -t "$archive"
 # Exercise loading the actual archive in the isolated runner; no service starts.
 docker image rm "$image" >/dev/null
-docker load -i "$out/xboard-test-rc2-linux-amd64.tar.gz"
+docker load -i "$archive"
 [[ $(docker image inspect "$image" --format '{{.Id}}') == "$image_id" ]]
-archive_sha=$(sha256sum "$out/xboard-test-rc2-linux-amd64.tar.gz" | cut -d' ' -f1)
+archive_sha=$(sha256sum "$archive" | cut -d' ' -f1)
 jq -n --slurpfile lock "$lock" --slurpfile journal "$work/journal.json" \
   --arg image "$image" --arg image_id "$image_id" --arg rc1_id "$rc1_id" \
   --arg base_digest "$base_digest" --arg archive_sha "$archive_sha" \
@@ -87,7 +92,7 @@ jq -n --slurpfile lock "$lock" --slurpfile journal "$work/journal.json" \
   '{schema:1,profile:$lock[0].profile,source_commit:$lock[0].source_commit,rc1_panel_commit:$lock[0].rc1_panel_commit,ci:$lock[0].ci,platform:$lock[0].platform,node:$lock[0].node,image:$image,image_id:$image_id,reconstructed_rc1_image_id:$rc1_id,upstream_image_digest:$base_digest,recipe_sha256:$journal[0].recipe_sha256,patches:$journal[0].patches,archive_sha256:$archive_sha,build_revision:$build_revision,run_id:$run_id,offline_image_verified:true,actual_uat_base_verified:false,live_uat_verified:false,production_ready:false}' > "$out/candidate-evidence.json"
 (
   cd "$out"
-  sha256sum xboard-test-rc2-linux-amd64.tar.gz rc2-candidate.lock.json overlay-journal.json compose.rc2-candidate.yaml candidate-evidence.json > SHA256SUMS.txt
+  sha256sum "$(basename "$archive")" rc2-candidate.lock.json overlay-journal.json compose.rc2-candidate.yaml candidate-evidence.json > SHA256SUMS.txt
   sha256sum -c SHA256SUMS.txt
 )
 echo "PASS: offline image archive loaded and verified; actual UAT host NOT verified"

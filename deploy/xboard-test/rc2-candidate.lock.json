@@ -39,7 +39,7 @@
       "linux-arm64": "f810e433263b4a001be6bca8e0cc4f5c1c6f67fc2049560aa407da1ba221e658"
     }
   },
-  "platform": "linux/amd64",
+  "platform": "linux/arm64",
   "production_ready": false,
   "live_uat_verified": false
 }

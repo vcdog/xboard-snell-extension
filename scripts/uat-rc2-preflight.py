@@ -12,9 +12,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("legacy", ROOT / "scripts/uat-preflight.py")
 legacy = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(legacy)
-ARCHIVE = "xboard-test-rc2-linux-amd64.tar.gz"
-FILES = {ARCHIVE, "rc2-candidate.lock.json", "overlay-journal.json",
-         "compose.rc2-candidate.yaml", "candidate-evidence.json"}
+PLATFORMS = {"linux/amd64": "linux-amd64", "linux/arm64": "linux-arm64"}
+STATIC_FILES = {"rc2-candidate.lock.json", "overlay-journal.json",
+                "compose.rc2-candidate.yaml", "candidate-evidence.json"}
 
 
 def require(ok, message):
@@ -35,15 +35,26 @@ def safe_rel(rel):
             and not rel.startswith("/") and all(p not in ("", ".", "..") for p in rel.split("/")))
 
 
+def archive_name(lock):
+    require(lock.get("platform") in PLATFORMS, "unsupported candidate platform")
+    return "xboard-test-rc2-" + PLATFORMS[lock["platform"]] + ".tar.gz"
+
+
+def bundle_files(lock):
+    return STATIC_FILES | {archive_name(lock)}
+
+
 def verify_bundle(directory, lock, build_revision, run_id):
+    archive = archive_name(lock)
+    files = bundle_files(lock)
     sums = {}
     for line in (directory / "SHA256SUMS.txt").read_text().splitlines():
         match = re.fullmatch(r"([0-9a-f]{64})  ([-a-zA-Z0-9_.]+)", line)
         require(match is not None, "invalid checksum manifest")
         sha, name = match.groups()
-        require(name in FILES and name not in sums, "unexpected or duplicate checksum entry")
+        require(name in files and name not in sums, "unexpected or duplicate checksum entry")
         sums[name] = sha
-    require(set(sums) == FILES, "missing candidate files")
+    require(set(sums) == files, "missing candidate files")
     for name, sha in sums.items():
         p = directory / name
         require(p.is_file() and not p.is_symlink() and digest(p) == sha, "candidate checksum mismatch: " + name)
@@ -51,7 +62,7 @@ def verify_bundle(directory, lock, build_revision, run_id):
     require(read("rc2-candidate.lock.json") == lock, "artifact lock differs from repository lock")
     ev, journal = read("candidate-evidence.json"), read("overlay-journal.json")
     require(lock["schema"] == 1 and lock["profile"] == "xboard-test-rc2-ui-only"
-            and lock["platform"] == "linux/amd64" and lock["production_ready"] is False
+            and lock["platform"] in PLATFORMS and lock["production_ready"] is False
             and lock["live_uat_verified"] is False, "unexpected candidate profile")
     for key in ("profile", "source_commit", "rc1_panel_commit", "ci", "platform", "node", "patches"):
         require(ev.get(key) == lock[key], "candidate evidence mismatch: " + key)
@@ -60,7 +71,7 @@ def verify_bundle(directory, lock, build_revision, run_id):
     require(ev.get("offline_image_verified") is True and all(ev.get(k) is False for k in
             ("actual_uat_base_verified", "live_uat_verified", "production_ready")), "unexpected evidence gates")
     require(ev.get("image") == "local/xboard-test-snell-uat:" + lock["candidate"]
-            and ev.get("archive_sha256") == sums[ARCHIVE], "image/archive identity mismatch")
+            and ev.get("archive_sha256") == sums[archive], "image/archive identity mismatch")
     for key in ("image_id", "reconstructed_rc1_image_id"):
         require(re.fullmatch(r"sha256:[0-9a-f]{64}", ev.get(key, "")), "invalid image ID")
     require(journal.get("schema") == 1 and journal.get("profile") == "rc2-full"
@@ -88,6 +99,7 @@ def overlaps(a, b):
 
 
 def verify_container(c, image, root, project, lock, records):
+    root = root.resolve()
     config = c.get("Config", {})
     labels = config.get("Labels", {}) or {}
     require(c.get("State", {}).get("Running") is True
@@ -109,8 +121,10 @@ def verify_container(c, image, root, project, lock, records):
     mounts = c.get("Mounts", [])
     by_dest = {m["Destination"]: m for m in mounts}
     require(len(by_dest) == len(mounts), "duplicate mount destination")
-    require(by_dest.get("/www/.env", {}).get("Type") == "bind"
-            and by_dest["/www/.env"].get("Source") == str(root / ".env"), "unexpected UAT env mount")
+    env_mount = by_dest.get("/www/.env", {})
+    require(env_mount.get("Type") == "bind"
+            and pathlib.Path(env_mount.get("Source", "")).resolve() == root / ".env",
+            "unexpected UAT env mount")
     data = by_dest.get("/data", {})
     require(data.get("Type") == "volume" and data.get("Name", "").startswith(project + "_"),
             "Redis volume is not project-owned")

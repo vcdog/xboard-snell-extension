@@ -26,6 +26,7 @@ jobs:
           set -euo pipefail
           lock=deploy/xboard-test/rc2-candidate.lock.json
           source_sha=$(jq -er '.source_commit | select(test("^[0-9a-f]{40}$"))' "$lock")
+          platform=$(jq -er '.platform | select(. == "linux/amd64" or . == "linux/arm64")' "$lock")
           jq -e '.schema == 1 and .profile == "xboard-test-rc2-ui-only" and .production_ready == false and .live_uat_verified == false' "$lock" >/dev/null
           for spec in 'build|Validate and build' 'native_ui|Snell RC2 native UI contract'; do
             key=${spec%%|*}
@@ -34,6 +35,8 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$source_sha" --arg name "$name" '.head_sha == $sha and .name == $name and .status == "completed" and .conclusion == "success"' >/dev/null
           done
           echo "source=$source_sha" >> "$GITHUB_OUTPUT"
+          echo "platform=$platform" >> "$GITHUB_OUTPUT"
+          echo "platform_slug=${platform//\//-}" >> "$GITHUB_OUTPUT"
           echo "PASS: both exact-source CI gates"
       - uses: actions/checkout@v4
         with:
@@ -41,6 +44,12 @@ jobs:
           path: candidate-source
           fetch-depth: 0
           persist-credentials: false
+      # The hosted runner is amd64; binfmt/QEMU is required when the lock
+      # selects the ARM64 test image.  It is harmless for an amd64 candidate.
+      - name: Enable cross-platform ARM64 builds
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
       - name: Build and verify offline UAT image
         run: |
           bash deploy/xboard-test/build-rc2-candidate.sh \
@@ -50,7 +59,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: rc2-xboard-test-offline-candidate
+          name: rc2-xboard-test-offline-candidate-${{ steps.gate.outputs.platform_slug }}
           path: ${{ runner.temp }}/rc2-uat-candidate/
           if-no-files-found: error
           compression-level: 0

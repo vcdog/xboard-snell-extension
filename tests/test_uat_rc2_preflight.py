@@ -22,8 +22,9 @@ class RC2Preflight(unittest.TestCase):
                        actual_uat_base_verified=False, live_uat_verified=False, production_ready=False,
                        image="local/xboard-test-snell-uat:"+self.lock["candidate"], image_id="sha256:"+"c"*64,
                        reconstructed_rc1_image_id="sha256:"+"d"*64, recipe_sha256="e"*64)
-        (self.dir / m.ARCHIVE).write_bytes(b"synthetic image")
-        self.ev["archive_sha256"] = m.digest(self.dir / m.ARCHIVE)
+        self.archive = m.archive_name(self.lock)
+        (self.dir / self.archive).write_bytes(b"synthetic image")
+        self.ev["archive_sha256"] = m.digest(self.dir / self.archive)
         (self.dir / "rc2-candidate.lock.json").write_text(json.dumps(self.lock))
         (self.dir / "overlay-journal.json").write_text(json.dumps(dict(schema=1, profile="rc2-full",
             patches=self.lock["patches"], recipe_sha256=self.ev["recipe_sha256"], files=self.records)))
@@ -33,7 +34,8 @@ class RC2Preflight(unittest.TestCase):
         self.sums()
 
     def sums(self):
-        (self.dir / "SHA256SUMS.txt").write_text("".join(m.digest(self.dir / n)+"  "+n+"\n" for n in sorted(m.FILES)))
+        (self.dir / "SHA256SUMS.txt").write_text("".join(
+            m.digest(self.dir / n)+"  "+n+"\n" for n in sorted(m.bundle_files(self.lock))))
 
     def test_bundle(self):
         ev, records = m.verify_bundle(self.dir, self.lock, "b"*40, 1)
@@ -41,7 +43,7 @@ class RC2Preflight(unittest.TestCase):
         self.assertEqual(records, self.records)
 
     def test_corrupt_archive(self):
-        (self.dir / m.ARCHIVE).write_bytes(b"corrupt")
+        (self.dir / self.archive).write_bytes(b"corrupt")
         with self.assertRaisesRegex(ValueError, "checksum mismatch"):
             m.verify_bundle(self.dir, self.lock, "b"*40, 1)
 
@@ -66,7 +68,8 @@ class RC2Preflight(unittest.TestCase):
              "com.docker.compose.service":"xboard"},"Env":[k+"="+v for k,v in env.items()]},
              "Mounts":[{"Destination":"/www/.env","Type":"bind","Source":str(self.dir/".env")},
                        {"Destination":"/data","Type":"volume","Name":"xboard_test_data"}]}
-        image = {"Os":"linux","Architecture":"amd64","Config":{"Labels":{"io.ijeko.xse.revision":self.lock["rc1_panel_commit"],
+        os_name, architecture = self.lock["platform"].split("/", 1)
+        image = {"Os":os_name,"Architecture":architecture,"Config":{"Labels":{"io.ijeko.xse.revision":self.lock["rc1_panel_commit"],
                  "io.ijeko.xse.upstream":self.lock["upstream"]["xboard"]}}}
         self.assertEqual(m.verify_container(c,image,self.dir,"xboard_test",self.lock,self.records), ["/data","/www/.env"])
         bad = copy.deepcopy(c); bad["Mounts"].append({"Type":"bind","Destination":"/www/file0","Source":str(self.dir/"file0")})

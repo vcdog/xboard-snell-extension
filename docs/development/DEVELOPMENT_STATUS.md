@@ -67,10 +67,11 @@ Snell 服务器和节点列表均已切换至原生 React 组件变体；旧 DOM
 
 - P05.2-R2：锁定提交 `2b1e034` 的 [offline candidate #48269936967](https://github.com/vcdog/xboard-snell-extension/actions/runs/48269936967) completed/success；[Validate and build #48269936329](https://github.com/vcdog/xboard-snell-extension/actions/runs/48269936329)、[native UI #48269936931](https://github.com/vcdog/xboard-snell-extension/actions/runs/48269936931) 同样 success。构建日志确认 13 补丁、7 文件、archive reload、5 项 SHA256 校验成功。[Artifact 16267491900](https://github.com/vcdog/xboard-snell-extension/actions/runs/48269936967/artifacts/16267491900) 244301711 bytes，expires 2026-12-23，ZIP digest sha256:ea4fcf7667b5ef4e5d1ec26cf3ab72a7edac86e33e75c0186ddf403d070fdbe7。仅 runner 校验与 artifact 元数据已核实，未下载到实际 UAT。
 - P05.3.1：新增 `scripts/uat-rc2-preflight.py`，复用已有 MariaDB/Redis 只读隔离校验；校验候选文件/锁/来源、实际 RC1 镜像与 journal before 指纹、UAT 身份及挂载冲突。实际 RC1 ID 不同必须停止，不能绕过或直接覆盖；自定义挂载、合并 Compose、备份、部署批准仍为单独门禁。增加独立测试并接入 Validate and build；当前提交 CI 待核查。下一步由运维在真实 UAT 主机执行只读预检，取得结果后才可进入部署，不触碰生产。
+- P05.3.2-ARM64（进行中）：候选锁已切到 `linux/arm64`，应用源码仍固定为 `502466e`；构建脚本、Actions artifact 与只读主机预检按锁定架构生成并校验，AMD64 路径保持兼容。当前仅完成本地静态/单测，必须等待本提交三项 CI、ARM64 artifact 校验及真实 Xboard-test 预检通过后才能重建测试面板；生产环境不在范围内。
 
 ## 下一步
-1. P05.2-R2：runner 构建及产物校验完成；实际主机尚未验证。
-2. P05.3.1：核查新预检工具 CI，在真实 UAT 主机下载、校验并执行只读预检。
-3. P05.3.2：审阅实际 Compose/自定义挂载、备份和人工批准后仅部署 UAT 面板；禁止生产变更。
+1. 等待并核验 ARM64 提交的 Validate、native UI 与 offline candidate 三项 CI，下载并复核 artifact 校验和/来源证据。
+2. 在真实 ARM64 Xboard-test 主机执行只读预检，核对实际 RC1 镜像、Compose 与自定义挂载。
+3. 门禁全部通过后仅重建 UAT 面板并做浏览器验收；禁止生产变更、迁移、Node 升级或 DB/Redis 替换。
 
 每次提交更新本文件：实际变更、证据链接、待办、阻塞项。未查证的状态写「未核实」，不要沿用过期 CI 结果。

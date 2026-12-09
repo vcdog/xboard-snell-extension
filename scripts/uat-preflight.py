@@ -73,6 +73,7 @@ def verify_source(image,git_revision):
     return "git:"+BASELINE if git_revision is not None else "image:"+BASELINE_IMAGE
 
 def verify_mounts(inspected,root,project):
+    root=root.resolve()
     config=inspected.get("Config",{}) or {}
     labels=config.get("Labels",{}) or {}
     if labels.get("com.docker.compose.project")!=project or labels.get("com.docker.compose.service")!="xboard":
@@ -81,7 +82,7 @@ def verify_mounts(inspected,root,project):
         raise ValueError("Xboard base image differs from pinned e68fec5 baseline")
     mounts=inspected.get("Mounts",[])
     by_dest={m["Destination"]:m for m in mounts}
-    if by_dest.get("/www/.env",{}).get("Source")!=str(root/".env"):
+    if pathlib.Path(by_dest.get("/www/.env",{}).get("Source","")).resolve()!=root/".env":
         raise ValueError("unexpected environment-file mount")
     data=by_dest.get("/data",{})
     if data.get("Type")!="volume" or not data.get("Name","").startswith(project+"_"):
