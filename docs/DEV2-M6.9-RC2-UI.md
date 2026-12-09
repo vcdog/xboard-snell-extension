@@ -56,3 +56,23 @@ Copy opens a separate dialog and reloads the bounded Machine/Scope directory, ac
 ## UI-09 entry and page consistency acceptance
 
 The active RC2 route exposes one sidebar entry named `Snell 扩展` directly after route management. The legacy `Snell 扩展部署` launcher is removed from the RC2 view; retained server/node controller DOM is hidden and inert and cannot become a second operator entry. The server and node tabs mount the native React variants, and no planned-007 placeholder remains once 007 is a required build dependency. A Machine-detail jump to `tab=nodes&machine=<SID>` states that the node list is filtered to that SID while the server tab still represents all Snell-enabled Machines. The legacy launcher remains only in the feature-disabled RC1 rollback path.
+
+
+## P05.3.1 — RC2 actual-host read-only preflight
+
+Use the exact [candidate artifact](https://github.com/vcdog/xboard-snell-extension/actions/runs/48269936967/artifacts/16267491900), not the earlier 6b1edc9 artifact. Download it on an authorized machine and transfer to a private UAT staging directory. Before extraction verify the ZIP SHA256 against the GitHub artifact metadata:
+
+    printf '%s  %s\n' ea4fcf7667b5ef4e5d1ec26cf3ab72a7edac86e33e75c0186ddf403d070fdbe7 rc2-xboard-test-offline-candidate.zip | sha256sum -c -
+    mkdir -m 700 rc2-502466e
+    unzip -q rc2-xboard-test-offline-candidate.zip -d rc2-502466e
+
+From the repository checkout containing this tool and the accepted lock (not the earlier application-source checkout), run with the actual test-only container/project/schema/account and existing UAT directory, for example:
+
+    python3 scripts/uat-rc2-preflight.py \
+      --artifact-dir /path/to/rc2-502466e \
+      --build-revision 2b1e03424b97df7731b1d42f257ff164bdeb0435 --run-id 48269936967 \
+      --directory /acdata/dba_tools/Xboard/Xboard_test \
+      --project xboard_test --schema xboard_test --username xboard_test \
+      --container xboard_test-xboard-1
+
+This reads the candidate files, Docker container/image metadata, RC1 before fingerprints, isolated MariaDB grants/config, and Redis INFO only. It does not load the image, modify containers, apply migrations or write DB records. Output excludes env values and DB credentials. All existing mount destinations must be manually reviewed and preserved; an outside-directory bind or managed-path overlap refuses. If actual RC1 image ID differs from the reconstructed image, stop and use the documented actual-base locked-overlay build path after verification; never bypass by changing evidence. Even a PASS requires separate merged Compose comparison, backup, rollback preparation and operator approval before load/recreate. Do not send raw env, compose config, docker inspect or credentials in support output. Keep production untouched.

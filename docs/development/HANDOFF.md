@@ -41,7 +41,9 @@ P04.7.5-F1：`e4380d9` / `239bc21` 的 native UI CI（[#48247507070](https://git
 
 P04.7.7 / P05.1-R2：`502466e631c6301ccf315d9cdd92429b683bbbea` 的 [Validate and build #48267770769](https://github.com/vcdog/xboard-snell-extension/actions/runs/48267770769) 与 [Snell RC2 native UI contract #48267770557](https://github.com/vcdog/xboard-snell-extension/actions/runs/48267770557) 均为同一源码 SHA、completed/success；P04.7.5-F1 已验收，P04.7.1–6 收口。候选锁更新为 `m6.9-uat-r5-rc2-ui1-502466e`；原 RC1 panel/Dockerfile、上游、Node/Core pin 及 13 个补丁顺序不变。已核对 RC1 release 471186577 的两架构 asset digest，未重新下载二进制。旧候选 6b1edc9 仅作历史证据。P05.2-R2 由锁文件变更触发独立离线构建，须核实对应 workflow 成功、artifact 与校验/来源证据后方可交付。仍非实际 UAT 验收，production_ready=false，live_uat_verified=false。
 
-下一任务 P05.2-R2：检查新锁定提交的 RC2 Xboard-test offline candidate workflow，确认产物与校验记录；通过后进入 P05.3 实际 UAT 主机只读预检及部署审批。禁止自动部署。
+P05.2-R2：锁定提交 `2b1e034` 的 [offline candidate #48269936967](https://github.com/vcdog/xboard-snell-extension/actions/runs/48269936967) completed/success；[Validate and build #48269936329](https://github.com/vcdog/xboard-snell-extension/actions/runs/48269936329)、[native UI #48269936931](https://github.com/vcdog/xboard-snell-extension/actions/runs/48269936931) 同样 success。构建日志确认 13 补丁、7 文件、archive reload、5 项 SHA256 校验成功。[Artifact 16267491900](https://github.com/vcdog/xboard-snell-extension/actions/runs/48269936967/artifacts/16267491900) 244301711 bytes，expires 2026-12-23，ZIP digest sha256:ea4fcf7667b5ef4e5d1ec26cf3ab72a7edac86e33e75c0186ddf403d070fdbe7。仅 runner 校验与 artifact 元数据已核实，未下载到实际 UAT。
+
+P05.3.1：新增 `scripts/uat-rc2-preflight.py`，复用已有 MariaDB/Redis 只读隔离校验；校验候选文件/锁/来源、实际 RC1 镜像与 journal before 指纹、UAT 身份及挂载冲突。实际 RC1 ID 不同必须停止，不能绕过或直接覆盖；自定义挂载、合并 Compose、备份、部署批准仍为单独门禁。增加独立测试并接入 Validate and build；当前提交 CI 待核查。下一步由运维在真实 UAT 主机执行只读预检，取得结果后才可进入部署，不触碰生产。
 
 ## 操作边界
 - 原生主体、单一左侧入口（路由管理下方）、五模块、上下文集成；原生组件尽量复用。

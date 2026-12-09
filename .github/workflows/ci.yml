@@ -19,6 +19,7 @@ jobs:
       - name: RC1 deployment overlay and read-only preflight regression
         run: |
           python3 tests/test_uat_preflight.py
+          python3 tests/test_uat_rc2_preflight.py
           if test -f tests/test_r5_deployment.py; then python3 tests/test_r5_deployment.py; fi
       - name: Build both Linux architectures
         run: make dist
