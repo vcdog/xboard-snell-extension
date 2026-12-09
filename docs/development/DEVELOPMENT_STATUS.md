@@ -51,9 +51,13 @@ Snell 服务器和节点列表均已切换至原生 React 组件变体；旧 DOM
 - P04.5.1–2 / UI-08：007 用独立 React 行操作替换 006 占位。详情只读显示 node/scope/revision、Machine/历史独立归属、V5/V6+mode、发布意图、运行与 BigInt 流量；Machine 草稿复用 005 `/edit`，enabled/stopped 仅元数据编辑；复制只接受已启用 Machine Scope，固定 `relocate_draft=false` 且不复制凭证/流量/发布状态；生命周期和展示基线操作均有二次确认、精确身份/版本/序列响应校验。历史独立和退役节点只读，专用桥仅允许 `/copy`、`/state`、`/metadata`、`/usage/reset`，无原生 `/server/manage` 写入。本地 4 项 007 契约测试、30 项前端/表单/列表/契约测试、19 项注册器及 9 项事务测试和真实 Chromium 全通过；锁定构建语法、锚点与预检通过，verify 在本机因无 `php` 停在 PHP lint 步骤，exact-commit CI/UAT 未宣称通过。
 - P04.6 / UI-09：活动 RC2 仅保留路由管理下方一个“Snell 扩展”入口，旧“Snell 扩展部署”按钮不进入 RC2 页面；服务器/节点旧控制器 DOM 仅隐藏 inert 供兼容，不形成可操作入口。移除 006 已失效的“007 待启用”占位，Machine 详情进入节点页后明确显示节点已按 SID 筛选、服务器列表仍为全部已启用 Snell 服务器。浏览器回归覆盖入口唯一性、旧按钮缺失、旧 DOM 不可见、无占位及上下文文案；exact-commit CI/UAT 待跑。
 
+## P04.7 — UAT UI 优化
+- P04.7.1：按 UAT 截图将 007 节点操作列改为 B5t 同款原生 Vst/Wst/Ust/$st/Zst/Fat 下拉及 50px 操作列，复用原生 responsive alert 确认组件；保持原有 revision、复制、reset、状态及只读规则，新增状态菜单与键盘/取消回归。当前提交 CI 待核实。P04.7.2–6 待开发，P04.7.7 在 exact-commit CI 全绿后重新锁定候选。旧 P05.2 构建 [#48225535558](https://github.com/vcdog/xboard-snell-extension/actions/runs/48225535558) 已成功，仅为 6b1edc9 历史候选，不含 P04.7；不自动部署。
+- P04.7.2–3：原生协议色显隐开关及 revision-bound /publication；P04.7.4：版本/STLS 标签；P04.7.5：新鲜服务器/节点指标 Tooltip；P04.7.6：草稿 Shadow-TLS 配置交互和端口校验；P04.7.7：CI/候选重锁。禁止新增不支持的 V4、绕过就绪条件或改变后端计费。
+
 ## 下一步
 1. P05.1：锁定 exact-commit CI 证据和 RC1 组件，已完成。
-2. P05.2：独立候选构建 workflow/script 已实现；等待本次 workflow 的镜像构建、归档重载验证与 artifact 结果。实际主机预检及 UAT 未运行。
+2. P05.2：旧 6b1edc9 候选构建已成功；P04.7 变更后须重新验收、锁定并构建。实际主机验收未完成。
 3. P05.3：实际 UAT 主机只读预检、备份和人工批准后部署；禁止生产变更。
 
 每次提交更新本文件：实际变更、证据链接、待办、阻塞项。未查证的状态写「未核实」，不要沿用过期 CI 结果。

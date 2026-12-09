@@ -62,7 +62,17 @@ function XseRc2NodeActionContract(){
         if(kind==="copy"&&(id(response.node_id,"响应节点 ID")===id(expected.node_id,"源节点 ID")||id(response.revision,"响应版本")!==1||response.state!=="draft"||response.enabled!==false||response.published!==false||id(response.scope_id,"目标 Scope ID")!==id(expectedTargetScope,"期望目标 Scope ID")||id(response.source_node_id,"源节点 ID")!==id(expected.node_id,"期望节点 ID")||response.source_retired!==false))fail("复制响应不安全");
         return response;
     }
-    return {identity,metadata,state,reset,copy,detail,response,eligibleTarget};
+    function menu(row){
+        const items=["detail"];
+        if(!row||row.state==="retired"||row.native_machine_id==null||!["draft","enabled","stopped"].includes(row.state))return items;
+        items.push(row.state==="draft"?"edit":"metadata");
+        if(!row.shadowtls?.enabled)items.push("copy");
+        if(Number.isSafeInteger(Number(row.usage_reset_sequence))&&Number(row.usage_reset_sequence)>=0)items.push("reset");
+        items.push("separator");
+        if(row.state==="enabled")items.push("stop");else items.push("enable","retire");
+        return items;
+    }
+    return {identity,metadata,state,reset,copy,detail,response,eligibleTarget,menu};
 }
 if(typeof module!=="undefined"&&module.exports)module.exports=XseRc2NodeActionContract;
 if(typeof globalThis!=="undefined")globalThis.XseRc2NodeActionContract=XseRc2NodeActionContract;

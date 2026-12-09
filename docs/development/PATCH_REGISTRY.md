@@ -23,6 +23,8 @@ P01 已接入注册器；P02.2 增加替换/移除及声明式 JS 片段，构�
 ## 当前 CI 状态（2026-12-09）
 锁定应用源码 `6b1edc91d169800a25dfc90861a8fc5920ad42bb` 的 [构建 CI #48215962330](https://github.com/vcdog/xboard-snell-extension/actions/runs/48215962330) 与 [原生 UI CI #48215962331](https://github.com/vcdog/xboard-snell-extension/actions/runs/48215962331) 已全绿；表中旧的 CI 待跑为历史开发状态。真实 UAT 仍待验收；001–013 仍必须完整组合，不能独立热部署。
 
+P04.7.1：007 改用锁定 B5t 同款原生菜单与独立确认弹窗；006 操作列恢复 50px；业务契约不变。新 HEAD CI 待核实。
+
 ## 现有工具与构建
 - `python3 ui/patches/registry.py --list` / `--plan 001`：只读查看注册状态及依赖顺序（不能部署单个补丁）。
 - `python3 ui/patches/registry.py --check <RC1面板目录>`：检查锁定输入、活动补丁锚点；不写面板。

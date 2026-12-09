@@ -31,4 +31,6 @@
 | 原生节点列表 | X5t 查询/状态与 NGt；Q5t 上下文及 HGt 表格；Z5t 列；x5t 工具栏；B5t 原生危险操作 | 006-node-list/{anchors.json,patch.json}；锁定 blob 9 个边界锚点；Snell 变体保留 HGt/Z5t 壳并移除选择、批量、排序和 B5t |
 | 原生节点行操作 | 006 `XseRc2NodeColumns` 的 `actions` 列；007 `XseRc2NodeAction` 仅挂载 `xseSnellManaged` 行 | 006-node-list/native-list.js、007-node-actions/actions.js；普通 Z5t/B5t/qL 不进入 007 |
 
+P04.7.1：直接核查锁定 blob 中 B5t：Vst/Wst/Ust/$st/Zst/Fat 为原生菜单；hQt 使用 iQt/sQt/oQt/lQt/cQt/aQt/uQt/dQt responsive alert。007 仅复用这些组件，不调用 B5t 或其原生 mutation。原生 Z5t actions size=50。
+
 只使用 `ui/patches/{001-navigation,002-server-count,003-server-form,004-server-list,005-node-form,006-node-list,007-node-actions,012-layout,013-machine-detail}/patch.json` 及现有 `build.py` 中已验证的精确锚点；新增锚点必须对真实锁定产物检查出现次数、组件上下文和接口契约。007 为锁定 bundle 片段补丁，运行时依赖 006 的 actions 列锚点指纹，不重复修改 minified bundle。上游变化先重新预检，不沿用旧符号猜测。现有真实 bundle CI 在 `.github/workflows/rc2-native-ui.yml`。

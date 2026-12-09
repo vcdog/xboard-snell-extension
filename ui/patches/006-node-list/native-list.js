@@ -71,7 +71,7 @@ function XseRc2NodeColumns(refetch,t,machines){
         return column;
     });
     cols.push({accessorKey:"state",header:({column})=>Q.jsx(eQt,{column,title:"状态"}),cell:({row})=>Q.jsx("span",{className:"font-mono text-xs",children:XseRc2NodeStateOptions().find(x=>x.value===row.original.state)?.label??row.original.state}),filterFn:(row,id,value)=>!Array.isArray(value)||!value.length||value.includes(row.getValue(id)),enableSorting:false,size:90});
-    cols.push({id:"actions",header:({column})=>Q.jsx(eQt,{className:"justify-end",column,title:"操作"}),cell:({row})=>Q.jsx(XseRc2NodeAction,{node:row.original}),enableSorting:false,size:180});
+    cols.push({id:"actions",header:({column})=>Q.jsx(eQt,{className:"justify-end",column,title:"操作"}),cell:({row})=>Q.jsx(XseRc2NodeAction,{node:row.original}),enableSorting:false,size:50});
     return cols;
 }
 function XseRc2NodeSummary({rows}){

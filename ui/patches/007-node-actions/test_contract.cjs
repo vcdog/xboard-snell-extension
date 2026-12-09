@@ -40,3 +40,11 @@ test('metadata, state and copy response contracts reject drift',()=>{
     assert.throws(()=>c.response({...copy,node_id:53},base,'copy',undefined,undefined,9),/复制响应不安全/);
     assert.throws(()=>c.response({...copy,scope_id:10},base,'copy',undefined,undefined,9),/复制响应不安全/);
 });
+
+test('native dropdown keeps the same state and readonly operation boundaries',()=>{
+    const menu=row=>Array.from(c.menu(row));
+    assert.deepEqual(menu(base),['detail','metadata','copy','reset','separator','stop']);
+    assert.deepEqual(menu({...base,state:'draft'}),['detail','edit','copy','reset','separator','enable','retire']);
+    assert.deepEqual(menu({...base,state:'stopped',shadowtls:{enabled:true}}),['detail','metadata','reset','separator','enable','retire']);
+    for(const row of [{...base,state:'retired'},{...base,native_machine_id:null},{...base,state:'unknown'}])assert.deepEqual(menu(row),['detail']);
+});
