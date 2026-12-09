@@ -29,17 +29,19 @@ P04.6 / UI-09：RC2 活动页面只保留一个“Snell 扩展”菜单入口，
 候选构建脚本与独立 Actions Workflow 已提交；按锁定的 6b1edc9 源码构建 RC1+RC2，输出离线镜像、SHA256、journal、来源证据及专用 Compose override。只在 GitHub runner 构建，不运行服务、不发布。实际构建结果必须核查该次 workflow 和 artifact；未确认成功前不得写作候选包已交付。P05.3 实际主机预检、备份与部署仍需批准。
 
 ## 当前任务：P04.7 — UAT UI 优化
-P04.7.1：按 UAT 截图将 007 节点操作列改为 B5t 同款原生 Vst/Wst/Ust/$st/Zst/Fat 下拉及 50px 操作列，复用原生 responsive alert 确认组件；保持原有 revision、复制、reset、状态及只读规则，新增状态菜单与键盘/取消回归。当前提交 CI 待核实。P04.7.2–6 待开发，P04.7.7 在 exact-commit CI 全绿后重新锁定候选。旧 P05.2 构建 [#48225535558](https://github.com/vcdog/xboard-snell-extension/actions/runs/48225535558) 已成功，仅为 6b1edc9 历史候选，不含 P04.7；不自动部署。
+P04.7.1：按 UAT 截图将 007 节点操作列改为 B5t 同款原生 Vst/Wst/Ust/$st/Zst/Fat 下拉及 50px 操作列，复用原生 responsive alert 确认组件；保持原有 revision、复制、reset、状态及只读规则，新增状态菜单与键盘/取消回归。该批及后续 P04.7.2–6 已由 502466e 的 exact-commit CI 验收；P04.7.7 已通过。旧 P05.2 构建 [#48225535558](https://github.com/vcdog/xboard-snell-extension/actions/runs/48225535558) 已成功，仅为 6b1edc9 历史候选，不含 P04.7；不自动部署。
 
-P04.7.2–4：006 显隐复用原生 oZt 与 sqt.snell (#8b5cf6)，007 仅允许已启用托管网络节点通过 /publication 写发布意图、明确确认、响应 revision+1、拒绝不就绪开启、允许取消待就绪；不乐观标记已发布，独立目录每30秒刷新，目录失败禁用显隐。Snell V5/V6 标签同主色，Shadow-TLS 用 STLS 青色标签（无 V4 开放）。增加发布拒绝、pending/ready、颜色和只读回归；本批 CI 待核实。
+P04.7.2–4：006 显隐复用原生 oZt 与 sqt.snell (#8b5cf6)，007 仅允许已启用托管网络节点通过 /publication 写发布意图、明确确认、响应 revision+1、拒绝不就绪开启、允许取消待就绪；不乐观标记已发布，独立目录每30秒刷新，目录失败禁用显隐。Snell V5/V6 标签同主色，Shadow-TLS 用 STLS 青色标签（无 V4 开放）。增加发布拒绝、pending/ready、颜色和只读回归；已纳入 502466e 的 exact-commit CI 验收。
 
-P04.7.5：006 节点状态圆点复用原生 Yot/Xot/Qot Tooltip，悬浮时只读 /machine/status，Machine/Scope 15 秒共享缓存，校验身份、节点 revision、采样 TTL、数值范围；CPU/内存/磁盘取 Snell Machine 真实主机采样，用户/连接取对应节点真实 runtime，未上报/过期显式未知；无 native fallback，无新增写接口。新增纯函数及真实 bundle 悬浮/缓存回归；待 exact-commit CI。
+P04.7.5：006 节点状态圆点复用原生 Yot/Xot/Qot Tooltip，悬浮时只读 /machine/status，Machine/Scope 15 秒共享缓存，校验身份、节点 revision、采样 TTL、数值范围；CPU/内存/磁盘取 Snell Machine 真实主机采样，用户/连接取对应节点真实 runtime，未上报/过期显式未知；无 native fallback，无新增写接口。新增纯函数及真实 bundle 悬浮/缓存回归；已纳入 502466e 的 exact-commit CI 验收。
 
-P04.7.6：005 表单明确 V4 暂未支持、V5/V6、Shadow-TLS v3、本地 TLS 握手端口与 SNI，草稿且后端 capability 可用才允许修改。同一 Machine/Scope 当前 NativeShadowTLS::networkPortsAvailable 要求多个 wrapped 节点共享同一握手端口和 SNI，公网节点端口各自独立。先执行 transport 本地校验再发 /edit，避免相同端口/无效 SNI 导致部分保存；服务端仍负责原生/Snell 端口占用与共享策略，后续 transport 拒绝时明确提示基础草稿已保存并刷新，不自动重试、不改变运行及发布。新增两项回归；待 exact-commit CI。
+P04.7.6：005 表单明确 V4 暂未支持、V5/V6、Shadow-TLS v3、本地 TLS 握手端口与 SNI，草稿且后端 capability 可用才允许修改。同一 Machine/Scope 当前 NativeShadowTLS::networkPortsAvailable 要求多个 wrapped 节点共享同一握手端口和 SNI，公网节点端口各自独立。先执行 transport 本地校验再发 /edit，避免相同端口/无效 SNI 导致部分保存；服务端仍负责原生/Snell 端口占用与共享策略，后续 transport 拒绝时明确提示基础草稿已保存并刷新，不自动重试、不改变运行及发布。新增两项回归；已纳入 502466e 的 exact-commit CI 验收。
 
-P04.7.5-F1：`e4380d9` / `239bc21` 的 native UI CI（[#48247507070](https://github.com/vcdog/xboard-snell-extension/actions/runs/48247507070)、[#48247682667](https://github.com/vcdog/xboard-snell-extension/actions/runs/48247682667)）均在 `browser.cjs:323` 因 `23%` 匹配可视卡片和 `role=tooltip` 辅助副本而违反 Playwright strict mode；两次 Validate and build 均通过，P04.7.1–4 两项 CI 均通过。仅修改浏览器测试定位，排除辅助副本并明确断言首次及再次悬浮只有一张可视资源卡片；保留 CPU/内存/磁盘/连接数、按需读取、缓存复用、关闭断言。未改运行代码、候选锁、部署或计费，修复提交的 exact-commit CI 待核实。
+P04.7.5-F1：`e4380d9` / `239bc21` 的 native UI CI（[#48247507070](https://github.com/vcdog/xboard-snell-extension/actions/runs/48247507070)、[#48247682667](https://github.com/vcdog/xboard-snell-extension/actions/runs/48247682667)）均在 `browser.cjs:323` 因 `23%` 匹配可视卡片和 `role=tooltip` 辅助副本而违反 Playwright strict mode；两次 Validate and build 均通过，P04.7.1–4 两项 CI 均通过。仅修改浏览器测试定位，排除辅助副本并明确断言首次及再次悬浮只有一张可视资源卡片；保留 CPU/内存/磁盘/连接数、按需读取、缓存复用、关闭断言。未改运行代码、候选锁、部署或计费，修复提交 502466e 的 exact-commit CI 已通过。
 
-P04.7.1–6 代码已实施，P04.7.5-F1 测试修复已提交待验收；下一任务 P04.7.7：核查修复提交的 exact-commit 两项 CI，若仍失败仅修复首个实际失败；全绿后再修改 rc2-candidate.lock.json 并触发独立镜像构建。禁止沿用旧候选作为新版本交付。
+P04.7.7 / P05.1-R2：`502466e631c6301ccf315d9cdd92429b683bbbea` 的 [Validate and build #48267770769](https://github.com/vcdog/xboard-snell-extension/actions/runs/48267770769) 与 [Snell RC2 native UI contract #48267770557](https://github.com/vcdog/xboard-snell-extension/actions/runs/48267770557) 均为同一源码 SHA、completed/success；P04.7.5-F1 已验收，P04.7.1–6 收口。候选锁更新为 `m6.9-uat-r5-rc2-ui1-502466e`；原 RC1 panel/Dockerfile、上游、Node/Core pin 及 13 个补丁顺序不变。已核对 RC1 release 471186577 的两架构 asset digest，未重新下载二进制。旧候选 6b1edc9 仅作历史证据。P05.2-R2 由锁文件变更触发独立离线构建，须核实对应 workflow 成功、artifact 与校验/来源证据后方可交付。仍非实际 UAT 验收，production_ready=false，live_uat_verified=false。
+
+下一任务 P05.2-R2：检查新锁定提交的 RC2 Xboard-test offline candidate workflow，确认产物与校验记录；通过后进入 P05.3 实际 UAT 主机只读预检及部署审批。禁止自动部署。
 
 ## 操作边界
 - 原生主体、单一左侧入口（路由管理下方）、五模块、上下文集成；原生组件尽量复用。
