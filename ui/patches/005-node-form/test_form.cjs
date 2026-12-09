@@ -36,7 +36,7 @@ test('managed row normalization is lossless enough for revision-checked editing'
     const normalized=form.XseRc2NormalizeNodeEditing({...row,shadowtls:{enabled:true,handshake_port:443,sni:'tls.example.com'}});
     assert.equal(normalized.id,53);assert.equal(normalized.type,'snell');assert.equal(normalized.machine_id,7);
     assert.deepEqual(normalized.group_ids,['3']);assert.equal(normalized.port,'43311');assert.equal(normalized.server_port,'43311');
-    assert.deepEqual(normalized.protocol_settings,{id:53,xse_state:'draft',version:'6',mode:'default',shadowtls_enabled:true,handshake_port:'443',sni:'tls.example.com'});
+    assert.deepEqual(normalized.protocol_settings,{id:53,xse_state:'draft',version:'6',mode:'default',shadowtls_enabled:true,handshake_port:'443',sni:'tls.example.com',xse_node_port:'43311',xse_transport_available:true});
     assert.equal(form.XseRc2TransferGiB(normalized,'1073741824'),'1');
     assert.equal(form.XseRc2TransferGiB(normalized,'536870912'),'0.5');
 });
@@ -90,4 +90,26 @@ test('transport comparison and response identity reject unsafe drift',()=>{
     assert.equal(form.XseRc2TransportChanged({shadowtls_enabled:true,handshake_port:'443',sni:'tls.example.com'},{...row,shadowtls:{enabled:true,handshake_port:443,sni:'tls.example.com'}}),false);
     assert.equal(form.XseRc2TransportChanged({shadowtls_enabled:true,handshake_port:'444',sni:'tls.example.com'},{...row,shadowtls:{enabled:true,handshake_port:443,sni:'tls.example.com'}}),true);
     assert.throws(()=>form.XseRc2NodeResponse({node_id:54,revision:5,state:'draft'},row,'draft'),/身份/);
+});
+
+test('invalid local TLS port or SNI is rejected before draft writes',async()=>{
+    for(const patch of [{handshake_port:'43311',sni:'tls.example.com'},{handshake_port:'4433',sni:'127.0.0.1'}]){
+        const raw={...values,id:53,protocol_settings:{version:'6',mode:'default',id:53,xse_state:'draft',shadowtls_enabled:true,...patch}};
+        const {events,args}=harness(raw);
+        await form.XseRc2NodeSubmit({...args,serverType:'snell',editing:row});
+        assert.equal(events.snell.length,0);assert.equal(events.native.length,0);assert.equal(events.closed,0);
+        assert.match(events.error[0],/握手端口|证书域名/);
+    }
+});
+test('transport conflict after valid draft edit refreshes and reports partial success, never retries stale revision',async()=>{
+    const raw={...values,id:53,protocol_settings:{version:'6',mode:'default',id:53,xse_state:'draft',shadowtls_enabled:true,sni:'tls.example.com',handshake_port:'43312'}};
+    const {events,args}=harness(raw),request=global.window.xseRc2NodeRequest;
+    global.window.xseRc2NodeRequest=async(path,data)=>{
+        if(path==='/transport/draft'){events.snell.push({path,data});throw Error('HTTP 409');}
+        return request(path,data);
+    };
+    await form.XseRc2NodeSubmit({...args,serverType:'snell',editing:row});
+    assert.deepEqual(events.snell.map(x=>x.path),['/edit','/transport/draft']);
+    assert.equal(events.closed,1);assert.equal(events.refreshed,1);assert.equal(events.refetched,1);
+    assert.equal(events.success.length,0);assert.match(events.error[0],/基础草稿已保存，Shadow-TLS 配置未确认/);
 });

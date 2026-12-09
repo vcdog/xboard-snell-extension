@@ -2,18 +2,19 @@
 // intact for every protocol except the explicitly selected Snell option.
 function XseRc2NodeSchema(){
     return py({id:dy().optional().nullable(),xse_state:cy().default("new"),version:cy().default("6"),mode:cy().default("default"),
-        shadowtls_enabled:uy().default(false),sni:cy().default(""),handshake_port:cy().default("")});
+        shadowtls_enabled:uy().default(false),sni:cy().default(""),handshake_port:cy().default(""),xse_node_port:cy().default(""),xse_transport_available:uy().default(false)});
 }
 function XseRc2SnellFields({form:t}){
     const version=String(t.watch("version")||"6"),tls=Boolean(t.watch("shadowtls_enabled")),state=t.watch("xse_state")||"new",
-        policyEditable=state==="new"||state==="draft",transportEditable=Boolean(t.watch("id"))&&state==="draft";
+        policyEditable=state==="new"||state==="draft",transportEditable=Boolean(t.watch("id"))&&state==="draft"&&t.watch("xse_transport_available")===true,
+        listenPort=String(t.watch("xse_node_port")||""),handshake=String(t.watch("handshake_port")||""),collision=Boolean(listenPort&&handshake&&Number(listenPort)===Number(handshake));
     return Q.jsxs("div",{"data-xse-snell-protocol-fields":"true",className:"space-y-4 rounded-lg border border-primary/20 bg-primary/5 p-4",children:[
         Q.jsxs("div",{className:"grid grid-cols-2 gap-3",children:[
             Q.jsx($y,{control:t.control,name:"version",render:({field:e})=>Q.jsxs(Gy,{children:[
                 Q.jsx(Zy,{className:"font-mono text-[11px] text-foreground/80",children:"Snell 版本"}),
                 Q.jsx(Yy,{children:Q.jsxs(yzt,{value:String(e.value||"6"),disabled:!policyEditable,onValueChange:n=>{e.onChange(n);if(n==="5"&&t.getValues("mode")==="unshaped")t.setValue("mode","default")},children:[
                     Q.jsx(Czt,{"data-xse-snell-version":"true",className:"h-8 font-mono text-xs",children:Q.jsx(wzt,{placeholder:"V6"})}),
-                    Q.jsxs(Nzt,{children:[Q.jsx(Lzt,{value:"5",children:"V5"}),Q.jsx(Lzt,{value:"6",children:"V6"})]})
+                    Q.jsxs(Nzt,{children:[Q.jsx(Lzt,{value:"4",disabled:true,children:"V4（暂未支持）"}),Q.jsx(Lzt,{value:"5",children:"V5"}),Q.jsx(Lzt,{value:"6",children:"V6"})]})
                 ]})})
             ]})}),
             Q.jsx($y,{control:t.control,name:"mode",render:({field:e})=>Q.jsxs(Gy,{children:[
@@ -26,13 +27,15 @@ function XseRc2SnellFields({form:t}){
         ]}),
         Q.jsx($y,{control:t.control,name:"shadowtls_enabled",render:({field:e})=>Q.jsxs(Gy,{children:[
             Q.jsxs("div",{className:"flex items-center justify-between",children:[
-                Q.jsxs("div",{children:[Q.jsx(Zy,{className:"font-mono text-[11px] text-foreground/80",children:"Shadow-TLS"}),
-                    Q.jsx("div",{className:"font-mono text-[10px] text-muted-foreground",children:"仅对托管网络草稿通过独立传输接口修改"})]}),
+                Q.jsxs("div",{children:[Q.jsx(Zy,{className:"font-mono text-[11px] text-foreground/80",children:"Shadow-TLS v3"}),
+                    Q.jsx("div",{className:"font-mono text-[10px] text-muted-foreground",children:state==="new"?"请先保存 Snell 草稿，再编辑启用 Shadow-TLS":transportEditable?"公网监听端口不变；同一 Machine/Scope 使用共同的本地 TLS 握手端口和 SNI":"当前节点不支持草稿传输修改；已使用节点须走维护流程"})]}),
                 Q.jsx(oZt,{checked:Boolean(e.value),onCheckedChange:e.onChange,disabled:!transportEditable,className:"scale-90"})
             ]}),
             tls&&transportEditable&&Q.jsxs("div",{className:"grid grid-cols-2 gap-3",children:[
-                Q.jsx($y,{control:t.control,name:"handshake_port",render:({field:e})=>Q.jsxs(Gy,{children:[Q.jsx(Zy,{className:"font-mono text-[11px]",children:"握手端口"}),Q.jsx(Yy,{children:Q.jsx(u8e,{type:"number",min:"1024",max:"65535",className:"h-8 font-mono text-xs",...e})})]})}),
-                Q.jsx($y,{control:t.control,name:"sni",render:({field:e})=>Q.jsxs(Gy,{children:[Q.jsx(Zy,{className:"font-mono text-[11px]",children:"TLS 后端域名"}),Q.jsx(Yy,{children:Q.jsx(u8e,{placeholder:"tls.example.com",className:"h-8 font-mono text-xs",...e})})]})})
+                Q.jsx("p",{className:"col-span-2 text-[10px] text-muted-foreground",children:"节点公网监听："+listenPort+"；握手服务仅在服务器本地，必须与运行组件实际配置一致。"}),
+                collision&&Q.jsx("p",{role:"alert",className:"col-span-2 text-xs text-destructive",children:"本地 TLS 握手端口不能与 Snell 节点监听端口相同。"}),
+                Q.jsx($y,{control:t.control,name:"handshake_port",render:({field:e})=>Q.jsxs(Gy,{children:[Q.jsx(Zy,{className:"font-mono text-[11px]",children:"本地 TLS 握手端口"}),Q.jsx(Yy,{children:Q.jsx(u8e,{type:"number",min:"1024",max:"65535","aria-invalid":collision,className:"h-8 font-mono text-xs",...e})})]})}),
+                Q.jsx($y,{control:t.control,name:"sni",render:({field:e})=>Q.jsxs(Gy,{children:[Q.jsx(Zy,{className:"font-mono text-[11px]",children:"TLS 证书域名（SNI）"}),Q.jsx(Yy,{children:Q.jsx(u8e,{placeholder:"tls.example.com",className:"h-8 font-mono text-xs",...e})})]})})
             ]})
         ]})})
     ]});
@@ -59,6 +62,8 @@ function XseRc2NormalizeNodeEditing(row){
         settings.shadowtls_enabled=Boolean(row.shadowtls&&row.shadowtls.enabled);
         settings.handshake_port=row.shadowtls?.handshake_port==null?"":String(row.shadowtls.handshake_port);
         settings.sni=row.shadowtls?.sni??"";
+        settings.xse_node_port=String(row.port??"");
+        settings.xse_transport_available=row.state==="draft"&&row.network_mode===true&&row.native_machine_id!=null&&row.shadowtls_available===true;
     }
     return {...row,id:managed?row.node_id:(row.id??null),type:managed?"snell":row.type,
         machine_id:managed?(row.native_machine_id??null):(row.machine_id??null),
@@ -109,11 +114,27 @@ async function XseRc2NodeSubmit({form,serverType,editing,close,refetch,translate
             const plan=contract.create(values,context);
             response=XseRc2NodeResponse(await window.xseRc2NodeRequest(plan.path,plan.data),null,"draft");
         }else if(["draft"].includes(row.state)){
-            const plan=contract.editDraft(values,context,row,{node_id:row.node_id,scope_id:row.scope_id,revision:row.revision});
+            const expected={node_id:row.node_id,scope_id:row.scope_id,revision:row.revision};
+            const plan=contract.editDraft(values,context,row,expected);
+            const changed=XseRc2TransportChanged(values,row);
+            // Validate locally before ANY write; the server additionally checks
+            // native/Snell port reservations and the shared TLS service policy.
+            if(changed)contract.transport(values,row,expected);
             response=XseRc2NodeResponse(await window.xseRc2NodeRequest(plan.path,plan.data),row,"draft");
-            if(XseRc2TransportChanged(values,row)){
-                const transport=contract.transport(values,{...row,revision:response.revision??row.revision},{node_id:row.node_id,scope_id:row.scope_id,revision:response.revision??row.revision});
-                response=XseRc2NodeResponse(await window.xseRc2NodeRequest(transport.path,transport.data),row,"draft");
+            if(Number(response.revision)!==Number(row.revision)+1){
+                close();refetch();window.xseRc2RefreshNodeResources?.();
+                throw Error("草稿保存响应版本异常，请刷新后核对实际状态");
+            }
+            if(changed){
+                try{
+                    const next={...row,revision:Number(response.revision)};
+                    const transport=contract.transport(values,next,{node_id:row.node_id,scope_id:row.scope_id,revision:next.revision});
+                    response=XseRc2NodeResponse(await window.xseRc2NodeRequest(transport.path,transport.data),next,"draft");
+                    if(Number(response.revision)!==next.revision+1)throw Error("传输响应版本异常");
+                }catch(error){
+                    close();refetch();window.xseRc2RefreshNodeResources?.();
+                    throw Error("基础草稿已保存，Shadow-TLS 配置未确认；请刷新后重新编辑。"+(error?.message||""));
+                }
             }
         }else if(["enabled","stopped"].includes(row.state)){
             const plan=contract.metadata(values,row,{node_id:row.node_id,scope_id:row.scope_id,revision:row.revision});
