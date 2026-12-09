@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "profile": "xboard-test-rc2-ui-only",
+  "candidate": "m6.9-uat-r5-rc2-ui1-6b1edc9",
+  "source_commit": "6b1edc91d169800a25dfc90861a8fc5920ad42bb",
+  "rc1_panel_commit": "a178e38aee27ba7d95ee69fb25383dff8aa75222",
+  "upstream": {
+    "xboard": "e68fec50ef48d86f7666c5ff5e758f2a6e9fa313",
+    "admin_dist": "ef5f43da335092cbff8fdf0ad7ff9b4d92d7d0d7",
+    "image": "ghcr.io/cedar2025/xboard:e68fec5"
+  },
+  "ci": {
+    "build": 48215962330,
+    "native_ui": 48215962331
+  },
+  "patches": [
+    "001",
+    "002",
+    "012",
+    "003",
+    "013",
+    "004",
+    "005",
+    "006",
+    "007",
+    "008",
+    "009",
+    "010",
+    "011"
+  ],
+  "node": {
+    "repository": "vcdog/Xboard-Node",
+    "tag": "m6.9-uat-r5-rc1",
+    "release_id": 471186577,
+    "revision": "a474cfbcdd7fd87aecbd96eedbe9322fc56b6dd5",
+    "core_revision": "2195fa289c26ed3c6fd2fe9a6a7a600aeca3b9c0",
+    "assets": {
+      "linux-amd64": "0bdba0732317fae1d43ce1f4b6577c5c7b41ca1a36d820000b5db25835e6d3f2",
+      "linux-arm64": "f810e433263b4a001be6bca8e0cc4f5c1c6f67fc2049560aa407da1ba221e658"
+    }
+  },
+  "platform": "linux/amd64",
+  "production_ready": false,
+  "live_uat_verified": false
+}

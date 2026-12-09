@@ -6,11 +6,11 @@
 |---|---|---|---|---|
 | 001 | UI-01 入口与路由 | 001-navigation/patch.json | 基础 | 已迁移，CI 通过 |
 | 002 | UI-05 节点计数 | 002-server-count/patch.json；原生 MachineController.fetch 的 `servers_count` | 001 | CI 通过 |
-| 003 | UI-06 服务器表单 | 003-server-form/{patch.json,native-form.js,bridge.js,test_form.cjs}；n3t/TT | 001,012 | F3 已修复并通过本地真实 Chromium；exact-commit CI 待跑 |
-| 004 | UI-11 服务器列表 | 004-server-list/{patch.json,native-list.js,bridge.js,test_list.cjs}；F3t/j3t/HGt/r3t/h3t | 002,003,012,013 | 本地真实 Chromium 通过；exact-commit CI 待跑 |
-| 005 | UI-07 节点表单 | 005-node-form/{patch.json,anchors.json,contract.js,node-form.js,bridge.js,test_contract.cjs,test_form.cjs,verify_anchors.cjs}；v5t/rqt/o5t/qL | 001,003 | P04.3.1–3 已接线并激活；本地锁定产物与 Chromium 通过，CI 待跑 |
-| 006 | UI-10 节点列表 | 006-node-list/{patch.json,anchors.json,native-list.js,bridge.js,test_list.cjs,verify_anchors.cjs}；X5t/Q5t/HGt/Z5t/v5t | 001,004,005,012 | P04.4.1–2 已接线并激活；本地锁定产物与 Chromium 通过，CI 待跑 |
-| 007 | UI-08 节点操作 | 007-node-actions/{patch.json,contract.js,actions.js,bridge.js,test_contract.cjs,verify_anchors.cjs}；原生行操作与 Snell 安全接口 | 005,006 | P04.5.1–2 已接线并激活；本地 Chromium/契约通过，CI/UAT 待跑 |
+| 003 | UI-06 服务器表单 | 003-server-form/{patch.json,native-form.js,bridge.js,test_form.cjs}；n3t/TT | 001,012 | F3 已修复并通过本地真实 Chromium；锁定 CI 通过 |
+| 004 | UI-11 服务器列表 | 004-server-list/{patch.json,native-list.js,bridge.js,test_list.cjs}；F3t/j3t/HGt/r3t/h3t | 002,003,012,013 | 本地真实 Chromium 通过；锁定 CI 通过 |
+| 005 | UI-07 节点表单 | 005-node-form/{patch.json,anchors.json,contract.js,node-form.js,bridge.js,test_contract.cjs,test_form.cjs,verify_anchors.cjs}；v5t/rqt/o5t/qL | 001,003 | P04.3.1–3 已接线并激活；本地锁定产物与 Chromium 通过，锁定 CI 通过 |
+| 006 | UI-10 节点列表 | 006-node-list/{patch.json,anchors.json,native-list.js,bridge.js,test_list.cjs,verify_anchors.cjs}；X5t/Q5t/HGt/Z5t/v5t | 001,004,005,012 | P04.4.1–2 已接线并激活；本地锁定产物与 Chromium 通过，锁定 CI 通过 |
+| 007 | UI-08 节点操作 | 007-node-actions/{patch.json,contract.js,actions.js,bridge.js,test_contract.cjs,verify_anchors.cjs}；原生行操作与 Snell 安全接口 | 005,006 | P04.5.1–2 已接线并激活；本地 Chromium/契约通过，锁定 CI 通过；UAT 待跑 |
 | 008 | 运行监控 | 008-monitor/{panel.html,render.js} | 012 | 已迁移，CI 通过 |
 | 009 | 流量与对账 | 009-billing/{patch.json,panel.html,render.js,controller.js} | 012 | 已迁移，CI 通过 |
 | 010 | 配置维护 | 010-maintenance/{panel.html,render.js,controller.js} | 012,013 | 已迁移，CI 通过 |
@@ -19,6 +19,9 @@
 | 013 | UI-04 原生服务器详情、只读状态与跳转 | 013-machine-detail/patch.json 及 JS 片段 | 012 | 已迁移，CI 通过 |
 
 P01 已接入注册器；P02.2 增加替换/移除及声明式 JS 片段，构建按原有顺序拼装。P02.3 已迁移并移除旧模块文件，注册器新增 HTML 和纯片段补丁；共享刷新与运行闭包按原顺序组装，009 保留只读接口白名单。P02.4 已将 shell.css 原样迁入 011，注册器支持 CSS 片段。P03 的只读验证、完整组合和日志回滚已通过历史 CI。F3 已确认服务器开关失败源于必填字段 blur 校验导致 pointerdown/up 间布局重排，并以仅鼠标左键的 pointer-down capture 阻止该重排；键盘和触摸路径保留。005 只在显式选择 Snell 后加载扩展资源；006 使用独立 Snell 查询且移除原生写操作，普通 qL 和原生节点列表不受影响。
+
+## 当前 CI 状态（2026-12-09）
+锁定应用源码 `6b1edc91d169800a25dfc90861a8fc5920ad42bb` 的 [构建 CI #48215962330](https://github.com/vcdog/xboard-snell-extension/actions/runs/48215962330) 与 [原生 UI CI #48215962331](https://github.com/vcdog/xboard-snell-extension/actions/runs/48215962331) 已全绿；表中旧的 CI 待跑为历史开发状态。真实 UAT 仍待验收；001–013 仍必须完整组合，不能独立热部署。
 
 ## 现有工具与构建
 - `python3 ui/patches/registry.py --list` / `--plan 001`：只读查看注册状态及依赖顺序（不能部署单个补丁）。

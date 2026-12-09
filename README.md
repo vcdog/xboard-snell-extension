@@ -4,6 +4,8 @@
 
 Add Snell v4/v5/v6 to Xboard (`cedar2025/Xboard` commit `e68fec5`) without changing the existing xboard-node Xray or sing-box services. An independent Go agent manages one official Snell process per Xboard user and logical node, with optional Shadow-TLS v3. The panel owns assignments; the agent reconciles them over HTTPS. Enrollment is machine-scoped; PSKs are random and encrypted using the existing Laravel application key. The current UI is a separate same-origin admin page using existing Xboard admin authentication, not a patch of compiled React assets.
 
+> Current RC2 UI development: [development status](docs/development/DEVELOPMENT_STATUS.md), [handoff](docs/development/HANDOFF.md), [RC2 candidate lock](deploy/xboard-test/rc2-candidate.lock.json). The historical dev.1 installation instructions below are not the RC2 UAT deployment procedure. For RC2 use [the locked RC2 runbook](docs/DEV2-M6.9-RC2-UI.md). Not production-ready.
+
 ## Repository
 
 - `agent/`: Go agent, JSON state and lease, systemd supervisor, nftables metering, unit tests.

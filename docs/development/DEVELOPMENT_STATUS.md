@@ -1,8 +1,14 @@
 # 开发状态（滚动更新）
 
-更新时间：2026-12-09。分支：`feature/snell-m69-r5-rc2-ui`。最近已完成 exact-commit CI 的基线仍是 [e189a87](https://github.com/vcdog/xboard-snell-extension/commit/e189a872b0452ec523f4130b0e3f37ae033a3459)；当前开发提交尚未跑 exact-commit CI。
+更新时间：2026-12-09。分支：`feature/snell-m69-r5-rc2-ui`。当前已验收应用源码基线为 `6b1edc9`（完整 SHA 与两项 CI 见 P05.1）。后续文档/构建编排提交与已验收应用源码分别记录。
 
-## 最近证据
+## P05.1 — 已验收源码锁定（2026-12-09）
+- RC2 代码基线 `6b1edc91d169800a25dfc90861a8fc5920ad42bb`；[Validate and build #48215962330](https://github.com/vcdog/xboard-snell-extension/actions/runs/48215962330) 与 [Snell RC2 native UI contract #48215962331](https://github.com/vcdog/xboard-snell-extension/actions/runs/48215962331) 的同一 head SHA 均 success。P04 / UI-01–11、001–013 全部通过该自动化门禁（真实锁定 bundle + 模拟 API，非真实 UAT）。
+- 机器可读候选输入：[rc2-candidate.lock.json](../../deploy/xboard-test/rc2-candidate.lock.json)。本次锁的是实际通过 CI 的应用源码，而非后续维护文档提交。RC1 面板基线 a178e38 与该源码的 `panel/` 和 RC1 Dockerfile 无差异。
+- Node/Core 与已发布的 RC1 prerelease 保持原 pin，已核查 release 471186577 的 AMD64/ARM64 资产 digest 与版本锁一致（未重新下载二进制）。不新增迁移、计费变更或节点升级。
+- P05.2：离线候选镜像及校验/来源证据；构建成功、产物校验、实际 UAT 主机镜像/自定义挂载预检是不同门禁。P05.3 之前不部署，不触碰 DB、Redis、生产、真实用户。正式 UAT 尚未运行，production_ready=false。
+
+## 最近证据（历史）
 - [RC2 native UI contract #47984378671](https://github.com/vcdog/xboard-snell-extension/actions/runs/47984378671)：success。
 - [Validate and build #47984378760](https://github.com/vcdog/xboard-snell-extension/actions/runs/47984378760)：success。
 - 上述 CI 针对 e189a87；浏览器用真实锁定 bundle + 模拟 API，不是实际 UAT 业务验收。当前 UAT 部署版本及状态未重新核实，禁止将 CI 成功写成 UAT 已通过。
@@ -18,11 +24,11 @@
 | UI-03 主题/响应式 | 已实现；CI 通过 | UAT 视觉验收 |
 | UI-04 原生服务器详情 | 已实现只读卡片；CI 通过 | UAT 上下文跳转 |
 | UI-05 原生服务器节点数 | 002 CI 通过 | 全协议混合计数、退役排除、真实 UAT 对照 |
-| UI-06 原生服务器表单 | 003 F3 本地真实 Chromium 通过 | exact-commit CI；UAT 新建/复用 SID 与独立凭证 |
-| UI-07 原生 Snell 节点表单 | P04.3.1–3 已实现并激活；007 已接入草稿编辑入口；本地真实 Chromium 通过 | exact-commit CI；UAT |
-| UI-08 原生节点操作融合 | P04.5.1/5.2 已实现并激活；本地 30 项 JS、注册器/事务单测和真实 Chromium 通过 | exact-commit CI；UAT 详情、编辑、复制、生命周期及展示基线 |
-| UI-09 冗余入口及统一风格 | P04.6 已本地收口；单一菜单、无旧部署按钮、原生列表/操作及准确 Machine 上下文 | exact-commit CI；UAT 视觉与入口唯一性 |
-| UI-10 Snell 专属节点列表 | P04.4.1–2 已实现并激活；本地真实 Chromium 通过 | exact-commit CI；UAT 数据对照 |
+| UI-06 原生服务器表单 | 003 F3 本地真实 Chromium 通过 | 当前锁定 CI 已通过；UAT 新建/复用 SID 与独立凭证 |
+| UI-07 原生 Snell 节点表单 | P04.3.1–3 已实现并激活；007 已接入草稿编辑入口；本地真实 Chromium 通过 | 当前锁定 CI 已通过；UAT |
+| UI-08 原生节点操作融合 | P04.5.1/5.2 已实现并激活；本地 30 项 JS、注册器/事务单测和真实 Chromium 通过 | 当前锁定 CI 已通过；UAT 详情、编辑、复制、生命周期及展示基线 |
+| UI-09 冗余入口及统一风格 | P04.6 已本地收口；单一菜单、无旧部署按钮、原生列表/操作及准确 Machine 上下文 | 当前锁定 CI 已通过；UAT 视觉与入口唯一性 |
+| UI-10 Snell 专属节点列表 | P04.4.1–2 已实现并激活；本地真实 Chromium 通过 | 当前锁定 CI 已通过；UAT 数据对照 |
 | UI-11 Snell 专属服务器列表 | 004 本地真实 Chromium 通过 | exact-commit CI；独立心跳与节点数真实 UAT |
 
 Snell 服务器和节点列表均已切换至原生 React 组件变体；旧 DOM 隐藏并保持 inert，仅供控制器兼容。005 提供节点表单，006 提供独立 Snell 查询缓存、筛选与状态/统计，007 提供受 revision 约束的专用 Snell 行操作。
@@ -46,7 +52,8 @@ Snell 服务器和节点列表均已切换至原生 React 组件变体；旧 DOM
 - P04.6 / UI-09：活动 RC2 仅保留路由管理下方一个“Snell 扩展”入口，旧“Snell 扩展部署”按钮不进入 RC2 页面；服务器/节点旧控制器 DOM 仅隐藏 inert 供兼容，不形成可操作入口。移除 006 已失效的“007 待启用”占位，Machine 详情进入节点页后明确显示节点已按 SID 筛选、服务器列表仍为全部已启用 Snell 服务器。浏览器回归覆盖入口唯一性、旧按钮缺失、旧 DOM 不可见、无占位及上下文文案；exact-commit CI/UAT 待跑。
 
 ## 下一步
-1. 推送 005–007 与 UI-09 的同一精确 HEAD，要求两项 exact-commit CI 成功。
-2. CI 全绿后才构建 Xboard-test 候选并开展 UAT。生产环境不动。
+1. P05.1：锁定 exact-commit CI 证据和 RC1 组件，已完成。
+2. P05.2：构建离线 Xboard-test RC2 候选镜像和校验包；未完成，需验证实际构建产物。
+3. P05.3：实际 UAT 主机只读预检、备份和人工批准后部署；禁止生产变更。
 
 每次提交更新本文件：实际变更、证据链接、待办、阻塞项。未查证的状态写「未核实」，不要沿用过期 CI 结果。

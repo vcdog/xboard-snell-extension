@@ -17,7 +17,13 @@ P04.4.1–2 / UI-10：006 已激活。复用 X5t/Q5t/HGt/Z5t 原生表格壳；S
 
 P04.5.1–2 / UI-08：007 已激活。新增 `ui/patches/007-node-actions/`，以独立 React 行操作提供只读详情、005 草稿编辑入口、enabled/stopped 元数据编辑、受限复制、stop/enable/retire 和展示基线 reset。所有专用写入使用 scope/node/revision（reset 另带 expected_sequence），响应校验身份、版本、目标状态、display-only 和来源身份；确认框明确退役先停止、保留账单/审计证据且不链式操作。直达节点页打开复制时始终刷新 Machine/Scope 目录并通过 005 eligible 规则筛选；历史独立/退役只读，无原生写接口。4 项 007 契约测试、完整 30 项 JS 回归、注册器/事务测试和真实 Chromium 本地通过；完整 verify 已过锁定构建、005–007 锚点和语法，因本机无 `php` 停在 PHP lint，exact-commit CI/UAT 尚未运行，不宣称 CI/UAT 通过。
 
-P04.6 / UI-09：RC2 活动页面只保留一个“Snell 扩展”菜单入口，旧“Snell 扩展部署”按钮被构建补丁移除；隐藏 inert 的服务器/节点旧 DOM 只供控制器兼容。006 的 007 计划占位已移除，Machine 上下文文案与实际按 SID 过滤的节点列表一致。下一步只运行 exact-commit CI；两项 CI 未全绿前禁止进入 Xboard-test UAT。
+P04.6 / UI-09：RC2 活动页面只保留一个“Snell 扩展”菜单入口，旧“Snell 扩展部署”按钮被构建补丁移除；隐藏 inert 的服务器/节点旧 DOM 只供控制器兼容。006 的 007 计划占位已移除，Machine 上下文文案与实际按 SID 过滤的节点列表一致。该批次 exact-commit CI 已全绿；进入 P05.1/P05.2。
+
+## P05.1 — 已验收源码锁定（2026-12-09）
+- RC2 代码基线 `6b1edc91d169800a25dfc90861a8fc5920ad42bb`；[Validate and build #48215962330](https://github.com/vcdog/xboard-snell-extension/actions/runs/48215962330) 与 [Snell RC2 native UI contract #48215962331](https://github.com/vcdog/xboard-snell-extension/actions/runs/48215962331) 的同一 head SHA 均 success。P04 / UI-01–11、001–013 全部通过该自动化门禁（真实锁定 bundle + 模拟 API，非真实 UAT）。
+- 机器可读候选输入：[rc2-candidate.lock.json](../../deploy/xboard-test/rc2-candidate.lock.json)。本次锁的是实际通过 CI 的应用源码，而非后续维护文档提交。RC1 面板基线 a178e38 与该源码的 `panel/` 和 RC1 Dockerfile 无差异。
+- Node/Core 与已发布的 RC1 prerelease 保持原 pin，已核查 release 471186577 的 AMD64/ARM64 资产 digest 与版本锁一致（未重新下载二进制）。不新增迁移、计费变更或节点升级。
+- P05.2：离线候选镜像及校验/来源证据；构建成功、产物校验、实际 UAT 主机镜像/自定义挂载预检是不同门禁。P05.3 之前不部署，不触碰 DB、Redis、生产、真实用户。正式 UAT 尚未运行，production_ready=false。
 
 ## 操作边界
 - 原生主体、单一左侧入口（路由管理下方）、五模块、上下文集成；原生组件尽量复用。
