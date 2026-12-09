@@ -305,6 +305,7 @@ async function main(){
         assert.match(await nodeHost.getByRole('row').filter({hasText:'historical-draft'}).innerText(),/运行状态未知.*独立部署.*—.*8 PB/s);
         assert.equal(await nodeHost.getByText('1',{exact:true}).count(),1,'actual runtime online users must be shown');
         assert.equal(await page.locator('[data-xse-legacy-node-dom]').isVisible(),false);
+        assert.equal(await nodeHost.locator('[data-xse-node-actions-pending]').count(),0,'active 007 actions must not retain the planned placeholder');
         assert.equal(calls.filter(c=>c.p===admin+'/server/manage/getNodes').length,nativeNodeReadsBefore,'Snell list must not fall back to native node inventory');
         assert.equal(await nodeHost.getByRole('button',{name:/删除|重置流量|停用/}).count(),0,'managed actions must never expose native write labels');
         const actionRow=nodeHost.getByRole('row').filter({hasText:'sg-snell-02'});
@@ -396,6 +397,8 @@ async function main(){
         await page.waitForURL(/\/server\/snell\?tab=nodes&machine=14/);
         await page.locator('#xse-product-content').waitFor({state:'visible'});
         assert.match(page.url(),/\/server\/snell\?tab=nodes&machine=14/);
+        assert.match(await page.locator('#xse-product-context-note').innerText(),/节点列表已按此服务器筛选.*服务器列表仍展示全部已启用 Snell 的服务器/s);
+        assert.equal(await page.locator('#xse-product-context-note').getByText(/列表仍展示全部资源/).count(),0);
         await nodeHost.getByText('sg-snell-renamed',{exact:true}).waitFor();
         assert.equal(await nodeHost.getByRole('row').filter({hasText:'sg-snell-renamed'}).count(),1);
         await nodeHost.getByRole('button',{name:'添加 Snell 节点',exact:true}).click();

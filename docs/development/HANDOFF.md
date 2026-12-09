@@ -15,7 +15,9 @@ P04.3.1–3 / UI-07：005 已激活。v5t 原生弹窗增加 Snell 类型、V5/V
 
 P04.4.1–2 / UI-10：006 已激活。复用 X5t/Q5t/HGt/Z5t 原生表格壳；Snell 目录仅走有界 `/snell/product/index` 和独立缓存，提供 Machine/权限组/状态/搜索、发布与运行状态、BigInt 流量和汇总。原生选择、批量、排序及 B5t 写操作被移除，旧节点 DOM 隐藏 inert。9 个锁定锚点、3 项 006 单测和真实 Chromium 本地通过，失败路径不回退 `/server/manage/getNodes`。
 
-P04.5.1–2 / UI-08：007 已激活。新增 `ui/patches/007-node-actions/`，以独立 React 行操作提供只读详情、005 草稿编辑入口、enabled/stopped 元数据编辑、受限复制、stop/enable/retire 和展示基线 reset。所有专用写入使用 scope/node/revision（reset 另带 expected_sequence），响应校验身份、版本、目标状态、display-only 和来源身份；确认框明确退役先停止、保留账单/审计证据且不链式操作。直达节点页打开复制时始终刷新 Machine/Scope 目录并通过 005 eligible 规则筛选；历史独立/退役只读，无原生写接口。4 项 007 契约测试、完整 30 项 JS 回归、注册器/事务测试和真实 Chromium 本地通过；完整 verify 已过锁定构建、005–007 锚点和语法，因本机无 `php` 停在 PHP lint，exact-commit CI/UAT 尚未运行，不宣称 CI/UAT 通过。下一步 P04.6；禁止提前进入 UAT。
+P04.5.1–2 / UI-08：007 已激活。新增 `ui/patches/007-node-actions/`，以独立 React 行操作提供只读详情、005 草稿编辑入口、enabled/stopped 元数据编辑、受限复制、stop/enable/retire 和展示基线 reset。所有专用写入使用 scope/node/revision（reset 另带 expected_sequence），响应校验身份、版本、目标状态、display-only 和来源身份；确认框明确退役先停止、保留账单/审计证据且不链式操作。直达节点页打开复制时始终刷新 Machine/Scope 目录并通过 005 eligible 规则筛选；历史独立/退役只读，无原生写接口。4 项 007 契约测试、完整 30 项 JS 回归、注册器/事务测试和真实 Chromium 本地通过；完整 verify 已过锁定构建、005–007 锚点和语法，因本机无 `php` 停在 PHP lint，exact-commit CI/UAT 尚未运行，不宣称 CI/UAT 通过。
+
+P04.6 / UI-09：RC2 活动页面只保留一个“Snell 扩展”菜单入口，旧“Snell 扩展部署”按钮被构建补丁移除；隐藏 inert 的服务器/节点旧 DOM 只供控制器兼容。006 的 007 计划占位已移除，Machine 上下文文案与实际按 SID 过滤的节点列表一致。下一步只运行 exact-commit CI；两项 CI 未全绿前禁止进入 Xboard-test UAT。
 
 ## 操作边界
 - 原生主体、单一左侧入口（路由管理下方）、五模块、上下文集成；原生组件尽量复用。
