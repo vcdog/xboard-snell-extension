@@ -7,6 +7,8 @@ function XseRc2NodeMenuItem({label,onSelect,disabled=false,danger=false,icon:Ico
 }
 function XseRc2NodeConfirm({action,onClose,onConfirm}){
     const info={
+        publish:["发布 Snell 节点？","仅向符合原生权限组及客户端条件的用户发布。后端将重新检查授权就绪；发布意图保存后仍需最新 revision 的就绪确认。","确认发布"],
+        unpublish:["取消订阅发布？","从新生成的订阅中隐藏此节点，不停止节点或清除计费数据。已获取的旧订阅不会立即失效。","确认取消发布"],
         reset:["重置展示统计？","只更新展示基线，不清零原生累计或计费数据。","确认重置"],
         stop:["停止 Snell 节点？","停止接入后可再次启用；不会删除账单或审计证据。","确认停止"],
         enable:["启用 Snell 节点？","仅启用当前 revision 的节点，不改变发布状态。","确认启用"],
@@ -49,5 +51,35 @@ function XseRc2NodeAction({node}){
         ]})}),
         confirmation&&Q.jsx(XseRc2NodeConfirm,{action:confirmation,onClose:()=>setConfirmation(null),onConfirm:()=>{const selected=confirmation;setConfirmation(null);selected==="reset"?reset():mutate(selected)}}),
         detail&&Q.jsx(XseRc2NodeDetails,{node,onClose:()=>setDetail(false)}),metadata&&Q.jsx(XseRc2NodeMetadata,{node,onDone:()=>{setMetadata(false);refresh()},onClose:()=>setMetadata(false)}),copy&&Q.jsx(XseRc2NodeCopy,{node,onDone:()=>{setCopy(false);refresh()},onClose:()=>setCopy(false)})
+    ]});
+}
+
+function XseRc2NodeVisibility({node,refetch,inventoryFailed=false}){
+    const [pending,setPending]=H.useState(null),[busy,setBusy]=H.useState(false);
+    const active=H.useRef(false),contract=XseRc2NodeActionContract(),view=contract.publicationView(node);
+    const label=inventoryFailed?"数据不可确认":view.label;
+    async function submit(){
+        const selected=pending;setPending(null);
+        if(!selected||active.current||inventoryFailed)return;
+        active.current=true;setBusy(true);
+        try{
+            const plan=contract.publication(selected.node,selected.action);
+            const result=await window.xseRc2NodeActionRequest(plan.path,plan.data);
+            contract.response(result,selected.node,"publication",undefined,selected.action);
+            gE.success(selected.action==="publish"?"发布意图已保存，等待最新授权就绪":"已取消订阅发布");
+        }catch(error){XseRc2NodeActionNotice(error?.message||"发布状态操作失败，请刷新后重试")}
+        finally{
+            try{await refetch()}catch(error){XseRc2NodeActionNotice("发布状态刷新失败，请重试")}
+            active.current=false;setBusy(false);
+        }
+    }
+    return Q.jsxs("div",{className:"flex flex-col items-start gap-0.5",title:inventoryFailed?"请先刷新 Snell 节点目录":view.reason,children:[
+        Q.jsx(oZt,{checked:view.checked,disabled:busy||inventoryFailed||!view.canToggle,"aria-label":"订阅显隐","data-xse-publication-switch":"true",
+            style:{backgroundColor:view.checked?sqt.snell:void 0},onCheckedChange:next=>{
+                if(active.current||busy||inventoryFailed||!view.canToggle||next===view.checked)return;
+                setPending({node,action:next?"publish":"unpublish"});
+            }}),
+        Q.jsx("span",{className:"whitespace-nowrap text-[10px] text-muted-foreground","data-xse-publication-status":"true",children:busy?"处理中":label}),
+        pending&&Q.jsx(XseRc2NodeConfirm,{action:pending.action,onClose:()=>setPending(null),onConfirm:submit})
     ]});
 }

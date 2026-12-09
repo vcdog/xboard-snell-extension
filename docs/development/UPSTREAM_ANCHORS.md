@@ -33,4 +33,6 @@
 
 P04.7.1：直接核查锁定 blob 中 B5t：Vst/Wst/Ust/$st/Zst/Fat 为原生菜单；hQt 使用 iQt/sQt/oQt/lQt/cQt/aQt/uQt/dQt responsive alert。007 仅复用这些组件，不调用 B5t 或其原生 mutation。原生 Z5t actions size=50。
 
+P04.7.2–4：F5t 原生显隐使用 oZt 与 sqt[e.type]；005 已注册 sqt.snell=#8b5cf6，006/007 复用该映射但不调用 F5t/XL。
+
 只使用 `ui/patches/{001-navigation,002-server-count,003-server-form,004-server-list,005-node-form,006-node-list,007-node-actions,012-layout,013-machine-detail}/patch.json` 及现有 `build.py` 中已验证的精确锚点；新增锚点必须对真实锁定产物检查出现次数、组件上下文和接口契约。007 为锁定 bundle 片段补丁，运行时依赖 006 的 actions 列锚点指纹，不重复修改 minified bundle。上游变化先重新预检，不沿用旧符号猜测。现有真实 bundle CI 在 `.github/workflows/rc2-native-ui.yml`。

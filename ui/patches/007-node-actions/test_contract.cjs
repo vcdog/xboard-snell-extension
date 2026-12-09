@@ -48,3 +48,22 @@ test('native dropdown keeps the same state and readonly operation boundaries',()
     assert.deepEqual(menu({...base,state:'stopped',shadowtls:{enabled:true}}),['detail','metadata','reset','separator','enable','retire']);
     for(const row of [{...base,state:'retired'},{...base,native_machine_id:null},{...base,state:'unknown'}])assert.deepEqual(menu(row),['detail']);
 });
+
+test('publication switch is revision-bound and distinguishes intent from applied readiness',()=>{
+    const ready={...base,network_mode:true,network_ready:true};
+    const pending={...ready,publication_enabled:true,published:false,network_ready:false};
+    assert.equal(c.publicationView(ready).canToggle,true);
+    assert.equal(c.publicationView(pending).checked,true);
+    assert.equal(c.publicationView(pending).label,'待就绪');
+    assert.equal(c.publicationView(pending).canToggle,true,'unpublish must remain available when readiness is lost');
+    assert.equal(JSON.stringify(c.publication(ready,'publish')),'{"path":"/publication","data":{"scope_id":3,"node_id":53,"revision":7,"action":"publish"}}');
+    assert.equal(c.publication(pending,'unpublish').data.action,'unpublish');
+    for(const row of [{...ready,network_ready:false},{...ready,state:'draft'},{...ready,native_machine_id:null},{...ready,network_mode:false},{...ready,published:true}]){
+        assert.equal(c.publicationView(row).canToggle,false);
+        assert.throws(()=>c.publication(row,'publish'),/发布状态|就绪/);
+    }
+    assert.throws(()=>c.publication(pending,'publish'),/发布状态/);
+    assert.doesNotThrow(()=>c.response({node_id:53,revision:8,publication_enabled:true},ready,'publication',undefined,'publish'));
+    assert.throws(()=>c.response({node_id:53,revision:8,publication_enabled:false},ready,'publication',undefined,'publish'),/发布响应/);
+    assert.throws(()=>c.response({node_id:53,revision:7,publication_enabled:true},ready,'publication',undefined,'publish'),/版本/);
+});

@@ -31,6 +31,8 @@ P04.6 / UI-09：RC2 活动页面只保留一个“Snell 扩展”菜单入口，
 ## 当前任务：P04.7 — UAT UI 优化
 P04.7.1：按 UAT 截图将 007 节点操作列改为 B5t 同款原生 Vst/Wst/Ust/$st/Zst/Fat 下拉及 50px 操作列，复用原生 responsive alert 确认组件；保持原有 revision、复制、reset、状态及只读规则，新增状态菜单与键盘/取消回归。当前提交 CI 待核实。P04.7.2–6 待开发，P04.7.7 在 exact-commit CI 全绿后重新锁定候选。旧 P05.2 构建 [#48225535558](https://github.com/vcdog/xboard-snell-extension/actions/runs/48225535558) 已成功，仅为 6b1edc9 历史候选，不含 P04.7；不自动部署。
 
+P04.7.2–4：006 显隐复用原生 oZt 与 sqt.snell (#8b5cf6)，007 仅允许已启用托管网络节点通过 /publication 写发布意图、明确确认、响应 revision+1、拒绝不就绪开启、允许取消待就绪；不乐观标记已发布，独立目录每30秒刷新，目录失败禁用显隐。Snell V5/V6 标签同主色，Shadow-TLS 用 STLS 青色标签（无 V4 开放）。增加发布拒绝、pending/ready、颜色和只读回归；本批 CI 待核实。
+
 ## 操作边界
 - 原生主体、单一左侧入口（路由管理下方）、五模块、上下文集成；原生组件尽量复用。
 - 锁定上游，最小增量、精确锚点、失败即停止。保留 RC1 fallback，不修改原始 bundle。

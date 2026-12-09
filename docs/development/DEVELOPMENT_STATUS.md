@@ -55,6 +55,8 @@ Snell 服务器和节点列表均已切换至原生 React 组件变体；旧 DOM
 - P04.7.1：按 UAT 截图将 007 节点操作列改为 B5t 同款原生 Vst/Wst/Ust/$st/Zst/Fat 下拉及 50px 操作列，复用原生 responsive alert 确认组件；保持原有 revision、复制、reset、状态及只读规则，新增状态菜单与键盘/取消回归。当前提交 CI 待核实。P04.7.2–6 待开发，P04.7.7 在 exact-commit CI 全绿后重新锁定候选。旧 P05.2 构建 [#48225535558](https://github.com/vcdog/xboard-snell-extension/actions/runs/48225535558) 已成功，仅为 6b1edc9 历史候选，不含 P04.7；不自动部署。
 - P04.7.2–3：原生协议色显隐开关及 revision-bound /publication；P04.7.4：版本/STLS 标签；P04.7.5：新鲜服务器/节点指标 Tooltip；P04.7.6：草稿 Shadow-TLS 配置交互和端口校验；P04.7.7：CI/候选重锁。禁止新增不支持的 V4、绕过就绪条件或改变后端计费。
 
+- P04.7.2–4：006 显隐复用原生 oZt 与 sqt.snell (#8b5cf6)，007 仅允许已启用托管网络节点通过 /publication 写发布意图、明确确认、响应 revision+1、拒绝不就绪开启、允许取消待就绪；不乐观标记已发布，独立目录每30秒刷新，目录失败禁用显隐。Snell V5/V6 标签同主色，Shadow-TLS 用 STLS 青色标签（无 V4 开放）。增加发布拒绝、pending/ready、颜色和只读回归；本批 CI 待核实。
+
 ## 下一步
 1. P05.1：锁定 exact-commit CI 证据和 RC1 组件，已完成。
 2. P05.2：旧 6b1edc9 候选构建已成功；P04.7 变更后须重新验收、锁定并构建。实际主机验收未完成。

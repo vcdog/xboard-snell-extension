@@ -1,6 +1,9 @@
 {
   "id": "006",
-  "fragments": ["native-list.js", "bridge.js"],
+  "fragments": [
+    "native-list.js",
+    "bridge.js"
+  ],
   "operations": [
     {
       "target": "public/assets/admin/assets/index-CEIYH7i8.js",
@@ -24,7 +27,7 @@
       "target": "public/assets/admin/assets/index-CEIYH7i8.js",
       "label": "separate native and Snell node query",
       "anchor": "{data:x,refetch:w,isLoading:C}=pC({queryKey:[\"nodeList\"],queryFn:async()=>{const{data:e}=await $L();return e},refetchInterval:!g&&3e4",
-      "replace": "{data:x,refetch:w,isLoading:C,isError:xseFailed}=pC({queryKey:xseOnly?[\"xseSnellNodeList\"]:[\"nodeList\"],queryFn:async()=>xseOnly?window.xseRc2ServerNodeInventory():(async()=>{const{data:e}=await $L();return e})(),refetchInterval:xseOnly?false:!g&&3e4"
+      "replace": "{data:x,refetch:w,isLoading:C,isError:xseFailed}=pC({queryKey:xseOnly?[\"xseSnellNodeList\"]:[\"nodeList\"],queryFn:async()=>xseOnly?window.xseRc2ServerNodeInventory():(async()=>{const{data:e}=await $L();return e})(),refetchInterval:xseOnly?3e4:!g&&3e4"
     },
     {
       "target": "public/assets/admin/assets/index-CEIYH7i8.js",
@@ -42,7 +45,7 @@
       "target": "public/assets/admin/assets/index-CEIYH7i8.js",
       "label": "use safe Snell node columns",
       "anchor": "columns:Z5t(w,e,b),state:{sorting:u,columnVisibility:s,rowSelection:i,columnFilters:a,columnSizing:m,pagination:c},enableRowSelection:!0",
-      "replace": "columns:xseOnly?XseRc2NodeColumns(w,e,b):Z5t(w,e,b),state:{sorting:u,columnVisibility:s,rowSelection:i,columnFilters:a,columnSizing:m,pagination:c},enableRowSelection:!xseOnly"
+      "replace": "columns:xseOnly?XseRc2NodeColumns(w,e,b,xseFailed):Z5t(w,e,b),state:{sorting:u,columnVisibility:s,rowSelection:i,columnFilters:a,columnSizing:m,pagination:c},enableRowSelection:!xseOnly"
     },
     {
       "target": "public/assets/admin/assets/index-CEIYH7i8.js",
