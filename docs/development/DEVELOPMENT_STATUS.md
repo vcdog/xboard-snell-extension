@@ -61,9 +61,11 @@ Snell 服务器和节点列表均已切换至原生 React 组件变体；旧 DOM
 
 - P04.7.6：005 表单明确 V4 暂未支持、V5/V6、Shadow-TLS v3、本地 TLS 握手端口与 SNI，草稿且后端 capability 可用才允许修改。同一 Machine/Scope 当前 NativeShadowTLS::networkPortsAvailable 要求多个 wrapped 节点共享同一握手端口和 SNI，公网节点端口各自独立。先执行 transport 本地校验再发 /edit，避免相同端口/无效 SNI 导致部分保存；服务端仍负责原生/Snell 端口占用与共享策略，后续 transport 拒绝时明确提示基础草稿已保存并刷新，不自动重试、不改变运行及发布。新增两项回归；待 exact-commit CI。
 
+- P04.7.5-F1：`e4380d9` / `239bc21` 的 native UI CI（[#48247507070](https://github.com/vcdog/xboard-snell-extension/actions/runs/48247507070)、[#48247682667](https://github.com/vcdog/xboard-snell-extension/actions/runs/48247682667)）均在 `browser.cjs:323` 因 `23%` 匹配可视卡片和 `role=tooltip` 辅助副本而违反 Playwright strict mode；两次 Validate and build 均通过，P04.7.1–4 两项 CI 均通过。仅修改浏览器测试定位，排除辅助副本并明确断言首次及再次悬浮只有一张可视资源卡片；保留 CPU/内存/磁盘/连接数、按需读取、缓存复用、关闭断言。未改运行代码、候选锁、部署或计费，修复提交的 exact-commit CI 待核实。
+
 ## 下一步
 1. P05.1：锁定 exact-commit CI 证据和 RC1 组件，已完成。
-2. P05.2：旧 6b1edc9 候选构建已成功；P04.7 变更后须重新验收、锁定并构建。实际主机验收未完成。
+2. P04.7.7：优先核查 P04.7.5-F1 提交两项 exact-commit CI；全绿后重新锁定源码。P05.2：旧 6b1edc9 候选构建已成功；P04.7 变更后须重新验收、锁定并构建。实际主机验收未完成。
 3. P05.3：实际 UAT 主机只读预检、备份和人工批准后部署；禁止生产变更。
 
 每次提交更新本文件：实际变更、证据链接、待办、阻塞项。未查证的状态写「未核实」，不要沿用过期 CI 结果。

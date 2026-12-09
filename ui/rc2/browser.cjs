@@ -319,7 +319,11 @@ async function main(){
         const resourceReads=()=>calls.filter(x=>x.p===admin+'/snell/product/machine/status').length;
         const readsBeforeHover=resourceReads(),resourceTrigger=actionRow.getByRole('button',{name:'节点资源状态',exact:true});
         await resourceTrigger.hover();
-        const resourceCard=page.locator('[data-xse-resource-card="true"]:visible');
+        // Native Tooltip also mirrors its children under role=tooltip for assistive technology.
+        // Assert the unique visual card, not the visually-hidden accessibility copy.
+        const resourceCard=page.locator('[data-xse-resource-card="true"]:not([role="tooltip"] *):visible');
+        await resourceCard.waitFor({state:'visible'});
+        assert.equal(await resourceCard.count(),1,'exactly one visual resource card must be rendered');
         await resourceCard.getByText('23%',{exact:true}).waitFor();
         await resourceCard.getByText('10%',{exact:true}).waitFor();
         await resourceCard.getByText('20%',{exact:true}).waitFor();
@@ -329,6 +333,7 @@ async function main(){
         await resourceCard.waitFor({state:'hidden'});
         await resourceTrigger.hover();
         await resourceCard.getByText('23%',{exact:true}).waitFor();
+        assert.equal(await resourceCard.count(),1,'repeat hover must render exactly one visual resource card');
         assert.equal(resourceReads(),readsBeforeHover+1,'repeat hover shares the short-lived Machine cache');
         await nodeHost.getByRole('button',{name:'刷新',exact:true}).hover();
         await resourceCard.waitFor({state:'hidden'});

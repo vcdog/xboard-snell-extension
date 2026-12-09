@@ -37,7 +37,9 @@ P04.7.5：006 节点状态圆点复用原生 Yot/Xot/Qot Tooltip，悬浮时只�
 
 P04.7.6：005 表单明确 V4 暂未支持、V5/V6、Shadow-TLS v3、本地 TLS 握手端口与 SNI，草稿且后端 capability 可用才允许修改。同一 Machine/Scope 当前 NativeShadowTLS::networkPortsAvailable 要求多个 wrapped 节点共享同一握手端口和 SNI，公网节点端口各自独立。先执行 transport 本地校验再发 /edit，避免相同端口/无效 SNI 导致部分保存；服务端仍负责原生/Snell 端口占用与共享策略，后续 transport 拒绝时明确提示基础草稿已保存并刷新，不自动重试、不改变运行及发布。新增两项回归；待 exact-commit CI。
 
-P04.7.1–6 代码已实施，下一任务 P04.7.7：确认最新 exact-commit 两项 CI 成功，修复失败后再修改 rc2-candidate.lock.json 并触发独立镜像构建。禁止沿用旧候选作为新版本交付。
+P04.7.5-F1：`e4380d9` / `239bc21` 的 native UI CI（[#48247507070](https://github.com/vcdog/xboard-snell-extension/actions/runs/48247507070)、[#48247682667](https://github.com/vcdog/xboard-snell-extension/actions/runs/48247682667)）均在 `browser.cjs:323` 因 `23%` 匹配可视卡片和 `role=tooltip` 辅助副本而违反 Playwright strict mode；两次 Validate and build 均通过，P04.7.1–4 两项 CI 均通过。仅修改浏览器测试定位，排除辅助副本并明确断言首次及再次悬浮只有一张可视资源卡片；保留 CPU/内存/磁盘/连接数、按需读取、缓存复用、关闭断言。未改运行代码、候选锁、部署或计费，修复提交的 exact-commit CI 待核实。
+
+P04.7.1–6 代码已实施，P04.7.5-F1 测试修复已提交待验收；下一任务 P04.7.7：核查修复提交的 exact-commit 两项 CI，若仍失败仅修复首个实际失败；全绿后再修改 rc2-candidate.lock.json 并触发独立镜像构建。禁止沿用旧候选作为新版本交付。
 
 ## 操作边界
 - 原生主体、单一左侧入口（路由管理下方）、五模块、上下文集成；原生组件尽量复用。
