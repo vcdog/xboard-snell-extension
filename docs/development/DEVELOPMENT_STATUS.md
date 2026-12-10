@@ -1,13 +1,15 @@
 # 开发状态（滚动更新）
 
-更新时间：2026-12-10。分支：`feature/snell-m69-r5-rc2-ui`。当前已验收应用源码基线为 `502466e`（完整 SHA 与两项 CI 见 P04.7.7 / P05.1-R2）。后续文档/构建编排提交与已验收应用源码分别记录。
+更新时间：2026-12-10。分支：`feature/snell-m69-r5-rc2-ui`。当前已验收并部署测试的应用源码为 `708f246`（完整 SHA 与两项 CI 见 P04.7.8 / P05.1-R3）。文档/构建编排提交与已验收应用源码分别记录。
 
-## P04.7.8 — 节点列原生样式对齐（进入 CI/测试候选流程）
+## P04.7.8 — 节点列原生样式对齐（已部署测试）
 - 按原生/扩展对照截图收口 006/007/011：011 旧主题不再覆盖原生节点宿主内部控件，移除节点外层重复卡片；显隐保留 36×20 原生开关、16px 滑块、协议色及原有确认/revision 规则，发布说明改为悬浮标题和辅助描述；节点列仅显示 10px 状态圆点及单行名称，V5/V6、STLS、运行说明移入资源卡；操作恢复原生 32×32 无边框 ghost 按钮、16px 省略号及现有受保护菜单。汇总并入工具栏，流量说明合并、状态复用原生 badge。
-- 本地 35 项 Node、28 项 Python 单测和锁定 bundle 的真实 Chromium 全流程通过；增加控件尺寸、边框、单行布局、隐藏辅助文本及协议悬浮卡断言。浅色桌面、操作菜单和深色移动端截图使用模拟数据。锁定预检、锚点、产物语法、apply/rollback/reapply 通过；完整 `verify.py` 仍因本机无 `php` 停在 PHP lint，不能记为完整 CI 通过。
-- 本地验证完成，按用户授权进入提交、推送、exact-commit CI 与 ARM64 测试部署流程；CI 和部署结果另行补充实际证据。当前候选锁仍指向上一批源码，只有新源码两项 CI 成功后才可更新；不沿用旧源码的 CI 结论。
+- 本地 35 项 Node、28 项 Python 单测和锁定 bundle 的真实 Chromium 全流程通过；增加控件尺寸、边框、单行布局、隐藏辅助文本及协议悬浮卡断言。浅色桌面、操作菜单和深色移动端截图使用模拟数据。源码 CI 已覆盖本机缺少 PHP 的完整验证，详见下一条证据。
+- 按用户授权完成提交、推送、exact-commit CI、ARM64 候选和测试部署；实际运行版本及回滚材料见 P05.3.3。未执行真实节点写操作 UAT，`live_uat_verified=false`、`production_ready=false` 保持。
 
-P04.7.8 / P05.1-R3：源码 `708f2460b7ff9671e26e426c57402ef40864a600` 的 [Validate and build #48442026751](https://github.com/vcdog/xboard-snell-extension/actions/runs/48442026751) 和 [native UI #48442026801](https://github.com/vcdog/xboard-snell-extension/actions/runs/48442026801) 均 completed/success，完整 CI 已覆盖本地缺少的 PHP 检查。ARM64 候选锁更新为 `m6.9-uat-r5-rc2-ui1-708f246`；RC1、上游、Node/Core pin 及 13 补丁顺序保持不变。离线构建与实际测试部署结果待下一条证据，不将锁定成功写作已部署。
+P04.7.8 / P05.1-R3：源码 `708f2460b7ff9671e26e426c57402ef40864a600` 的 [Validate and build #48442026751](https://github.com/vcdog/xboard-snell-extension/actions/runs/48442026751) 和 [native UI #48442026801](https://github.com/vcdog/xboard-snell-extension/actions/runs/48442026801) 均 completed/success，完整 CI 已覆盖本地缺少的 PHP 检查。ARM64 候选锁更新为 `m6.9-uat-r5-rc2-ui1-708f246`；RC1、上游、Node/Core pin 及 13 补丁顺序保持不变。
+
+P05.3.3（2026-12-10）：锁定提交 `283ad21` 的 Validate #48442467522、native UI #48442467670、[ARM64 offline candidate #48442467487](https://github.com/vcdog/xboard-snell-extension/actions/runs/48442467487) 均 completed/success。Artifact 16351323709 / ZIP SHA256 `e682af451502cd9e83b56c9c9603cc0f8eb005dd5a05b0ffb18bcdbf0f8fa827` 已在本地完整验证；主机仅传输已固定摘要的来源材料和源码，在保留的实际 RC1 `b72d96a...` 上原生构建，13 补丁、recipe 和全部 7 个输出 SHA 与 runner 一致。测试容器现运行 `sha256:df4b47c32d76a405db4d3b2e399ad5ff8756b33d4af334197938c487dc0ae6a7`，外网后台返回 `index-xse-rc2-a41a9657094a3819.js`。仅重建 `xboard_test` 的 `xboard`；原 9 个挂载、端口、环境及订阅兼容文件摘要不变，Redis PONG，HTTP 200，迁移账本不变，启动 fatal 日志 0。测试 staging 新增只读启动保护，跳过原 entrypoint 自动执行的 `xboard:update`（含迁移），保留其余初始化和 supervisor 命令，清理 config/view 缓存；未改生产、Node 或 DB/Redis 部署。数据库/Compose/env 私有备份、旧 RC2/RC1 镜像和健康证据保留于测试目录 `.xse-uat-staging/arm64-283ad21/`，回滚说明见 [RC2 UI 记录](../DEV2-M6.9-RC2-UI.md#p0533--p0478-native-column-alignment-test-deployment)。尚无真实写操作或已登录浏览器视觉验收结论。
 
 ## P05.1 — 已验收源码锁定（2026-12-09）
 - RC2 代码基线 `6b1edc91d169800a25dfc90861a8fc5920ad42bb`；[Validate and build #48215962330](https://github.com/vcdog/xboard-snell-extension/actions/runs/48215962330) 与 [Snell RC2 native UI contract #48215962331](https://github.com/vcdog/xboard-snell-extension/actions/runs/48215962331) 的同一 head SHA 均 success。P04 / UI-01–11、001–013 全部通过该自动化门禁（真实锁定 bundle + 模拟 API，非真实 UAT）。
