@@ -9,6 +9,8 @@
 3. 只获取当前补丁、相关函数、测试和必要后端契约。不要完整输出 bundle、重复全部 CI 日志或加载全量历史会话。失败日志优先提取失败步骤、错误、最小相关上下文。
 
 ## 当前交接
+P04.7.8 / P05.1-R3：`708f2460b7ff9671e26e426c57402ef40864a600` 的 Validate #48442026751、native UI #48442026801 均 completed/success；候选锁定 `m6.9-uat-r5-rc2-ui1-708f246`、linux/arm64。用户已授权提交、推送和测试部署。下一步核实本次 offline artifact、当前 RC2 与保留 RC1 基底、Compose/挂载和回滚记录后，只更新 Xboard_test；部署结果尚待补充。
+
 P04.7.8（2026-12-10，进入 CI/测试候选流程）：按截图重点对齐显隐、节点、操作三列；修复 011 主题覆盖原生控件的问题，显隐恢复单行开关，节点恢复圆点+单行名称，协议/运行信息移入资源卡，操作恢复无边框省略号。发布确认/revision、监控身份/TTL、受限菜单不变。35 Node + 28 Python 单测及真实锁定 bundle Chromium 全流程通过（含浅色、深色/移动端、悬浮、操作和 RC1 回退）；构建预检和临时目录 apply/rollback/reapply 通过，完整 verify 的 PHP lint 因本机无 php 未完成。按用户授权提交、推送并执行新源码 CI，再锁定 ARM64 候选、校验并部署到测试环境；实际结果另行补证，不能沿用 502466e 的 CI 作为本批证据。
 
 P04.2-F3 已定位并修复：空必填字段在开关点击期间触发 blur 校验，错误文本插入造成按钮在 pointerdown/up 之间移动，React onClick 丢失；003 现在仅对鼠标左键 pointer-down capture 调用 preventDefault，实际切换仍由 click 完成，键盘与触摸不变。本地锁定 bundle Chromium 已通过。

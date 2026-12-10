@@ -7,6 +7,8 @@
 - 本地 35 项 Node、28 项 Python 单测和锁定 bundle 的真实 Chromium 全流程通过；增加控件尺寸、边框、单行布局、隐藏辅助文本及协议悬浮卡断言。浅色桌面、操作菜单和深色移动端截图使用模拟数据。锁定预检、锚点、产物语法、apply/rollback/reapply 通过；完整 `verify.py` 仍因本机无 `php` 停在 PHP lint，不能记为完整 CI 通过。
 - 本地验证完成，按用户授权进入提交、推送、exact-commit CI 与 ARM64 测试部署流程；CI 和部署结果另行补充实际证据。当前候选锁仍指向上一批源码，只有新源码两项 CI 成功后才可更新；不沿用旧源码的 CI 结论。
 
+P04.7.8 / P05.1-R3：源码 `708f2460b7ff9671e26e426c57402ef40864a600` 的 [Validate and build #48442026751](https://github.com/vcdog/xboard-snell-extension/actions/runs/48442026751) 和 [native UI #48442026801](https://github.com/vcdog/xboard-snell-extension/actions/runs/48442026801) 均 completed/success，完整 CI 已覆盖本地缺少的 PHP 检查。ARM64 候选锁更新为 `m6.9-uat-r5-rc2-ui1-708f246`；RC1、上游、Node/Core pin 及 13 补丁顺序保持不变。离线构建与实际测试部署结果待下一条证据，不将锁定成功写作已部署。
+
 ## P05.1 — 已验收源码锁定（2026-12-09）
 - RC2 代码基线 `6b1edc91d169800a25dfc90861a8fc5920ad42bb`；[Validate and build #48215962330](https://github.com/vcdog/xboard-snell-extension/actions/runs/48215962330) 与 [Snell RC2 native UI contract #48215962331](https://github.com/vcdog/xboard-snell-extension/actions/runs/48215962331) 的同一 head SHA 均 success。P04 / UI-01–11、001–013 全部通过该自动化门禁（真实锁定 bundle + 模拟 API，非真实 UAT）。
 - 机器可读候选输入：[rc2-candidate.lock.json](../../deploy/xboard-test/rc2-candidate.lock.json)。本次锁的是实际通过 CI 的应用源码，而非后续维护文档提交。RC1 面板基线 a178e38 与该源码的 `panel/` 和 RC1 Dockerfile 无差异。
