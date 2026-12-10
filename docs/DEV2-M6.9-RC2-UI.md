@@ -111,3 +111,27 @@ Ordinary STLS copy runs in one transaction, retains only public configuration an
 Packaging adds a separate nine-file, fingerprinted backend delta with its own journal, rollback and source revision, then applies the existing 13 UI patches/seven-file UI journal. Candidate construction reconstructs RC1 from the pinned old panel source, and separately verifies both output sets. Exact-source Validate, native UI and backend Laravel HTTP CI must pass before the ARM64 candidate is accepted. Production, Node/Core versions, DB schema and deployment gates remain unchanged. CI/deployment evidence will be recorded after validation; this section does not claim UAT acceptance.
 
 本地验证：39 项前端测试、19 项 patch registry、9 项 UI transaction、9 项 backend overlay、6 项候选预检、Go test/vet 及实际固定 bundle 的 Chromium 完整流程通过（含四项操作、历史筛选、深色/移动端和 RC1 fallback）。PHP CLI 本机不可用，PHP lint、真实 Laravel/MariaDB/Redis 和源安装检查等待 exact-source CI。
+
+
+## P05.4 — P04.8 native node actions ARM64 test deployment
+
+2026-12-10：应用源码 `41fcf63ebfff1ea11ca73506d9c08f11733cba79` 已通过同一提交的 [Validate #48481984190](https://github.com/vcdog/xboard-snell-extension/actions/runs/48481984190)、[native UI #48481984183](https://github.com/vcdog/xboard-snell-extension/actions/runs/48481984183)、[backend Laravel HTTP #48481984359](https://github.com/vcdog/xboard-snell-extension/actions/runs/48481984359)。候选锁提交 `3b9caedf42c0eb07435c09f808a9e6f00614ef52` 的三项 CI 也通过，[ARM64 offline candidate #48482266361](https://github.com/vcdog/xboard-snell-extension/actions/runs/48482266361) 构建、导出、重新加载及输出校验 success。
+
+- 候选：`local/xboard-test-snell-uat:m6.9-uat-r5-rc2-actions1-41fcf63`。Artifact `16371530934`，完整 ZIP SHA256 `cef60378c6046f7c67b247ea54a5060ea6489399af55b56ed158089943f98676` 已在本地核验，包含完整镜像归档摘要与 ARM64 元数据。
+- 主机沿用实际保留的 RC1 `b72d96aa...` 原生构建；UI recipe `7f3272af438b1236452589351f0e5b222ebcc98d110a6796d268d09342fa24c5`、backend recipe `c46cb24d0d0000704d40dce0e4c70cc66956ccee6ad10545d7aadb29fbcd80d0` 和全部 16 个输出 SHA 与 CI 产物一致，新类 autoload 检查通过。主机没有加载 runner 的镜像归档。
+- 实际运行 image ID：`sha256:40cffb3bfa37642d0912c6b2a19332026e516b9100b7553736a0d4afbe9f2360`。公网和主机内部 HTTP 均 200，新 bundle 为 `index-xse-rc2-9737997aa6ee5a31.js`。Redis PONG，迁移账本不变，启动 fatal/SQLSTATE 日志 0。
+- 仅重建 `xboard_test` 的 `xboard` 服务。原 9 个挂载、端口、env 与订阅兼容文件摘要保持；启动保护继续只读挂载并归档到新 staging，跳过 entrypoint 自动 `xboard:update`，不运行迁移。Node/Core、DB/Redis 部署和生产环境保持原样。
+- 测试 DB、env、Compose 私有备份及所有阶段记录保留在 `/acdata/dba_tools/Xboard/Xboard_test/.xse-uat-staging/arm64-actions-3b9caed/`。`preflight`、`backup`、`build`、`deploy`、`health` 均 exit 0；原 RC2 `df4b47c3...` 及 RC1 镜像保留。SSH 中断后的构建和部署通过服务器后台任务完成，阶段记录确认后才续跑。
+
+已完成自动化浏览器模拟 API 回归、真实 Laravel/MariaDB/Redis CI 和部署健康检查；未对真实节点执行编辑、复制、重置或删除写操作 UAT。`live_uat_verified=false`、`production_ready=false` 保持。
+
+测试服务回滚到上一批 UI 版本（不恢复数据库、不运行迁移）：
+
+```sh
+cd /acdata/dba_tools/Xboard/Xboard_test
+XSE_RC2_UI=true docker compose -p xboard_test \
+  -f compose.yaml -f compose.snell.yaml -f compose.subscription-compat.yaml \
+  -f .xse-uat-staging/arm64-283ad21/artifact/compose.rc2-candidate.yaml \
+  -f .xse-uat-staging/arm64-283ad21/compose.ui-only-startup.yaml \
+  up -d --no-deps --no-build xboard
+```
