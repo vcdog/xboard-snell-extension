@@ -45,7 +45,7 @@ function XseRc2NodeAction({node,inventoryFailed=false}){
     const remove=async()=>{if(busy)return;setBusy(true);try{const plan=contract.delete(node);const result=await window.xseRc2NodeActionRequest(plan.path,plan.data);contract.response(result,node,"state",undefined,"delete");gE.success("Snell 节点已删除，账单与历史记录已保留");refresh()}catch(error){XseRc2NodeActionNotice(error?.message||"节点删除失败，请刷新后重试")}finally{setBusy(false)}};
     const items=contract.menuState(node,{inventoryFailed}),callbacks={detail:()=>setDetail(true),edit:()=>{setServerType("snell");setEditingServer(XseRc2NormalizeNodeEditing(node));setIsOpen(true)},metadata:()=>setMetadata(true),copy:()=>setCopy(true),reset:()=>setConfirmation("reset"),delete:()=>setConfirmation("delete"),stop:()=>setConfirmation("stop"),enable:()=>setConfirmation("enable"),retire:()=>setConfirmation("retire")};
     const labels={detail:"详情",edit:"编辑",metadata:"名称及标签",copy:"复制",reset:"重置流量",delete:"删除",stop:"停止",enable:"启用",retire:"退役"};
-    const icons={edit:olt,metadata:olt,copy:Mat,reset:ult,delete:Nlt,retire:Nlt};
+    const icons={detail:Wat,edit:olt,metadata:olt,copy:Mat,reset:ult,delete:Nlt,stop:clt,enable:clt,retire:Nlt};
     return Q.jsxs(Q.Fragment,{children:[
         Q.jsx("div",{className:"flex justify-center",children:Q.jsxs(Vst,{modal:false,children:[
             Q.jsx(Wst,{asChild:true,children:Q.jsx(Lf,{variant:"ghost",className:"h-8 w-8 p-0 hover:bg-muted","aria-label":"节点操作","data-xse-node-actions":"true",disabled:busy,children:Q.jsx(Fat,{className:"size-4"})})}),

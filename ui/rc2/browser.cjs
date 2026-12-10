@@ -399,7 +399,7 @@ async function main(){
         assert.equal(resourceReads(),readsBeforeHover+1,'historical node tooltip must not fetch a fabricated Machine');
         await leaveResource();
         const openNodeMenu=async row=>{await row.getByRole('button',{name:'节点操作',exact:true}).click();return page.getByRole('menu')};
-        const chooseNodeAction=async(row,name)=>{const menu=await openNodeMenu(row);await menu.getByRole('menuitem',{name,exact:true}).click()};
+        const chooseNodeAction=async(row,name)=>{const menu=await openNodeMenu(row),item=menu.getByRole('menuitem',{name,exact:true});assert.equal(await item.locator('svg').count(),1,'node action '+name+' must have an icon');await item.click()};
         assert.equal(await actionRow.locator('[data-xse-node-actions]').count(),1);
         assert.equal(await actionRow.getByRole('button',{name:'详情',exact:true}).count(),0);
         await actionRow.getByRole('button',{name:'节点操作',exact:true}).focus();
@@ -407,6 +407,10 @@ async function main(){
         const enabledMenu=page.getByRole('menu');
         await enabledMenu.getByRole('menuitem',{name:'停止',exact:true}).waitFor();
         assert.deepEqual(await enabledMenu.getByRole('menuitem').allTextContents(),['编辑','复制','重置流量','删除','详情','停止']);
+        for(const item of await enabledMenu.getByRole('menuitem').all()){
+            assert.equal(await item.locator('svg').count(),1,'every node menu action must have a native icon');
+            assert.deepEqual(await item.locator('svg').evaluate(e=>{const s=getComputedStyle(e);return {width:s.width,height:s.height,margin:s.marginRight}}),{width:'16px',height:'16px',margin:'8px'});
+        }
         if(process.env.XSE_UI_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.XSE_UI_SCREENSHOT_DIR,'rc2-node-actions-menu.png'),animations:'disabled',style:'[data-sonner-toaster]{display:none!important}'});
         await page.keyboard.press('Escape');
         await enabledMenu.waitFor({state:'hidden'});
