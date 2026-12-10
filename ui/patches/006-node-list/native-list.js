@@ -34,16 +34,23 @@ function XseRc2NodeRows(rows,groups,machines){
         const online=runtime?.online_users;
         if(online!=null&&(!Number.isSafeInteger(Number(online))||Number(online)<0))throw Error("Snell 在线人数无效");
         return {...row,id,type:"snell",scope_id:scope,revision,version,mode,machine_id:machineId,machine:machineId===null?null:mm.get(machineId)||null,
-            port,server_port:publicPort,group_ids:ids,groups:ids.map(group=>gm.get(group)||{id:Number(group),name:"#"+group}),
+            port,public_port:String(publicPort),server_port:publicPort,group_ids:ids,groups:ids.map(group=>gm.get(group)||{id:Number(group),name:"#"+group}),
             show:Boolean(row.published),enabled:row.state==="enabled",online:online==null?"—":Number(online),u:trafficUpload,d:trafficDownload,
             usage_baseline_upload:baselineUpload,usage_baseline_download:baselineDownload,transfer_enable:transfer,
             runtime_observed:Boolean(runtime),xseSnellManaged:true};
     });
 }
+function XseRc2NodeVisibleRows(rows,filters){
+    const states=(filters||[]).find(f=>f.id==="state")?.value;
+    return (rows||[]).filter(row=>row.state!=="retired"||Array.isArray(states)&&states.includes("retired"));
+}
 function XseRc2BigTraffic(row){
     const lifetime=BigInt(XseRc2Counter(row.u))+BigInt(XseRc2Counter(row.d));
     const baseline=BigInt(XseRc2Counter(row.usage_baseline_upload))+BigInt(XseRc2Counter(row.usage_baseline_download));
-    return {lifetime:String(lifetime),observed:lifetime>=baseline?String(lifetime-baseline):null,limit:XseRc2Counter(row.transfer_enable),conflict:lifetime<baseline};
+    const explicit=Object.hasOwn(row,"traffic_period_valid");
+    const valid=explicit?row.traffic_period_valid===true:lifetime>=baseline;
+    const observed=valid?(explicit?String(BigInt(XseRc2Counter(row.traffic_period_upload))+BigInt(XseRc2Counter(row.traffic_period_download))):String(lifetime-baseline)):null;
+    return {lifetime:String(lifetime),observed,limit:XseRc2Counter(row.transfer_enable),conflict:!valid};
 }
 function XseRc2FormatBytes(value){
     let n=BigInt(XseRc2Counter(value)),unit=0,scale=1n;
@@ -58,7 +65,7 @@ function XseRc2NodeCounts(rows){
     for(const row of rows){counts.total++;if(Object.hasOwn(counts,row.state))counts[row.state]++;if(row.published)counts.published++;if(row.runtime_observed)counts.observed++}
     return counts;
 }
-function XseRc2NodeStateOptions(){return [{value:"draft",label:"草稿"},{value:"enabled",label:"启用"},{value:"stopped",label:"停止"},{value:"retired",label:"退役"}]}
+function XseRc2NodeStateOptions(){return [{value:"draft",label:"草稿"},{value:"enabled",label:"启用"},{value:"stopped",label:"停止"},{value:"retired",label:"已删除"}]}
 function XseRc2NodeColumns(refetch,t,machines,inventoryFailed=false){
     const base=Z5t(refetch,t,machines).filter(column=>column.id!=="select"&&column.id!=="actions");
     const cols=base.map(column=>{
@@ -67,16 +74,16 @@ function XseRc2NodeColumns(refetch,t,machines,inventoryFailed=false){
         if(key==="name")return {...column,cell:({row})=>Q.jsxs("div",{className:"flex items-center space-x-2.5 outline-none","data-xse-node-name":"true",children:[Q.jsx(XseRc2NodeResourceIndicator,{node:row.original,inventoryFailed}),Q.jsx("span",{className:"cursor-default whitespace-nowrap text-left font-medium transition-colors hover:text-primary",children:row.original.name})]})};
         if(key==="online")return {...column,cell:({row})=>Q.jsx("span",{className:"font-mono",children:row.original.online})};
         if(key==="type")return {...column,cell:({row})=>Q.jsxs("span",{className:"font-mono text-xs",children:["Snell V",row.original.version," · ",row.original.mode]})};
-        if(key==="traffic")return {...column,cell:({row})=>{const x=XseRc2BigTraffic(row.original);return Q.jsxs("div",{className:"font-mono text-xs leading-5",children:[Q.jsx("div",{children:"累计 "+XseRc2FormatBytes(x.lifetime)}),Q.jsxs("div",{className:x.conflict?"text-[10px] text-destructive":"text-[10px] text-muted-foreground",children:[x.conflict?"统计基线冲突":"本期 "+XseRc2FormatBytes(x.observed),x.limit!=="0"?" · 上限 "+XseRc2FormatBytes(x.limit):""]})]})}};
+        if(key==="traffic")return {...column,cell:({row})=>{const x=XseRc2BigTraffic(row.original);return Q.jsxs("div",{className:"font-mono text-xs leading-5",children:[Q.jsx("div",{children:x.conflict?"统计基线冲突":XseRc2FormatBytes(x.observed)}),Q.jsxs("div",{className:x.conflict?"text-[10px] text-destructive":"text-[10px] text-muted-foreground",children:["累计 "+XseRc2FormatBytes(x.lifetime),x.limit!=="0"?" · 上限 "+XseRc2FormatBytes(x.limit):""]})]})}};
         return column;
     });
     cols.push({accessorKey:"state",header:({column})=>Q.jsx(eQt,{column,title:"状态"}),cell:({row})=>Q.jsx(nKt,{variant:"secondary","data-xse-node-state":"true",className:"font-normal",children:XseRc2NodeStateOptions().find(x=>x.value===row.original.state)?.label??row.original.state}),filterFn:(row,id,value)=>!Array.isArray(value)||!value.length||value.includes(row.getValue(id)),enableSorting:false,size:82});
-    cols.push({id:"actions",header:({column})=>Q.jsx(eQt,{className:"justify-end",column,title:"操作"}),cell:({row})=>Q.jsx(XseRc2NodeAction,{node:row.original}),enableSorting:false,size:50});
+    cols.push({id:"actions",header:({column})=>Q.jsx(eQt,{className:"justify-end",column,title:"操作"}),cell:({row})=>Q.jsx(XseRc2NodeAction,{node:row.original,inventoryFailed}),enableSorting:false,size:50});
     return cols;
 }
 function XseRc2NodeSummary({rows}){
     const c=XseRc2NodeCounts(rows);
-    return Q.jsxs("div",{className:"ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground",role:"status","data-xse-node-summary":"true",children:[Q.jsx("span",{children:"总数 "+c.total}),Q.jsx("span",{children:"草稿 "+c.draft}),Q.jsx("span",{children:"启用 "+c.enabled}),Q.jsx("span",{children:"停止 "+c.stopped}),Q.jsx("span",{children:"退役 "+c.retired}),Q.jsx("span",{children:"已发布 "+c.published}),Q.jsx("span",{children:"运行已上报 "+c.observed})]});
+    return Q.jsxs("div",{className:"ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground",role:"status","data-xse-node-summary":"true",children:[Q.jsx("span",{children:"总数 "+c.total}),Q.jsx("span",{children:"草稿 "+c.draft}),Q.jsx("span",{children:"启用 "+c.enabled}),Q.jsx("span",{children:"停止 "+c.stopped}),Q.jsx("span",{children:"已删除 "+c.retired}),Q.jsx("span",{children:"已发布 "+c.published}),Q.jsx("span",{children:"运行已上报 "+c.observed})]});
 }
 function XseRc2SnellToolbar({table,refetch,groups,machines,isLoading,isError,rows,machineId}){
     const filtered=table.getState().columnFilters.length>0;

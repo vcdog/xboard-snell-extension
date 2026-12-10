@@ -117,8 +117,9 @@ final class NativeControlController
                 ($n->protocol_settings['backend']??'')==='native_preview'&&
                 hash_equals($b->endpoint_hash,hash('sha256',strtolower($n->host).':'.(int)$n->server_port)),
                 409,'Source endpoint or boundary changed');
-            abort_if(NativeShadowTLS::publicView((int)$n->id)['enabled'],409,'Explicitly disable ShadowTLS before copying or relocating; no implicit plain transport downgrade');
+            $sourceShadow=NativeShadowTLS::publicView((int)$n->id);
             $move=(bool)($v['relocate_draft']??false);
+            abort_if($move&&$sourceShadow['enabled'],409,'ShadowTLS drafts cannot be relocated; use ordinary copy');
             if($move){
                 abort_if($sourceId===$targetId||$b->enabled||$b->billing_enabled||$b->product_activated_at||
                     $b->product_publish||$b->product_ready_at||NativeStrictEvidence::nodeLocked((int)$n->id)||
@@ -135,6 +136,27 @@ final class NativeControlController
             $response=$this->createNode($r,true);
             $result=$response->getData(true);
             abort_unless($response->isSuccessful()&&($result['state']??null)==='draft'&&($result['node_id']??0)>0,409,'Copy creation failed');
+            if($sourceShadow['enabled']){
+                $operator=(int)Auth::id();
+                abort_unless($operator>0,403,'Authenticated operator required');
+                $targetBinding=DB::table('xse_native_nodes')->where('scope_id',$targetId)
+                    ->where('node_id',(int)$result['node_id'])->lockForUpdate()->first();
+                $targetNode=Server::where('type','snell')->lockForUpdate()->find((int)$result['node_id']);
+                abort_unless($targetBinding&&$targetNode,409,'Copied target identity unavailable');
+                $transport=[
+                    'enabled'=>true,
+                    'handshake_port'=>$sourceShadow['handshake_port'],
+                    'target_port'=>$sourceShadow['target_port'],
+                    'sni'=>$sourceShadow['sni'],
+                    // copyDraft always generates a fresh outer credential;
+                    // this flag is retained only to satisfy the proposal shape.
+                    'rotate_password'=>false,
+                    'network_transport'=>(bool)($targetBinding->product_network??false),
+                ];
+                $copied=NativeShadowTLS::copyDraft($scopes[$targetId],$targetBinding,$targetNode,$transport,$operator);
+                abort_unless((int)$copied['revision']===1,409,'Copied target revision changed');
+                $result['shadowtls']=$copied['shadowtls'];
+            }
             if($move)DB::table('xse_native_nodes')->where('node_id',$n->id)->update(
                 ['product_retired_at'=>time(),'product_revision'=>(int)$b->product_revision+1]+NativeProductIngress::clearPublication());
             return self::reply($result+['source_node_id'=>(int)$n->id,'source_retired'=>$move,'scope_id'=>$targetId]);

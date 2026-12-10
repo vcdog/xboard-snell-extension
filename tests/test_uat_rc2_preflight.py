@@ -13,6 +13,7 @@ m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 class RC2Preflight(unittest.TestCase):
     def setUp(self):
         self.lock = json.loads((ROOT / "deploy/xboard-test/rc2-candidate.lock.json").read_text())
+        self.lock["profile"]="xboard-test-rc2-ui-only"
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.dir = pathlib.Path(self.temp.name)
@@ -41,6 +42,24 @@ class RC2Preflight(unittest.TestCase):
         ev, records = m.verify_bundle(self.dir, self.lock, "b"*40, 1)
         self.assertEqual(ev, self.ev)
         self.assertEqual(records, self.records)
+
+    def test_backend_profile_requires_exact_independent_journal(self):
+        self.lock["profile"]="xboard-test-rc2-node-actions"
+        self.ev["profile"]=self.lock["profile"]
+        paths=["app/Models/Server.php"]+["app/SnellExtension/Test%d.php"%i for i in range(8)]
+        backend=dict(schema=1,profile="rc2-node-actions-v1",state="applied",source_revision=self.lock["source_commit"],
+                     base_panel_commit=self.lock["rc1_panel_commit"],recipe_sha256="f"*64,
+                     files={p:{"before":None,"after":{"sha256":"a"*64}} for p in paths})
+        self.ev["backend"]=dict(profile=backend["profile"],source_revision=backend["source_revision"],recipe_sha256="f"*64,file_count=9)
+        target=self.dir/"backend-overlay-journal.json"
+        target.write_text(json.dumps(backend))
+        (self.dir/"rc2-candidate.lock.json").write_text(json.dumps(self.lock))
+        (self.dir/"candidate-evidence.json").write_text(json.dumps(self.ev));self.sums()
+        _,records=m.verify_bundle(self.dir,self.lock,"b"*40,1)
+        self.assertEqual(len(records),16)
+        backend["source_revision"]="0"*40;target.write_text(json.dumps(backend));self.sums()
+        with self.assertRaisesRegex(ValueError,"backend identity"):
+            m.verify_bundle(self.dir,self.lock,"b"*40,1)
 
     def test_corrupt_archive(self):
         (self.dir / self.archive).write_bytes(b"corrupt")

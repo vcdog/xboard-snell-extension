@@ -51,10 +51,12 @@ final class NativeProductPolicy
         try{NativeCompatibleRate::policy($node);}catch(\DomainException $e){abort(409,'Native rate policy unavailable');}
     }
 
-    /** Overflow-safe comparison of cumulative settled node bytes. */
-    public static function capped(object $node): bool
+    /** Overflow-safe period comparison; corrupt baselines stop admission. */
+    public static function capped(object $node,?array $period=null): bool
     {
-        $limit=(int)($node->transfer_enable??0);$u=(int)($node->u??0);$d=(int)($node->d??0);
+        $period=$period??NativeNodeTrafficPeriod::view($node);
+        if(!$period['traffic_period_valid'])return true;
+        $limit=(int)($node->transfer_enable??0);$u=(int)$period['traffic_period_upload'];$d=(int)$period['traffic_period_download'];
         return $limit<0||$u<0||$d<0||($limit>0&&($u>=$limit||$d>=$limit-$u));
     }
 }

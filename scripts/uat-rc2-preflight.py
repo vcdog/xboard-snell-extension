@@ -41,7 +41,7 @@ def archive_name(lock):
 
 
 def bundle_files(lock):
-    return STATIC_FILES | {archive_name(lock)}
+    return STATIC_FILES | {archive_name(lock)} | ({"backend-overlay-journal.json"} if lock.get("profile")=="xboard-test-rc2-node-actions" else set())
 
 
 def verify_bundle(directory, lock, build_revision, run_id):
@@ -61,7 +61,7 @@ def verify_bundle(directory, lock, build_revision, run_id):
     read = lambda name: json.loads((directory / name).read_text())
     require(read("rc2-candidate.lock.json") == lock, "artifact lock differs from repository lock")
     ev, journal = read("candidate-evidence.json"), read("overlay-journal.json")
-    require(lock["schema"] == 1 and lock["profile"] == "xboard-test-rc2-ui-only"
+    require(lock["schema"] == 1 and lock["profile"] in ("xboard-test-rc2-ui-only", "xboard-test-rc2-node-actions")
             and lock["platform"] in PLATFORMS and lock["production_ready"] is False
             and lock["live_uat_verified"] is False, "unexpected candidate profile")
     for key in ("profile", "source_commit", "rc1_panel_commit", "ci", "platform", "node", "patches"):
@@ -88,6 +88,19 @@ def verify_bundle(directory, lock, build_revision, run_id):
                 require(isinstance(meta, dict) and re.fullmatch(r"[0-9a-f]{64}", meta.get("sha256", "")),
                         "invalid journal fingerprint")
         require(record["after"] is not None, "missing output fingerprint")
+    if lock["profile"]=="xboard-test-rc2-node-actions":
+        backend=read("backend-overlay-journal.json")
+        require(backend.get("schema")==1 and backend.get("profile")=="rc2-node-actions-v1" and backend.get("state")=="applied"
+                and backend.get("source_revision")==lock["source_commit"] and backend.get("base_panel_commit")==lock["rc1_panel_commit"]
+                and re.fullmatch(r"[0-9a-f]{64}",backend.get("recipe_sha256","")),"backend identity mismatch")
+        require(ev.get("backend")==dict(profile=backend["profile"],source_revision=backend["source_revision"],recipe_sha256=backend["recipe_sha256"],file_count=9),"backend evidence mismatch")
+        outputs=backend.get("files",{})
+        require(isinstance(outputs,dict) and len(outputs)==9,"unexpected backend file count")
+        require(not(set(outputs)&set(records)),"backend/UI delta overlap")
+        for rel,record in outputs.items():
+            require((rel=="app/Models/Server.php" or re.fullmatch(r"app/SnellExtension/[A-Za-z][A-Za-z0-9]*\.php",rel)) and isinstance(record,dict),"invalid backend target")
+            require(re.fullmatch(r"[0-9a-f]{64}",record.get("after",{}).get("sha256","")),"invalid backend output")
+        records={**records,**outputs}
     override = (ROOT / "deploy/xboard-test/compose.rc2-ui.yaml").read_text().replace(
         "local/xboard-test-snell-uat:m6.9-uat-r5-rc2-ui1", ev["image"])
     require((directory / "compose.rc2-candidate.yaml").read_text() == override, "unexpected Compose override")

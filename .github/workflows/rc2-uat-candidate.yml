@@ -3,8 +3,6 @@ on:
   push:
     branches: ["feature/snell-m69-r5-rc2-ui"]
     paths:
-      - '.github/workflows/rc2-uat-candidate.yml'
-      - 'deploy/xboard-test/build-rc2-candidate.sh'
       - 'deploy/xboard-test/rc2-candidate.lock.json'
   workflow_dispatch:
 permissions:
@@ -27,8 +25,10 @@ jobs:
           lock=deploy/xboard-test/rc2-candidate.lock.json
           source_sha=$(jq -er '.source_commit | select(test("^[0-9a-f]{40}$"))' "$lock")
           platform=$(jq -er '.platform | select(. == "linux/amd64" or . == "linux/arm64")' "$lock")
-          jq -e '.schema == 1 and .profile == "xboard-test-rc2-ui-only" and .production_ready == false and .live_uat_verified == false' "$lock" >/dev/null
-          for spec in 'build|Validate and build' 'native_ui|Snell RC2 native UI contract'; do
+          jq -e '.schema == 1 and (.profile == "xboard-test-rc2-ui-only" or .profile == "xboard-test-rc2-node-actions") and .production_ready == false and .live_uat_verified == false' "$lock" >/dev/null
+          specs=('build|Validate and build' 'native_ui|Snell RC2 native UI contract')
+          if [[ $(jq -r .profile "$lock") == xboard-test-rc2-node-actions ]]; then specs+=('backend|Snell RC2 node actions backend HTTP'); fi
+          for spec in "${specs[@]}"; do
             key=${spec%%|*}
             name=${spec#*|}
             run=$(jq -er --arg key "$key" '.ci[$key]' "$lock")
@@ -37,7 +37,7 @@ jobs:
           echo "source=$source_sha" >> "$GITHUB_OUTPUT"
           echo "platform=$platform" >> "$GITHUB_OUTPUT"
           echo "platform_slug=${platform//\//-}" >> "$GITHUB_OUTPUT"
-          echo "PASS: both exact-source CI gates"
+          echo "PASS: all exact-source CI gates"
       - uses: actions/checkout@v4
         with:
           ref: ${{ steps.gate.outputs.source }}

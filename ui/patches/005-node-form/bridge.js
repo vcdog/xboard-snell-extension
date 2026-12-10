@@ -31,7 +31,7 @@ window.xseRc2NodeResources=async()=>{
     return context;
 };
 window.xseRc2NodeRequest=(path,data)=>{
-    if(!/^\/(?:create|edit|metadata|transport\/draft)$/.test(path))throw Error('Snell 节点接口无效');
+    if(!/^\/(?:create|edit|metadata|transport\/draft|maintenance\/(?:begin|status|finish|cancel))(?:\?[^#]*)?$/.test(path))throw Error('Snell 节点接口无效');
     return xseNodeRequest(path,data);
 };
 window.xseRc2RefreshNodeResources=()=>window.dispatchEvent(new CustomEvent('xse-rc2-node-refresh'));

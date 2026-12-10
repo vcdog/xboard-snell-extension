@@ -39,3 +39,13 @@ test('resource card uses only fresh matching Snell host and node metrics',()=>{
     assert.equal(context.XseRc2ResourceView(node,{...status,snell_load:{...status.snell_load,cpu_basis_points:null}},now).host.cpu,null);
     assert.equal(context.XseRc2ResourceView(node,{...status,snell_load:{...status.snell_load,mem_used:2000}},now).host,null);
 });
+
+test('deleted nodes require an explicit history filter; clearing it restores the default list',()=>{
+    const items=[base,{...base,node_id:54,state:'retired'}];
+    assert.equal(context.XseRc2NodeVisibleRows(items,[]).length,1);
+    assert.equal(context.XseRc2NodeVisibleRows(items,[{id:'state',value:['enabled']}]).length,1);
+    assert.equal(context.XseRc2NodeVisibleRows(items,[{id:'state',value:['retired']}]).length,2);
+    const current=rows([{...base,traffic_period_valid:true,traffic_period_upload:'0',traffic_period_download:'2'}],[],[])[0];
+    assert.equal(traffic(current).observed,'2');
+    assert.equal(traffic({...current,traffic_period_valid:false,traffic_period_upload:null}).conflict,true);
+});

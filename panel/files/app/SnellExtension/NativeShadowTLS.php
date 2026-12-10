@@ -141,6 +141,34 @@ final class NativeShadowTLS
         DB::table('xse_native_nodes')->where('node_id',$n->id)->update(['product_revision'=>(int)$b->product_revision+1]);
         return ['node_id'=>(int)$n->id,'revision'=>(int)$b->product_revision+1,'shadowtls'=>$view,'state'=>'draft'];
     }
+
+    /**
+     * Apply a source transport profile while creating a fresh managed draft.
+     *
+     * This intentionally does not call editDraft(): creation already starts at
+     * revision 1, and copying must not manufacture a second revision merely to
+     * install transport metadata.  apply() generates a new outer credential
+     * from the target binding's derivation secret; no source credential is
+     * accepted or copied.
+     */
+    public static function copyDraft(object $s,object $b,Server $n,array $p,int $operator): array {
+        abort_unless(($p['enabled']??false)===true,422,'Copied transport must remain enabled');
+        abort_unless($s->kind==='machine'&&NativeProductMachine::active($s),
+            409,'Target Machine transport scope unavailable');
+        abort_unless((int)$b->scope_id===(int)$s->id&&(int)$b->node_id===(int)$n->id&&$b->product_managed&&!$b->product_ingress&&
+            !$b->enabled&&!$b->billing_enabled&&!$b->product_activated_at&&!$b->product_retired_at&&
+            (int)$b->product_revision===1&&!NativeStrictEvidence::nodeLocked((int)$n->id)&&
+            !DB::table('xse_native_billing_grants')->where('node_id',$n->id)->exists()&&
+            !DB::table('xse_native_receipts')->where('node_id',$n->id)->exists()&&
+            (int)$n->u===0&&(int)$n->d===0&&
+            !$n->show&&!$n->enabled&&!$n->machine_id&&!$n->parent_id&&
+            ($n->protocol_settings['backend']??'')==='native_preview'&&
+            hash_equals($b->endpoint_hash,hash('sha256',strtolower($n->host).':'.(int)$n->server_port)),
+            409,'Copied target draft changed');
+        $view=self::apply($s,$b,$n,$p,$operator);
+        abort_unless((int)$view['generation']===1,409,'Copied transport generation changed');
+        return ['node_id'=>(int)$n->id,'revision'=>1,'shadowtls'=>$view,'state'=>'draft'];
+    }
     public static function finish(object $s,object $op): array {
         [$b,$n]=NativeUsedPolicy::locked($s,(int)$op->source_node_id,(int)$op->source_revision);
         $before=json_decode($op->policy_before,true,512,JSON_THROW_ON_ERROR);

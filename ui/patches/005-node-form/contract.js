@@ -106,10 +106,12 @@ function XseRc2NodeContract(){
         if(scopeFor(values,context)!==key.scope_id||id(values.machine_id)!==id(row.native_machine_id))fail("禁止修改节点服务器绑定");
         if(values.id!=null&&id(values.id)!==key.node_id)fail("节点身份不匹配");
         const ep=endpoint(values);
-        if(ep.host!==row.host||ep.port!==port(row.port)||String(row.public_port)!==String(row.port))fail("禁止修改草稿端点");
         const fields=common(values);
         if(row.shadowtls?.enabled&&(fields.version!==row.version||fields.mode!==row.mode))fail("请先通过独立传输流程处理 Shadow-TLS");
-        return {path:"/edit",data:{...key,...fields}};
+        // Draft endpoint edits are still revision-bound and are validated by
+        // the backend against native port reservations.  Keep the transport
+        // follow-up as a separate second write when STLS also changes.
+        return {path:"/edit",data:{...key,...fields,...ep}};
     }
     function metadata(values,row,expected){
         const key=identity(row,expected);

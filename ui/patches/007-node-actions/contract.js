@@ -21,16 +21,18 @@ function XseRc2NodeActionContract(){
     }
     function state(row,action){
         const key=identity(row),current=String(row.state);
-        if(!["enable","stop","retire"].includes(action))fail("节点操作无效");
+        if(!["enable","stop","retire","delete"].includes(action))fail("节点操作无效");
         if(action==="enable"&&current!=="stopped"&&current!=="draft")fail("启用前必须是草稿或已停止节点");
         if(action==="stop"&&current!=="enabled")fail("只有启用节点可以停止");
         if(action==="retire"&&!['draft','stopped'].includes(current))fail("退役前必须先停止节点");
+        if(action==="delete"&&!['draft','enabled','stopped'].includes(current))fail("节点已删除或状态未知");
         return {path:"/state",data:{...key,action}};
     }
+    function deleteNode(row){return state(row,"delete")}
     function reset(row,expected){
         const key=identity(row);
         if(!Number.isSafeInteger(Number(expected))||Number(expected)<0)fail("统计版本无效");
-        return {path:"/usage/reset",data:{...key,expected_sequence:Number(expected)}};
+        return {path:"/usage/reset",data:{...key,kind:"traffic",expected_sequence:Number(expected)}};
     }
     function eligibleTarget(target){
         if(!target||target.kind!=="machine"||!target.native_machine_id||target.enabled!==true||target.machine_admission_enabled!==true)fail("目标服务器未启用 Snell 接入");
@@ -39,7 +41,6 @@ function XseRc2NodeActionContract(){
     function copy(row,target,values){
         const source=identity(row);
         if(row.state==="retired"||row.native_machine_id==null)fail("历史独立节点不可复制");
-        if(row.shadowtls?.enabled)fail("请先停用 Shadow-TLS 再复制");
         const scope=eligibleTarget(target),label=name(values.name),host=values.host;
         if(typeof host!=="string"||!/^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$/.test(host))fail("复制地址无效");
         const port=id(values.port,"复制端口");if(port<1024||port>65535)fail("复制端口无效");
@@ -56,10 +57,12 @@ function XseRc2NodeActionContract(){
             if(kind==="reset"&&response.revision!==undefined&&id(response.revision,"响应版本")!==id(expected.revision,"期望版本"))fail("统计重置响应版本无效");
             if(kind!=="reset"&&id(response.revision,"响应版本")!==id(expected.revision,"期望版本")+1)fail("Snell 操作响应版本无效");
         }
-        if(kind==="reset"&&(response.display_only!==true||!Number.isSafeInteger(Number(response.usage_reset_sequence))||Number(response.usage_reset_sequence)!==Number(expectedSequence)+1))fail("统计重置响应不是下一展示基线");
+        if(kind==="reset"&&(response.display_only!==false||response.traffic_period_reset!==true||
+            !Number.isSafeInteger(Number(response.usage_reset_sequence))||Number(response.usage_reset_sequence)!==Number(expectedSequence)+1||
+            !Number.isSafeInteger(Number(response.traffic_period_sequence))||Number(response.traffic_period_sequence)!==Number(expectedSequence)+1))fail("流量周期重置响应无效");
         if(kind==="publication"&&(!["publish","unpublish"].includes(expectedAction)||response.publication_enabled!==(expectedAction==="publish")))fail("发布响应状态不匹配");
         if(kind==="metadata"&&response.metadata_only!==true)fail("元数据响应不是专用接口");
-        if(kind==="state"&&(!['enable','stop','retire'].includes(expectedAction)||response.state!==({enable:'enabled',stop:'stopped',retire:'retired'})[expectedAction]||response.published!==false))fail("状态响应不安全");
+        if(kind==="state"&&(!['enable','stop','retire','delete'].includes(expectedAction)||response.state!==({enable:'enabled',stop:'stopped',retire:'retired',delete:'retired'})[expectedAction]||response.published!==false||expectedAction==='delete'&&response.deleted!==true))fail("状态响应不安全");
         if(kind==="copy"&&(id(response.node_id,"响应节点 ID")===id(expected.node_id,"源节点 ID")||id(response.revision,"响应版本")!==1||response.state!=="draft"||response.enabled!==false||response.published!==false||id(response.scope_id,"目标 Scope ID")!==id(expectedTargetScope,"期望目标 Scope ID")||id(response.source_node_id,"源节点 ID")!==id(expected.node_id,"期望节点 ID")||response.source_retired!==false))fail("复制响应不安全");
         return response;
     }
@@ -77,16 +80,29 @@ function XseRc2NodeActionContract(){
         return {path:"/publication",data:{...key,action}};
     }
     function menu(row){
-        const items=["detail"];
-        if(!row||row.state==="retired"||row.native_machine_id==null||!["draft","enabled","stopped"].includes(row.state))return items;
-        items.push(row.state==="draft"?"edit":"metadata");
-        if(!row.shadowtls?.enabled)items.push("copy");
-        if(Number.isSafeInteger(Number(row.usage_reset_sequence))&&Number(row.usage_reset_sequence)>=0)items.push("reset");
-        items.push("separator");
-        if(row.state==="enabled")items.push("stop");else items.push("enable","retire");
+        // Keep the native primary order stable across draft/used states. The
+        // state-specific controls follow the four primary entries as extras.
+        const items=["edit","copy","reset","separator","delete","detail"];
+        if(row&&["draft","stopped"].includes(String(row.state)))items.push("enable");
+        else if(row&&row.state==="enabled")items.push("stop");
         return items;
     }
-    return {identity,metadata,state,reset,copy,detail,response,eligibleTarget,menu,publicationView,publication};
+    function menuState(row,{inventoryFailed=false}={}){
+        const active=Boolean(row)&&["draft","enabled","stopped"].includes(String(row.state));
+        const historical=!row||row.native_machine_id==null||row.state==="retired"||!active;
+        const unavailable=inventoryFailed?"Snell 节点目录读取失败，请先刷新":null;
+        const reasons={
+            edit:unavailable||(historical?"历史或已删除节点只读":null),
+            copy:unavailable||(historical?"历史独立节点不可复制":null),
+            reset:unavailable||(historical?"历史或已删除节点只读":null),
+            delete:unavailable||(historical?"节点已删除或状态未知":null),
+            enable:unavailable||(historical?"历史或已删除节点只读":["draft","stopped"].includes(row.state)?null:"仅草稿或停止节点可启用"),
+            stop:unavailable||(historical?"历史或已删除节点只读":row.state==="enabled"?null:"仅启用节点可停止"),
+            detail:null
+        };
+        return menu(row).map(key=>key==="separator"?{key}:({key,disabled:Boolean(reasons[key]),reason:reasons[key]||""}));
+    }
+    return {identity,metadata,state,delete:deleteNode,reset,copy,detail,response,eligibleTarget,menu,menuState,publicationView,publication};
 }
 if(typeof module!=="undefined"&&module.exports)module.exports=XseRc2NodeActionContract;
 if(typeof globalThis!=="undefined")globalThis.XseRc2NodeActionContract=XseRc2NodeActionContract;

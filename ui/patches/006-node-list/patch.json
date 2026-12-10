@@ -49,6 +49,12 @@
     },
     {
       "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "hide deleted Snell rows until explicit history filter",
+      "anchor": "const N=NGt({data:_||[],columns:",
+      "replace": "const xseVisible=H.useMemo(()=>xseOnly?XseRc2NodeVisibleRows(_,a):_||[],[xseOnly,_,a]),N=NGt({data:xseVisible,columns:"
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
       "label": "pass Snell node list mode",
       "anchor": "Q.jsx(Q5t,{table:N,searchParams:t,setSearchParams:n,refetch:w,saveOrder:async()=>{",
       "replace": "Q.jsx(Q5t,{snellOnly:xseOnly,table:N,searchParams:t,setSearchParams:n,refetch:w,isError:xseFailed,saveOrder:async()=>{"

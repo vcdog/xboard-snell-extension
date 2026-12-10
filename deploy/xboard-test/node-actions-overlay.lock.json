@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "profile": "rc2-node-actions-v1",
+  "base_panel_commit": "a178e38aee27ba7d95ee69fb25383dff8aa75222",
+  "files": {
+    "app/Models/Server.php": {
+      "kind": "replace",
+      "before_sha256": "98602b1901db8901d7ed0af78af71a6afbf54574c775c535bbf6f2618eea0d01",
+      "edits": [{
+        "anchor": "            'mode' => ['type' => 'string', 'default' => 'default'],\n            'shadow_tls'",
+        "replacement": "            'mode' => ['type' => 'string', 'default' => 'default'],\n            'xse_traffic_reset_sequence' => ['type' => 'integer', 'default' => 0],\n            'shadow_tls'"
+      }]
+    },
+    "app/SnellExtension/NativeControlController.php": {"kind":"copy","before_sha256":"1f4906e0d01aab8044df64773fdb013891d05a7ba05191ec1d0cf19798aba3f2"},
+    "app/SnellExtension/NativeShadowTLS.php": {"kind":"copy","before_sha256":"056fa394722257318f21f79f5b7324d70a44898065278c6489dd3814623c22a7"},
+    "app/SnellExtension/NativeProductController.php": {"kind":"copy","before_sha256":"3ed186a4bfd8732b03a2504493932fef35a742174dd16a22a2887ebf341d0af3"},
+    "app/SnellExtension/NativeProductPolicy.php": {"kind":"copy","before_sha256":"17c61ce633cdc4875e996d6b80e3953922545ca36ae28d3cd42083dad11ac1b4"},
+    "app/SnellExtension/NativeProductMachine.php": {"kind":"copy","before_sha256":"761c700ef587586a1e981cc2e347665a6abf536b33f331f40a43fb54dabdc51c"},
+    "app/SnellExtension/NativeMachineAdmin.php": {"kind":"copy","before_sha256":"01f267d70962b73e1f3816a0096b45529ce7b247b66795b003bc60925c0dc109"},
+    "app/SnellExtension/NativeNodeTrafficPeriod.php": {"kind":"copy","before_sha256":null},
+    "app/SnellExtension/NativeNodeOperations.php": {"kind":"copy","before_sha256":null}
+  }
+}

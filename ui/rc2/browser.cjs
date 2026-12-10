@@ -67,6 +67,7 @@ async function main(){
     const browser=await chromium.launch({headless:true});
     const page=await browser.newPage({viewport:{width:1440,height:1000}});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
+    page.on('dialog',async dialog=>{errors.push('Unexpected native dialog: '+dialog.message());await dialog.dismiss()});
     try{
         await page.addInitScript(({token})=>{
             localStorage.setItem('XBOARD_ACCESS_TOKEN',JSON.stringify({value:token,expire:Date.now()+3600000}));
@@ -118,7 +119,7 @@ async function main(){
                 if(req.method()==='POST'&&p===admin+'/snell/product/edit'){
                     const node=nodes.find(n=>n.node_id===body.node_id&&n.scope_id===body.scope_id);
                     if(!node||node.state!=='draft'||node.revision!==body.revision)return route.fulfill({status:409,json:{message:'stale draft edit'}});
-                    node.name=body.name;node.rate=String(body.rate);node.group_ids=body.group_ids;node.version=Number(body.version);node.mode=body.mode;node.tags=body.tags;node.revision++;
+                    node.host=body.host;node.port=body.port;node.public_port=String(body.port);node.name=body.name;node.rate=String(body.rate);node.group_ids=body.group_ids;node.version=Number(body.version);node.mode=body.mode;node.tags=body.tags;node.revision++;
                     return json({scope_id:node.scope_id,node_id:node.node_id,revision:node.revision,state:'draft'});
                 }
                 if(req.method()==='POST'&&p===admin+'/snell/product/publication'){
@@ -131,14 +132,14 @@ async function main(){
                     const node=nodes.find(n=>n.node_id===body.node_id&&n.scope_id===body.scope_id);
                     if(!node||node.revision!==body.revision)return route.fulfill({status:409,json:{message:'stale state'}});
                     if(body.action==='retire'&&node.state==='enabled')return route.fulfill({status:409,json:{message:'stop first'}});
-                    node.state=({enable:'enabled',stop:'stopped',retire:'retired'})[body.action];node.revision++;node.published=false;node.publication_enabled=false;node.network_ready=false;
-                    return json({node_id:node.node_id,revision:node.revision,state:node.state,published:false});
+                    node.state=({enable:'enabled',stop:'stopped',retire:'retired',delete:'retired'})[body.action];node.revision++;node.published=false;node.publication_enabled=false;node.network_ready=false;
+                    return json({node_id:node.node_id,revision:node.revision,state:node.state,published:false,...(body.action==='delete'?{deleted:true}:{})});
                 }
                 if(req.method()==='POST'&&p===admin+'/snell/product/usage/reset'){
                     const node=nodes.find(n=>n.node_id===body.node_id&&n.scope_id===body.scope_id);
                     if(!node||node.revision!==body.revision||Number(node.usage_reset_sequence??0)!==Number(body.expected_sequence))return route.fulfill({status:409,json:{message:'stale reset'}});
                     node.usage_reset_sequence=Number(body.expected_sequence)+1;node.usage_baseline_upload=node.traffic_upload;node.usage_baseline_download=node.traffic_download;
-                    return json({node_id:node.node_id,usage_reset_sequence:node.usage_reset_sequence,display_only:true});
+                    return json({node_id:node.node_id,usage_reset_sequence:node.usage_reset_sequence,display_only:false,traffic_period_reset:true,traffic_period_sequence:node.usage_reset_sequence});
                 }
                 if(req.method()==='POST'&&p===admin+'/snell/product/copy'){
                     const node=nodes.find(n=>n.node_id===body.source_node_id&&n.scope_id===body.source_scope_id);
@@ -308,14 +309,14 @@ async function main(){
         const nodeHost=page.locator('#xse-rc2-native-node-host');
         await nodeHost.getByText('sg-snell-02',{exact:true}).waitFor();
         const nodeSummary=nodeHost.locator('[data-xse-node-summary="true"]');
-        assert.match(await nodeSummary.innerText(),/总数 3.*草稿 1.*启用 1.*退役 1.*已发布 1/s);
+        assert.match(await nodeSummary.innerText(),/总数 2.*草稿 1.*启用 1.*已发布 1/s);
         assert.equal(await nodeSummary.evaluate(e=>e.parentElement?.dataset.xseNodeToolbar),'true','summary must share the compact native toolbar row');
         const nodePanelStyle=await nodeHost.evaluate(e=>{const s=getComputedStyle(e);return {border:s.borderTopWidth,padding:s.paddingTop,margin:s.marginTop}});
         assert.deepEqual(nodePanelStyle,{border:'0px',padding:'0px',margin:'0px'},'native node host must not be wrapped in a second card');
         const nodeHeaderButtons=nodeHost.locator('thead button');
         assert.ok(await nodeHeaderButtons.count()>0,'native header controls must be mounted');
-        for(const button of await nodeHeaderButtons.all())assert.equal(await button.evaluate(e=>getComputedStyle(e).borderTopWidth),'0px','extension shell must not box native table headers');
-        assert.match(await nodeHost.getByRole('row').filter({hasText:'sg-snell-02'}).innerText(),/累计 300 B.*本期 300 B/s);
+        for(const width of await nodeHeaderButtons.evaluateAll(elements=>elements.filter(e=>e.isConnected&&e.getClientRects().length).map(e=>getComputedStyle(e).borderTopWidth)))assert.equal(width,'0px','extension shell must not box native table headers');
+        assert.match(await nodeHost.getByRole('row').filter({hasText:'sg-snell-02'}).innerText(),/300 B.*累计 300 B/s);
         assert.match(await nodeHost.getByRole('row').filter({hasText:'historical-draft'}).innerText(),/独立部署.*—.*8 PB/s);
         assert.equal(await nodeHost.getByText('1',{exact:true}).count(),1,'actual runtime online users must be shown');
         assert.equal(await page.locator('[data-xse-legacy-node-dom]').isVisible(),false);
@@ -405,7 +406,7 @@ async function main(){
         await page.keyboard.press('Enter');
         const enabledMenu=page.getByRole('menu');
         await enabledMenu.getByRole('menuitem',{name:'停止',exact:true}).waitFor();
-        assert.deepEqual(await enabledMenu.getByRole('menuitem').allTextContents(),['详情','名称及标签','复制','重置统计','停止']);
+        assert.deepEqual(await enabledMenu.getByRole('menuitem').allTextContents(),['编辑','复制','重置流量','删除','详情','停止']);
         if(process.env.XSE_UI_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.XSE_UI_SCREENSHOT_DIR,'rc2-node-actions-menu.png'),animations:'disabled',style:'[data-sonner-toaster]{display:none!important}'});
         await page.keyboard.press('Escape');
         await enabledMenu.waitFor({state:'hidden'});
@@ -445,11 +446,12 @@ async function main(){
         await page.getByRole('dialog').getByText('节点 ID',{exact:true}).waitFor();
         assert.equal(await page.getByRole('dialog').getByText('凭证',{exact:true}).count(),0);
         await page.getByRole('dialog').getByRole('button',{name:'关闭',exact:true}).click();
-        await chooseNodeAction(actionRow,'名称及标签');
-        const meta=page.getByRole('dialog',{name:'编辑节点名称及标签'});
+        await chooseNodeAction(actionRow,'编辑');
+        const meta=page.locator('[data-xse-native-node-dialog="true"]');
+        await meta.locator('[data-xse-snell-protocol-fields]').waitFor();
+        assert.equal(await meta.locator('[name="host"]').isDisabled(),true);
         await meta.locator('[name="name"]').fill('sg-snell-renamed');
-        await meta.locator('[name="tags"]').fill('UAT\nManaged');
-        await meta.getByRole('button',{name:'保存',exact:true}).click();
+        await meta.locator('[data-xse-node-submit]').click();
         await nodeHost.getByText('sg-snell-renamed',{exact:true}).waitFor();
         assert.equal(actionWrites.some(x=>x.p===admin+'/snell/product/metadata'&&x.body.node_id===53),true);
         await chooseNodeAction(nodeHost.getByRole('row').filter({hasText:'sg-snell-renamed'}),'复制');
@@ -471,14 +473,14 @@ async function main(){
         await copiedEditor.locator('[data-xse-node-submit="true"]').click();
         await nodeHost.getByText('sg-snell-copy-edited',{exact:true}).waitFor();
         const editWrite=nodeWrites.find(x=>x.p===admin+'/snell/product/edit'&&x.body.node_id===202);
-        assert.deepEqual(editWrite.body,{scope_id:3,node_id:202,revision:1,name:'sg-snell-copy-edited',rate:'1.00',group_ids:[3],version:6,mode:'default',code:null,tags:['UAT','Managed'],transfer_enable:'0',rate_time_enable:false,rate_time_ranges:[]});
+        assert.deepEqual(editWrite.body,{scope_id:3,node_id:202,revision:1,name:'sg-snell-copy-edited',rate:'1.00',group_ids:[3],version:6,mode:'default',code:null,tags:[],transfer_enable:'0',rate_time_enable:false,rate_time_ranges:[],host:'copy.example.invalid',port:43314});
         assert.equal(writes.some(x=>x.p===admin+'/server/manage/save'&&x.body?.id===202),false);
         const originalRevision=nodes.find(n=>n.node_id===53).revision;
         const writesBeforeReset=actionWrites.length;
-        await chooseNodeAction(nodeHost.getByRole('row').filter({hasText:'sg-snell-renamed'}),'重置统计');
+        await chooseNodeAction(nodeHost.getByRole('row').filter({hasText:'sg-snell-renamed'}),'重置流量');
         assert.equal(actionWrites.length,writesBeforeReset,'reset requires confirmation before mutation');
-        await page.getByRole('button',{name:'确认重置',exact:true}).click();
-        await page.getByText(/展示统计基线已重置/).waitFor();
+        await page.getByRole('button',{name:'确认重置流量',exact:true}).click();
+        await page.getByText(/本期流量已重置/).waitFor();
         assert.equal(nodes.find(n=>n.node_id===53).usage_reset_sequence,1);assert.equal(nodes.find(n=>n.node_id===53).traffic_upload,'100');assert.equal(nodes.find(n=>n.node_id===53).revision,originalRevision);
         await chooseNodeAction(nodeHost.getByRole('row').filter({hasText:'sg-snell-renamed'}),'停止');
         await page.getByRole('button',{name:'确认停止',exact:true}).click();
@@ -490,16 +492,25 @@ async function main(){
         await page.getByRole('button',{name:'确认停止',exact:true}).click();
         await page.getByText('Snell 节点已停止').last().waitFor();
         const writesBeforeRetire=actionWrites.length;
-        await chooseNodeAction(nodeHost.getByRole('row').filter({hasText:'sg-snell-renamed'}),'退役');
+        await chooseNodeAction(nodeHost.getByRole('row').filter({hasText:'sg-snell-renamed'}),'删除');
         assert.equal(actionWrites.length,writesBeforeRetire,'retirement requires confirmation and never chains stop');
-        await page.getByRole('button',{name:'确认退役',exact:true}).click();
-        await page.getByText('Snell 节点已退役').waitFor();
+        await page.getByRole('button',{name:'确认删除',exact:true}).click();
+        await page.getByText('Snell 节点已删除，账单与历史记录已保留').waitFor();
         assert.equal(nodes.find(n=>n.node_id===53).state,'retired');
         assert.equal(writes.some(x=>x.p.includes('/server/manage')&&x.body?.id===53),false);
+        await nodeHost.getByRole('button',{name:'状态',exact:true}).click();
+        await page.getByRole('option').filter({hasText:'已删除'}).click();
+        await page.keyboard.press('Escape');
+        await nodeHost.getByText('sg-snell-renamed',{exact:true}).waitFor();
+        await nodeHost.getByRole('button',{name:'清除筛选',exact:true}).click();
+        await nodeHost.getByText('sg-snell-renamed',{exact:true}).waitFor({state:'hidden'});
         const historical=nodeHost.getByRole('row').filter({hasText:'historical-draft'});
-        for(const row of [historical,nodeHost.getByRole('row').filter({hasText:'historical-retired'})]){
+        assert.equal(await nodeHost.getByText('sg-snell-renamed',{exact:true}).count(),0,'delete removes row from default view');
+        assert.equal(await nodeHost.getByText('historical-retired',{exact:true}).count(),0);
+        for(const row of [historical]){
             const menu=await openNodeMenu(row);
-            assert.deepEqual(await menu.getByRole('menuitem').allTextContents(),['详情']);
+            assert.equal(await menu.getByRole('menuitem').filter({hasText:'编辑'}).getAttribute('aria-disabled'),'true');
+            assert.equal(await menu.getByRole('menuitem').filter({hasText:'复制'}).getAttribute('aria-disabled'),'true');
             await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});
         }
         const nativeNodeReadsBeforeFailedRefresh=calls.filter(c=>c.p===admin+'/server/manage/getNodes').length;
@@ -535,8 +546,8 @@ async function main(){
         assert.match(page.url(),/\/server\/snell\?tab=nodes&machine=14/);
         assert.match(await page.locator('#xse-product-context-note').innerText(),/节点列表已按此服务器筛选.*服务器列表仍展示全部已启用 Snell 的服务器/s);
         assert.equal(await page.locator('#xse-product-context-note').getByText(/列表仍展示全部资源/).count(),0);
-        await nodeHost.getByText('sg-snell-renamed',{exact:true}).waitFor();
-        assert.equal(await nodeHost.getByRole('row').filter({hasText:'sg-snell-renamed'}).count(),1);
+        await nodeHost.getByText('sg-snell-copy-edited',{exact:true}).waitFor();
+        assert.equal(await nodeHost.getByRole('row').filter({hasText:'sg-snell-copy-edited'}).count(),1);
         await nodeHost.getByRole('button',{name:'添加 Snell 节点',exact:true}).click();
         nodeForm=page.locator('[data-xse-native-node-dialog="true"]');
         await nodeForm.locator('[data-xse-snell-protocol-fields="true"]').waitFor({state:'visible'});
@@ -596,7 +607,7 @@ async function main(){
         assert.deepEqual(errors,[]);
         console.log('PASS actual React sidebar, server form, ordinary/Snell node form split, Snell-only list, same-SID capability, credential clearing, tabs, Machine context, dark/mobile and RC1 fallback');
     }catch(e){
-        console.error('Synthetic failure state',JSON.stringify({url:page.url(),errors,calls:calls.slice(-20),ui:await page.evaluate(()=>({notice:document.querySelector('#xse-product-notice')?.textContent,open:document.querySelector('#xse-product-dialog')?.open,contentHidden:document.querySelector('#xse-product-content')?.hidden,body:document.body.innerText.slice(0,1600)})).catch(()=>null)}));
+        console.error('Synthetic failure state',JSON.stringify({url:page.url(),errors,calls:calls.slice(-20),ui:await page.evaluate(()=>({notice:document.querySelector('#xse-product-notice')?.textContent,open:document.querySelector('#xse-product-dialog')?.open,contentHidden:document.querySelector('#xse-product-content')?.hidden,body:document.body.innerText.slice(-2400)})).catch(()=>null)}));
         throw e;
     }finally{await browser.close();}
 }

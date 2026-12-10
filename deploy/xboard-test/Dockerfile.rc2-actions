@@ -1,0 +1,23 @@
+# Fingerprinted node-actions backend delta followed by the existing UI overlay.
+ARG XSE_RC1_IMAGE=local/xboard-test-snell-uat:m6.9-uat-r5-rc1
+FROM ${XSE_RC1_IMAGE}
+USER root
+ARG XSE_UI_REVISION=unknown
+LABEL io.ijeko.xse.ui-revision="${XSE_UI_REVISION}"
+LABEL io.ijeko.xse.node-actions-revision="${XSE_UI_REVISION}"
+COPY deploy/xboard-test/backend-overlay.py deploy/xboard-test/node-actions-overlay.lock.json ui/rc2/transaction.py /opt/xse-node-actions/
+COPY panel/files/app/SnellExtension/ /opt/xse-node-actions/source/app/SnellExtension/
+RUN set -eu; \
+    python3 /opt/xse-node-actions/backend-overlay.py /www --source /opt/xse-node-actions/source --revision "$XSE_UI_REVISION" --check; \
+    python3 /opt/xse-node-actions/backend-overlay.py /www --source /opt/xse-node-actions/source --revision "$XSE_UI_REVISION" --apply; \
+    python3 /opt/xse-node-actions/backend-overlay.py /www --status; \
+    rm -rf /opt/xse-node-actions
+COPY ui/rc2/ /opt/xse-rc2-ui/rc2/
+COPY ui/patches/ /opt/xse-rc2-ui/patches/
+RUN set -eu; \
+    python3 /opt/xse-rc2-ui/rc2/build.py /www --check; \
+    python3 /opt/xse-rc2-ui/rc2/build.py /www --apply; \
+    python3 /opt/xse-rc2-ui/rc2/build.py /www --status; \
+    php -l /www/config/snell-extension.php; \
+    php -l /www/app/Http/Controllers/V2/Admin/Server/MachineController.php; \
+    rm -rf /opt/xse-rc2-ui

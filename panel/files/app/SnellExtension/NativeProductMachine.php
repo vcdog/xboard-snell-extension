@@ -50,10 +50,11 @@ final class NativeProductMachine
             ->where('b.scope_id',$scope->id)->whereIn('b.node_id',$ids)->where('b.product_managed',true)
             ->where('b.product_retired_at',0)->where('b.product_network',$network)->where('n.type','snell')->where('n.show',false)
             ->where('n.enabled',false)->whereNull('n.machine_id')->whereNull('n.parent_id')
-            ->orderBy('b.node_id')->get(['b.node_id','n.server_port','n.u','n.d','n.transfer_enable']);
+            ->orderBy('b.node_id')->get(['b.node_id','n.server_port','n.u','n.d','n.transfer_enable','n.protocol_settings']);
+        $periods=NativeNodeTrafficPeriod::forRows($rows);
         $result=[];
         foreach($rows as $row)
-            if(!NativeProductPolicy::capped($row)&&self::available($scope,(int)$row->server_port,(int)$row->node_id)&&
+            if(!NativeProductPolicy::capped($row,$periods[(int)$row->node_id])&&self::available($scope,(int)$row->server_port,(int)$row->node_id)&&
                 NativeShadowTLS::admissible($scope,(int)$row->node_id,(int)$row->server_port,$lab,$networkShadow))$result[]=(int)$row->node_id;
         return $result;
     }

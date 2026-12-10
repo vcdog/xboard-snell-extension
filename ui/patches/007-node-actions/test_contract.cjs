@@ -20,14 +20,15 @@ test('metadata and copy never include credentials or accounting',()=>{
     assert.equal(JSON.stringify(copy.data),'{"source_scope_id":3,"source_node_id":53,"source_revision":7,"scope_id":9,"name":"copy","host":"copy.example.invalid","port":43312,"relocate_draft":false}');
     assert.equal(Object.hasOwn(copy.data,'password'),false);assert.equal(Object.hasOwn(copy.data,'traffic_upload'),false);
     assert.throws(()=>c.copy({...base,native_machine_id:null},target,{name:'x',host:'x.example',port:43312}),/历史独立/);
-    assert.throws(()=>c.copy({...base,shadowtls:{enabled:true}},target,{name:'x',host:'x.example',port:43312}),/Shadow-TLS/);
+    assert.doesNotThrow(()=>c.copy({...base,shadowtls:{enabled:true}},target,{name:'x',host:'x.example',port:43312}));
 });
-test('reset requires next display-only sequence and response drift fails',()=>{
-    const plan=c.reset(base,4);assert.equal(JSON.stringify(plan.data),'{"scope_id":3,"node_id":53,"revision":7,"expected_sequence":4}');
-    assert.doesNotThrow(()=>c.response({node_id:53,display_only:true,usage_reset_sequence:5},base,'reset',4));
-    assert.throws(()=>c.response({scope_id:9,node_id:53,revision:7,display_only:true,usage_reset_sequence:5},base,'reset',4),/身份/);
-    assert.throws(()=>c.response({scope_id:3,node_id:53,revision:8,display_only:true,usage_reset_sequence:5},base,'reset',4),/版本/);
-    assert.throws(()=>c.response({scope_id:3,node_id:53,revision:7,display_only:true,usage_reset_sequence:4},base,'reset',4),/下一/);
+test('reset requires a real traffic period response and rejects legacy display-only responses',()=>{
+    assert.throws(()=>c.response({node_id:53,display_only:true,usage_reset_sequence:5},base,'reset',4),/流量周期/);
+    const plan=c.reset(base,4);assert.equal(JSON.stringify(plan.data),'{"scope_id":3,"node_id":53,"revision":7,"kind":"traffic","expected_sequence":4}');
+    assert.doesNotThrow(()=>c.response({node_id:53,display_only:false,traffic_period_reset:true,usage_reset_sequence:5,traffic_period_sequence:5},base,'reset',4));
+    assert.throws(()=>c.response({scope_id:9,node_id:53,revision:7,display_only:false,traffic_period_reset:true,usage_reset_sequence:5,traffic_period_sequence:5},base,'reset',4),/身份/);
+    assert.throws(()=>c.response({scope_id:3,node_id:53,revision:8,display_only:false,traffic_period_reset:true,usage_reset_sequence:5,traffic_period_sequence:5},base,'reset',4),/版本/);
+    assert.throws(()=>c.response({scope_id:3,node_id:53,revision:7,display_only:false,traffic_period_reset:true,usage_reset_sequence:4,traffic_period_sequence:4},base,'reset',4),/流量周期/);
     assert.throws(()=>c.response({scope_id:3,node_id:53,revision:7,state:'enabled'},base,'state'),/版本/);
 });
 test('metadata, state and copy response contracts reject drift',()=>{
@@ -43,10 +44,15 @@ test('metadata, state and copy response contracts reject drift',()=>{
 
 test('native dropdown keeps the same state and readonly operation boundaries',()=>{
     const menu=row=>Array.from(c.menu(row));
-    assert.deepEqual(menu(base),['detail','metadata','copy','reset','separator','stop']);
-    assert.deepEqual(menu({...base,state:'draft'}),['detail','edit','copy','reset','separator','enable','retire']);
-    assert.deepEqual(menu({...base,state:'stopped',shadowtls:{enabled:true}}),['detail','metadata','reset','separator','enable','retire']);
-    for(const row of [{...base,state:'retired'},{...base,native_machine_id:null},{...base,state:'unknown'}])assert.deepEqual(menu(row),['detail']);
+    assert.deepEqual(menu(base),['edit','copy','reset','separator','delete','detail','stop']);
+    assert.deepEqual(menu({...base,state:'draft'}),['edit','copy','reset','separator','delete','detail','enable']);
+    assert.deepEqual(menu({...base,state:'stopped',shadowtls:{enabled:true}}),['edit','copy','reset','separator','delete','detail','enable']);
+    for(const row of [{...base,state:'retired'},{...base,native_machine_id:null},{...base,state:'unknown'}]){const items=c.menuState(row);for(const item of items.filter(x=>['edit','copy','reset','delete'].includes(x.key)))assert.equal(item.disabled,true);}
+    assert.equal(c.menuState({...base,state:"stopped"}).find(x=>x.key==="enable").disabled,false);
+    assert.equal(c.menuState({...base,state:"draft",native_machine_id:null}).find(x=>x.key==="enable").disabled,true);
+    assert.equal(c.menuState(base,{inventoryFailed:true}).filter(x=>x.key!=='separator'&&x.key!=='detail').every(x=>x.disabled),true);
+    assert.throws(()=>c.response({node_id:53,revision:8,state:'retired',published:false},base,'state',undefined,'delete'),/状态/);
+    assert.doesNotThrow(()=>c.response({node_id:53,revision:8,state:'retired',published:false,deleted:true},base,'state',undefined,'delete'));
 });
 
 test('publication switch is revision-bound and distinguishes intent from applied readiness',()=>{

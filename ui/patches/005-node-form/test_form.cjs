@@ -113,3 +113,37 @@ test('transport conflict after valid draft edit refreshes and reports partial su
     assert.equal(events.closed,1);assert.equal(events.refreshed,1);assert.equal(events.refetched,1);
     assert.equal(events.success.length,0);assert.match(events.error[0],/基础草稿已保存，Shadow-TLS 配置未确认/);
 });
+
+test('used policy waits for actual ready proof before finishing, and then uses the next metadata revision',async()=>{
+    const raw={...values,id:53,name:'Policy renamed',rate:'1.50'};
+    const h=harness(raw);let polls=0;
+    window.confirm=()=>true;
+    window.xseRc2NodeRequest=async(path,data)=>{
+        h.events.snell.push({path,data});
+        if(path==='/maintenance/begin')return {id:9,scope_id:13,state:'draining'};
+        if(path.startsWith('/maintenance/status')){polls++;return {maintenance:{id:9,scope_id:13,state:'ready',proof_fresh:true}}}
+        if(path==='/maintenance/finish')return {id:9,node_id:53,state:'completed',revision:5};
+        if(path==='/metadata')return {node_id:53,revision:6,metadata_only:true};
+        throw Error('unexpected request');
+    };
+    await form.XseRc2NodeSubmit({...h.args,serverType:'snell',editing:{...row,state:'enabled'}});
+    assert.deepEqual(h.events.snell.map(x=>x.path),['/maintenance/begin','/maintenance/status?scope_id=13','/maintenance/finish','/metadata']);
+    assert.equal(polls,1);assert.equal(h.events.snell[3].data.revision,5);assert.deepEqual(h.events.error,[]);
+});
+test('failed maintenance restores admission through cancel and never writes metadata',async()=>{
+    const h=harness({...values,id:53,rate:'1.50'});window.confirm=()=>true;
+    window.xseRc2NodeRequest=async(path,data)=>{h.events.snell.push({path,data});
+        if(path==='/maintenance/begin')return {id:9,scope_id:13,state:'draining'};
+        if(path.startsWith('/maintenance/status'))throw Error('Node unavailable');
+        if(path==='/maintenance/cancel')return {id:9,state:'cancelled'};
+        throw Error('unexpected write');
+    };
+    await form.XseRc2NodeSubmit({...h.args,serverType:'snell',editing:{...row,state:'stopped'}});
+    assert.deepEqual(h.events.snell.map(x=>x.path),['/maintenance/begin','/maintenance/status?scope_id=13','/maintenance/cancel']);
+    assert.equal(h.events.closed,0);assert.match(h.events.error[0],/维护未完成/);
+});
+test('used endpoint tampering is rejected before any maintenance or metadata write',async()=>{
+    const h=harness({...values,id:53,host:'tampered.example.com',rate:'1.50'});
+    await form.XseRc2NodeSubmit({...h.args,serverType:'snell',editing:{...row,state:'enabled'}});
+    assert.equal(h.events.snell.length,0);assert.match(h.events.error[0],/不可修改/);
+});

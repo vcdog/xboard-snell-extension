@@ -2,20 +2,21 @@
 // refreshes the isolated product inventory; native rows never enter here.
 function XseRc2NodeActionNotice(message){gE.error(message)}
 // Reuse the exact native B5t dropdown primitives; never call B5t or its native write APIs.
-function XseRc2NodeMenuItem({label,onSelect,disabled=false,danger=false,icon:Icon}){
-    return Q.jsxs($st,{className:danger?"cursor-pointer text-destructive focus:text-destructive":"cursor-pointer",disabled,onSelect,children:[Icon&&Q.jsx(Icon,{className:"mr-2 size-4"}),label]});
+function XseRc2NodeMenuItem({label,onSelect,disabled=false,danger=false,icon:Icon,reason=""}){
+    return Q.jsxs($st,{className:danger?"cursor-pointer text-destructive focus:text-destructive":"cursor-pointer",disabled,onSelect,title:disabled?reason:undefined,"aria-label":disabled&&reason?label+"（"+reason+"）":label,children:[Icon&&Q.jsx(Icon,{className:"mr-2 size-4"}),Q.jsx("span",{children:label}),disabled&&reason&&Q.jsx("span",{className:"ml-auto max-w-[9rem] truncate pl-2 text-[10px] text-muted-foreground",children:reason})]});
 }
 function XseRc2NodeConfirm({action,onClose,onConfirm}){
     const info={
         publish:["发布 Snell 节点？","仅向符合原生权限组及客户端条件的用户发布。后端将重新检查授权就绪；发布意图保存后仍需最新 revision 的就绪确认。","确认发布"],
         unpublish:["取消订阅发布？","从新生成的订阅中隐藏此节点，不停止节点或清除计费数据。已获取的旧订阅不会立即失效。","确认取消发布"],
-        reset:["重置展示统计？","只更新展示基线，不清零原生累计或计费数据。","确认重置"],
+        reset:["重置本期流量？","开始新的流量统计周期，并按新周期重新计算节点流量上限。累计流量、用户账单与历史审计保留；迟到报告按实际结算时间计入新周期。","确认重置流量"],
         stop:["停止 Snell 节点？","停止接入后可再次启用；不会删除账单或审计证据。","确认停止"],
         enable:["启用 Snell 节点？","仅启用当前 revision 的节点，不改变发布状态。","确认启用"],
-        retire:["退役 Snell 节点？","退役前必须先停止；保留账单与审计证据，不执行链式停止或硬删除。","确认退役"]
+        retire:["退役 Snell 节点？","退役前必须先停止；保留账单与审计证据，不执行链式停止或硬删除。","确认退役"],
+        delete:["删除 Snell 节点？","将停止接入、取消订阅发布并从默认列表移除。账单、累计流量和审计历史会保留，已删除记录仍可从状态筛选查看。","确认删除"]
     }[action];
     if(!info)return null;
-    return Q.jsx(iQt,{open:true,onOpenChange:open=>{if(!open)onClose()},children:Q.jsxs(sQt,{className:"sm:max-w-[425px]",children:[Q.jsxs(oQt,{children:[Q.jsx(lQt,{children:info[0]}),Q.jsx(cQt,{children:info[1]})]}),Q.jsxs(aQt,{children:[Q.jsx(uQt,{asChild:true,children:Q.jsx(Lf,{variant:"outline",children:"取消"})}),Q.jsx(dQt,{asChild:true,children:Q.jsx(Lf,{variant:action==="retire"?"destructive":"default",onClick:onConfirm,children:info[2]})})]})]})});
+    return Q.jsx(iQt,{open:true,onOpenChange:open=>{if(!open)onClose()},children:Q.jsxs(sQt,{className:"sm:max-w-[425px]",children:[Q.jsxs(oQt,{children:[Q.jsx(lQt,{children:info[0]}),Q.jsx(cQt,{children:info[1]})]}),Q.jsxs(aQt,{children:[Q.jsx(uQt,{asChild:true,children:Q.jsx(Lf,{variant:"outline",children:"取消"})}),Q.jsx(dQt,{asChild:true,children:Q.jsx(Lf,{variant:["retire","delete"].includes(action)?"destructive":"default",onClick:onConfirm,children:info[2]})})]})]})});
 }
 function XseRc2NodeDetails({node,onClose}){
     const traffic=XseRc2BigTraffic(node),detail=XseRc2NodeActionContract().detail(node);
@@ -33,23 +34,24 @@ function XseRc2NodeCopy({node,onDone,onClose}){
     async function submit(event){event.preventDefault();if(busy)return;setBusy(true);try{const target=targets.find(x=>String(x.id)===scope);const plan=XseRc2NodeActionContract().copy(node,target,{name,host,port});const result=await window.xseRc2NodeActionRequest(plan.path,plan.data);XseRc2NodeActionContract().response(result,node,"copy",undefined,undefined,plan.data.scope_id);gE.success("已创建新的未启用草稿");onDone()}catch(error){XseRc2NodeActionNotice(error?.message||"复制失败，请刷新后重试")}finally{setBusy(false)}}
     return Q.jsx(htt,{open:true,onOpenChange:onClose,children:Q.jsxs(ptt,{className:"max-w-md",children:[Q.jsxs(mtt,{children:[Q.jsx(_tt,{children:"复制 Snell 节点"}),Q.jsx(vtt,{children:"只复制协议配置；不会复制凭证、流量、授权或发布状态。"})]}),Q.jsxs("form",{onSubmit:submit,className:"space-y-3 p-4",children:[error&&Q.jsx("p",{role:"alert",className:"text-sm text-destructive",children:error}),Q.jsxs("label",{children:["目标 Machine",Q.jsxs(yzt,{value:scope,onValueChange:setScope,disabled:Boolean(error)||!context,children:[Q.jsx(Czt,{children:Q.jsx(wzt,{placeholder:context?"请选择目标 Machine":"正在加载服务器目录"})}),Q.jsx(Nzt,{children:targets.map(x=>Q.jsx(Lzt,{value:String(x.id),children:`${x.name??"Machine"} · SID:${x.native_machine_id}`},x.id))})]})]}),Q.jsx(u8e,{name:"name",value:name,onChange:e=>setName(e.target.value),required:true}),Q.jsx(u8e,{name:"host",value:host,onChange:e=>setHost(e.target.value),required:true}),Q.jsx(u8e,{name:"port",type:"number",min:"1024",max:"65535",value:port,onChange:e=>setPort(e.target.value),required:true}),Q.jsx(ftt,{children:Q.jsx(Lf,{type:"submit",disabled:busy||!scope||Boolean(error),children:"创建草稿"})})]})]})});
 }
-function XseRc2NodeAction({node}){
+function XseRc2NodeAction({node,inventoryFailed=false}){
     const [detail,setDetail]=H.useState(false),[metadata,setMetadata]=H.useState(false),[copy,setCopy]=H.useState(false),[busy,setBusy]=H.useState(false),[confirmation,setConfirmation]=H.useState(null);
     const {setEditingServer,setServerType,setIsOpen}=u4t();
     const contract=XseRc2NodeActionContract(),managed=node&&node.xseSnellManaged===true;
     if(!managed)return null;
     const refresh=()=>{window.xseRc2RefreshNodeResources?.()};
     const mutate=async action=>{if(busy)return;setBusy(true);try{const plan=contract.state(node,action);const result=await window.xseRc2NodeActionRequest(plan.path,plan.data);contract.response(result,node,"state",undefined,action);gE.success(action==="enable"?"Snell 节点已启用":action==="stop"?"Snell 节点已停止":"Snell 节点已退役");refresh()}catch(error){XseRc2NodeActionNotice(error?.message||"节点状态操作失败，请刷新后重试")}finally{setBusy(false)}};
-    const reset=async()=>{if(busy)return;setBusy(true);try{const sequence=Number(node.usage_reset_sequence??0),plan=contract.reset(node,sequence);const result=await window.xseRc2NodeActionRequest(plan.path,plan.data);contract.response(result,node,"reset",sequence);gE.success("展示统计基线已重置；原生累计及计费数据未清零");refresh()}catch(error){XseRc2NodeActionNotice(error?.message||"统计基线重置失败，请刷新后重试")}finally{setBusy(false)}};
-    const items=contract.menu(node),callbacks={detail:()=>setDetail(true),edit:()=>{setServerType("snell");setEditingServer(XseRc2NormalizeNodeEditing(node));setIsOpen(true)},metadata:()=>setMetadata(true),copy:()=>setCopy(true),reset:()=>setConfirmation("reset"),stop:()=>setConfirmation("stop"),enable:()=>setConfirmation("enable"),retire:()=>setConfirmation("retire")};
-    const labels={detail:"详情",edit:"编辑",metadata:"名称及标签",copy:"复制",reset:"重置统计",stop:"停止",enable:"启用",retire:"退役"};
-    const icons={edit:olt,metadata:olt,copy:Mat,reset:ult,retire:Nlt};
+    const reset=async()=>{if(busy)return;setBusy(true);try{const sequence=Number(node.usage_reset_sequence??0),plan=contract.reset(node,sequence);const result=await window.xseRc2NodeActionRequest(plan.path,plan.data);contract.response(result,node,"reset",sequence);gE.success("本期流量已重置；累计流量和用户账单未清零");refresh()}catch(error){XseRc2NodeActionNotice(error?.message||"本期流量重置失败，请刷新后重试")}finally{setBusy(false)}};
+    const remove=async()=>{if(busy)return;setBusy(true);try{const plan=contract.delete(node);const result=await window.xseRc2NodeActionRequest(plan.path,plan.data);contract.response(result,node,"state",undefined,"delete");gE.success("Snell 节点已删除，账单与历史记录已保留");refresh()}catch(error){XseRc2NodeActionNotice(error?.message||"节点删除失败，请刷新后重试")}finally{setBusy(false)}};
+    const items=contract.menuState(node,{inventoryFailed}),callbacks={detail:()=>setDetail(true),edit:()=>{setServerType("snell");setEditingServer(XseRc2NormalizeNodeEditing(node));setIsOpen(true)},metadata:()=>setMetadata(true),copy:()=>setCopy(true),reset:()=>setConfirmation("reset"),delete:()=>setConfirmation("delete"),stop:()=>setConfirmation("stop"),enable:()=>setConfirmation("enable"),retire:()=>setConfirmation("retire")};
+    const labels={detail:"详情",edit:"编辑",metadata:"名称及标签",copy:"复制",reset:"重置流量",delete:"删除",stop:"停止",enable:"启用",retire:"退役"};
+    const icons={edit:olt,metadata:olt,copy:Mat,reset:ult,delete:Nlt,retire:Nlt};
     return Q.jsxs(Q.Fragment,{children:[
         Q.jsx("div",{className:"flex justify-center",children:Q.jsxs(Vst,{modal:false,children:[
             Q.jsx(Wst,{asChild:true,children:Q.jsx(Lf,{variant:"ghost",className:"h-8 w-8 p-0 hover:bg-muted","aria-label":"节点操作","data-xse-node-actions":"true",disabled:busy,children:Q.jsx(Fat,{className:"size-4"})})}),
-            Q.jsx(Ust,{align:"end",className:"w-40",children:items.map(key=>key==="separator"?Q.jsx(Zst,{},key):Q.jsx(XseRc2NodeMenuItem,{label:labels[key],icon:icons[key],danger:["stop","retire"].includes(key),disabled:busy,onSelect:callbacks[key]},key))})
+            Q.jsx(Ust,{align:"end",className:"min-w-48",children:items.map(item=>item.key==="separator"?Q.jsx(Zst,{},"separator"+items.indexOf(item)):Q.jsx(XseRc2NodeMenuItem,{label:labels[item.key],icon:icons[item.key],danger:["stop","retire","delete"].includes(item.key),disabled:busy||item.disabled,onSelect:item.disabled?undefined:callbacks[item.key],reason:item.reason},item.key))})
         ]})}),
-        confirmation&&Q.jsx(XseRc2NodeConfirm,{action:confirmation,onClose:()=>setConfirmation(null),onConfirm:()=>{const selected=confirmation;setConfirmation(null);selected==="reset"?reset():mutate(selected)}}),
+        confirmation&&Q.jsx(XseRc2NodeConfirm,{action:confirmation,onClose:()=>setConfirmation(null),onConfirm:()=>{const selected=confirmation;setConfirmation(null);selected==="reset"?reset():selected==="delete"?remove():mutate(selected)}}),
         detail&&Q.jsx(XseRc2NodeDetails,{node,onClose:()=>setDetail(false)}),metadata&&Q.jsx(XseRc2NodeMetadata,{node,onDone:()=>{setMetadata(false);refresh()},onClose:()=>setMetadata(false)}),copy&&Q.jsx(XseRc2NodeCopy,{node,onDone:()=>{setCopy(false);refresh()},onClose:()=>setCopy(false)})
     ]});
 }

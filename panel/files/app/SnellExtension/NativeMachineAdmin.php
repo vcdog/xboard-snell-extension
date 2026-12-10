@@ -283,7 +283,7 @@ final class NativeMachineAdmin
                     ->where('b.scope_id',$scope->id)->where('b.product_managed',true)
                     ->where('b.product_retired_at',0)->where('n.type','snell')
                     ->orderBy('b.node_id')->limit(NativeProductMachine::MAX_NODES)
-                    ->get(['b.node_id','n.name','n.host','n.server_port','b.enabled','b.product_revision','n.u','n.d','n.transfer_enable'])
+                    ->get(['b.node_id','n.name','n.host','n.server_port','b.enabled','b.product_revision','n.u','n.d','n.transfer_enable','n.protocol_settings'])
                     ->map(fn($n)=>[
                         'id'=>(int)$n->node_id,'name'=>$n->name,'type'=>'snell',
                         'host'=>$n->host,'port'=>(int)$n->server_port,

@@ -84,6 +84,51 @@ function XseRc2TransportChanged(values,row){
     if(enabled!==Boolean(current.enabled))return true;
     return enabled&&(Number(values.handshake_port)!==Number(current.handshake_port)||values.sni!==current.sni);
 }
+function XseRc2PolicyChanged(values,row){
+    const ranges=(values.rate_time_ranges||[]).map(x=>({start:String(x.start||""),end:String(x.end||""),rate:Number(x.rate||0)}));
+    const previous=(row.rate_time_ranges||[]).map(x=>({start:String(x.start||""),end:String(x.end||""),rate:Number(x.rate||0)}));
+    return Number(values.rate)!==Number(row.rate)||String(values.transfer_enable)!==String(row.transfer_enable??"0")||
+        Boolean(values.rate_time_enable)!==Boolean(row.rate_time_enable)||JSON.stringify(ranges)!==JSON.stringify(previous);
+}
+function XseRc2MaintenanceId(value){
+    const n=Number(value);if(!Number.isSafeInteger(n)||n<1)throw Error("维护任务身份无效");return n;
+}
+function XseRc2MaintenanceView(value,scope,id){
+    if(!value||!value.maintenance)throw Error("维护状态响应无效");
+    const op=value.maintenance;
+    if(Number(op.scope_id)!==Number(scope)||XseRc2MaintenanceId(op.id)!==XseRc2MaintenanceId(id))throw Error("维护任务身份不匹配");
+    if(!["draining","ready"].includes(String(op.state)))throw Error("维护任务状态不可继续");
+    return op;
+}
+async function XseRc2WaitMaintenance(scope,id,{poll=3000,timeout=120000,sleepFn}={}){
+    const sleep=sleepFn||((ms)=>new Promise(resolve=>setTimeout(resolve,ms))),started=Date.now();
+    for(;;){
+        const result=await window.xseRc2NodeRequest("/maintenance/status?scope_id="+encodeURIComponent(scope));
+        const op=XseRc2MaintenanceView(result,scope,id);
+        if(op.state==="ready"&&op.proof_fresh===true)return op;
+        if(Date.now()-started>=timeout)throw Error("等待真实节点 ACK 超时，请到配置维护查看任务并取消或继续");
+        await sleep(Math.min(poll,Math.max(0,timeout-(Date.now()-started))));
+    }
+}
+async function XseRc2ApplyUsedPolicy(row,values){
+    if(typeof window.confirm!=="function"||!window.confirm("将暂停整台 Machine 上的全部 Snell 节点（原生服务不受影响）。只有真实节点 ACK、账单审计和维护状态就绪后才会应用策略；确认继续？"))return null;
+    const begin={scope_id:Number(row.scope_id),action:"policy",source_node_id:Number(row.node_id),source_revision:Number(row.revision),
+        rate:String(values.rate),rate_time_enable:Boolean(values.rate_time_enable),rate_time_ranges:values.rate_time_ranges||[],transfer_enable:String(values.transfer_enable)};
+    let operation=null;
+    try{
+        const started=await window.xseRc2NodeRequest("/maintenance/begin",begin);
+        operation=XseRc2MaintenanceView({maintenance:started},row.scope_id,started?.id);
+        await XseRc2WaitMaintenance(row.scope_id,operation.id);
+        const finished=await window.xseRc2NodeRequest("/maintenance/finish",{scope_id:Number(row.scope_id),id:Number(operation.id)});
+        if(!finished||finished.state!=="completed"||Number(finished.node_id)!==Number(row.node_id)||Number(finished.id)!==Number(operation.id)||!Number.isSafeInteger(Number(finished.revision))||Number(finished.revision)!==Number(row.revision)+1)throw Error("维护完成响应版本无效");
+        return finished;
+    }catch(error){
+        if(operation?.id){
+            try{await window.xseRc2NodeRequest("/maintenance/cancel",{scope_id:Number(row.scope_id),id:Number(operation.id)})}catch(_){/* preserve the original failure */}
+        }
+        throw Error("Machine 策略维护未完成："+(error?.message||"请到配置维护查看任务并恢复接入"));
+    }
+}
 function XseRc2NodeResponse(response,row,state){
     if(!response||!Number.isSafeInteger(Number(response.node_id))||Number(response.node_id)<1||
        !Number.isSafeInteger(Number(response.revision))||Number(response.revision)<1)throw Error("Snell 节点响应格式无效");
@@ -119,7 +164,7 @@ async function XseRc2NodeSubmit({form,serverType,editing,close,refetch,translate
             const changed=XseRc2TransportChanged(values,row);
             // Validate locally before ANY write; the server additionally checks
             // native/Snell port reservations and the shared TLS service policy.
-            if(changed)contract.transport(values,row,expected);
+            if(changed)contract.transport(values,{...row,port:Number(values.port)},expected);
             response=XseRc2NodeResponse(await window.xseRc2NodeRequest(plan.path,plan.data),row,"draft");
             if(Number(response.revision)!==Number(row.revision)+1){
                 close();refetch();window.xseRc2RefreshNodeResources?.();
@@ -127,7 +172,7 @@ async function XseRc2NodeSubmit({form,serverType,editing,close,refetch,translate
             }
             if(changed){
                 try{
-                    const next={...row,revision:Number(response.revision)};
+                    const next={...row,host:values.host,port:Number(values.port),public_port:String(values.server_port),revision:Number(response.revision)};
                     const transport=contract.transport(values,next,{node_id:row.node_id,scope_id:row.scope_id,revision:next.revision});
                     response=XseRc2NodeResponse(await window.xseRc2NodeRequest(transport.path,transport.data),next,"draft");
                     if(Number(response.revision)!==next.revision+1)throw Error("传输响应版本异常");
@@ -137,14 +182,42 @@ async function XseRc2NodeSubmit({form,serverType,editing,close,refetch,translate
                 }
             }
         }else if(["enabled","stopped"].includes(row.state)){
-            const plan=contract.metadata(values,row,{node_id:row.node_id,scope_id:row.scope_id,revision:row.revision});
-            response=XseRc2NodeResponse(await window.xseRc2NodeRequest(plan.path,plan.data),row);
-            if(response.metadata_only!==true)throw Error("Snell 元数据响应格式无效");
+            // The native dialog is shared for every Snell state. Metadata is
+            // independent, while rate/time/limit changes go through the
+            // scope-wide Machine drain and real Node proof.
+            const key={node_id:row.node_id,scope_id:row.scope_id,revision:row.revision};
+            contract.metadata(values,row,key);
+            if(String(values.host)!==String(row.host)||Number(values.port)!==Number(row.port)||Number(values.server_port)!==Number(row.public_port??row.port)||
+                Number(values.machine_id)!==Number(row.native_machine_id)||Number(values.version)!==Number(row.version)||String(values.mode)!==String(row.mode)||
+                JSON.stringify((values.group_ids||[]).map(String).sort())!==JSON.stringify((row.group_ids||[]).map(String).sort())||String(values.code||"")!==String(row.code||""))
+                throw Error("已使用节点的服务器、端点、协议、权限组和代码不可修改");
+            const changed=XseRc2PolicyChanged(values,row);
+            let revision=Number(row.revision);
+            if(changed){
+                const finished=await XseRc2ApplyUsedPolicy(row,values);
+                if(!finished)return;
+                revision=Number(finished.revision);
+            }
+            const tags=Array.isArray(values.tags)?values.tags:[];
+            const metadataChanged=String(values.name??"")!==String(row.name??"")||JSON.stringify(tags)!==JSON.stringify(row.tags||[]);
+            if(metadataChanged){
+                const plan=contract.metadata(values,{...row,revision},{node_id:row.node_id,scope_id:row.scope_id,revision});
+                try{
+                    response=XseRc2NodeResponse(await window.xseRc2NodeRequest(plan.path,plan.data),row);
+                    if(response.metadata_only!==true||Number(response.revision)!==revision+1)throw Error("Snell 元数据响应格式无效");
+                }catch(error){
+                    if(changed){close();refetch();window.xseRc2RefreshNodeResources?.();throw Error("策略已更新，名称及标签未确认；请刷新后重新编辑。"+(error?.message||""))}
+                    throw error;
+                }
+            }else if(!changed){
+                throw Error("未检测到可保存的变化");
+            }
         }else throw Error("节点状态不允许编辑");
         close();gE.success(translate("form.success"));refetch();window.xseRc2RefreshNodeResources?.();
     }catch(error){XseRc2NodeError(error)}finally{form.__xseBusy=false}
 }
 if(typeof module!=="undefined"&&module.exports)module.exports={
     XseRc2TransferGiB,XseRc2NormalizeNodeEditing,XseRc2NodeValue,
-    XseRc2TransportChanged,XseRc2NodeResponse,XseRc2NodeSubmit
+    XseRc2TransportChanged,XseRc2PolicyChanged,XseRc2MaintenanceView,XseRc2WaitMaintenance,
+    XseRc2ApplyUsedPolicy,XseRc2NodeResponse,XseRc2NodeSubmit
 };

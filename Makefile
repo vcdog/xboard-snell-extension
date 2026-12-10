@@ -6,10 +6,12 @@ test:
 	find panel/files -name '*.php' -print0 | xargs -0 -n1 php -l
 	php panel/tests/format_test.php
 	php panel/tests/r5_subscription_test.php
+	php panel/tests/node_traffic_period_test.php
 	python3 tests/test_patch.py
 	python3 tests/test_upstream_watch.py
 	python3 tests/test_m6_release_gate.py
 	python3 tests/test_r5_closeout.py
+	python3 tests/test_rc2_backend_overlay.py
 	node --check panel/files/public/snell-extension/app.js
 	node --check panel/files/public/snell-extension/product.js
 	node --test panel/tests/product_ui_test.cjs

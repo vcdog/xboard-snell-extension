@@ -74,34 +74,42 @@ final class NativeProductController
                 'n.rate','n.protocol_settings','n.port as public_port','n.sort','n.u','n.d','n.tags','n.code','n.transfer_enable','n.rate_time_enable','n.rate_time_ranges','s.machine_admission_enabled',
                 'm.is_active as native_machine_active','ur.sequence as usage_sequence','ur.baseline_upload','ur.baseline_download','ur.recorded_at as usage_reset_at']);
         $more=$rows->count()>$limit;
-        $rows=$rows->take($limit)->map(function($row){
+        $rows=$rows->take($limit);
+        $periods=NativeNodeTrafficPeriod::forRows($rows);
+        $rows=$rows->map(function($row)use($periods){
+            $period=$periods[(int)$row->node_id];
+            $capped=NativeProductPolicy::capped($row,$period);
             $settings=json_decode($row->protocol_settings,true,512,JSON_THROW_ON_ERROR);
             $groups=json_decode($row->group_ids,true,512,JSON_THROW_ON_ERROR);
             $shadow=NativeShadowTLS::publicView((int)$row->node_id);
             return ['node_id'=>(int)$row->node_id,'scope_id'=>(int)$row->scope_id,'name'=>$row->name,'host'=>$row->host,
                 'port'=>(int)$row->server_port,'public_port'=>(string)$row->public_port,'sort'=>$row->sort===null?null:(int)$row->sort,
                 'traffic_upload'=>(string)$row->u,'traffic_download'=>(string)$row->d,
+                'traffic_period_valid'=>$period['traffic_period_valid'],'traffic_period_sequence'=>$period['traffic_period_sequence'],
+                'traffic_period_upload'=>$period['traffic_period_upload'],'traffic_period_download'=>$period['traffic_period_download'],
+                'traffic_period_baseline_upload'=>$period['traffic_period_baseline_upload'],'traffic_period_baseline_download'=>$period['traffic_period_baseline_download'],
+                'deleted'=>(bool)$row->product_retired_at,'deleted_at'=>$row->product_retired_at?(int)$row->product_retired_at:null,
                 'usage_reset_sequence'=>(int)($row->usage_sequence??0),'usage_reset_at'=>$row->usage_reset_at===null?null:(int)$row->usage_reset_at,
                 'usage_baseline_upload'=>(string)($row->baseline_upload??0),'usage_baseline_download'=>(string)($row->baseline_download??0),
                 'machine_admission_enabled'=>(bool)$row->machine_admission_enabled,
                 'group_ids'=>array_map('intval',$groups??[]),'rate'=>(string)$row->rate,
                 'tags'=>json_decode($row->tags??'[]',true,512,JSON_THROW_ON_ERROR)??[],
-                'code'=>$row->code,'transfer_enable'=>(string)($row->transfer_enable??0),'limit_reached'=>NativeProductPolicy::capped($row),
+                'code'=>$row->code,'transfer_enable'=>(string)($row->transfer_enable??0),'limit_reached'=>$capped,
                 'rate_time_enable'=>(bool)$row->rate_time_enable,'rate_time_ranges'=>json_decode($row->rate_time_ranges??'[]',true,512,JSON_THROW_ON_ERROR)??[],
                 'version'=>(int)$settings['version'],'mode'=>(string)$settings['mode'],
                 'shadowtls_available'=>($row->product_network?NativeShadowTLS::networkEnabled():NativeShadowTLS::enabled())&&$row->native_machine_id!==null&&!$row->product_ingress,
                 'shadowtls'=>$shadow,
                 'shadowtls_publication'=>NativeShadowTLSSubscription::view((int)$row->scope_id,(int)$row->node_id,(int)$row->product_revision,(int)$row->runtime_generation,$shadow,
-                    (bool)$row->enabled&&!(bool)$row->product_retired_at&&(bool)$row->scope_enabled&&(bool)$row->machine_admission_enabled&&(bool)$row->native_machine_active&&!NativeProductPolicy::capped($row)),
+                    (bool)$row->enabled&&!(bool)$row->product_retired_at&&(bool)$row->scope_enabled&&(bool)$row->machine_admission_enabled&&(bool)$row->native_machine_active&&!$capped),
                 'revision'=>(int)$row->product_revision,'policy_generation'=>(int)$row->policy_generation,'state'=>$row->product_retired_at?'retired':($row->enabled?'enabled':($row->product_activated_at?'stopped':'draft')),
                 'scope_enabled'=>(bool)$row->scope_enabled,'last_snapshot_at'=>(int)$row->last_seen,
                 'runtime'=>NativeRuntimeTelemetry::read((int)$row->scope_id,(int)$row->node_id,(int)$row->product_revision,(int)$row->runtime_generation,
-                    (bool)$row->enabled&&!(bool)$row->product_retired_at&&(bool)$row->scope_enabled&&(bool)$row->machine_admission_enabled&&(bool)$row->native_machine_active&&!NativeProductPolicy::capped($row)),
+                    (bool)$row->enabled&&!(bool)$row->product_retired_at&&(bool)$row->scope_enabled&&(bool)$row->machine_admission_enabled&&(bool)$row->native_machine_active&&!$capped),
                 'native_machine_id'=>$row->native_machine_id===null?null:(int)$row->native_machine_id,
                 'network_mode'=>(bool)$row->product_network,'network_ready'=>$row->product_network&&NativeNetworkSubscription::catalogReady($row),
                  'ingress_preview'=>(bool)$row->product_ingress,'ingress_ready_at'=>(int)$row->product_ready_at,
                 'publication_enabled'=>(bool)$row->product_publish,
-                'published'=>!NativeProductPolicy::capped($row)&&($row->product_network?((bool)$row->product_publish&&NativeNetworkSubscription::catalogReady($row)):NativeProductIngress::publicationFresh($row))];
+                'published'=>!$capped&&($row->product_network?((bool)$row->product_publish&&NativeNetworkSubscription::catalogReady($row)):NativeProductIngress::publicationFresh($row))];
         })->values()->all();
         return self::reply(['nodes'=>$rows,'next_after'=>$more?end($rows)['node_id']:null,'time_rate_available'=>filter_var(config('snell-extension.native_time_rate',false),FILTER_VALIDATE_BOOLEAN)]);
     }
@@ -172,11 +180,12 @@ final class NativeProductController
         self::gate();
         abort_unless(filter_var(config('snell-extension.native_machine_integration',false),FILTER_VALIDATE_BOOLEAN),404);
         $v=$r->validate(['scope_id'=>'required|integer|min:1','node_id'=>'required|integer|min:1',
-            'revision'=>'required|integer|min:1','expected_sequence'=>'required|integer|min:0']);
+            'revision'=>'required|integer|min:1','expected_sequence'=>'required|integer|min:0','kind'=>'sometimes|in:display,traffic']);
         $operator=(int)Auth::id();
         abort_unless($operator>0,403,'Authenticated operator required');
         return DB::transaction(function()use($v,$operator){
             [$s,$b,$n]=self::locked($v);
+            if(($v['kind']??'display')==='traffic')return self::reply(NativeNodeOperations::resetTrafficLocked($s,$b,$n,$v,$operator));
             $prior=DB::table('xse_native_usage_resets')->where('node_id',$n->id)->orderByDesc('sequence')->lockForUpdate()->first();
             $sequence=(int)($prior->sequence??0);
             abort_unless($sequence===(int)$v['expected_sequence'],409,'Statistics reset sequence changed');
@@ -198,7 +207,8 @@ final class NativeProductController
         $v=$r->validate(['scope_id'=>'required|integer|min:1','node_id'=>'required|integer|min:1','revision'=>'required|integer|min:1',
             'name'=>'required|string|max:100','group_ids'=>'required|array|min:1|max:50',
             'group_ids.*'=>'required|integer|min:1|distinct|exists:v2_server_group,id',
-            'rate'=>'required|numeric|min:0.01|max:100','version'=>'required|integer|in:5,6','mode'=>'required|in:default,unshaped']);
+            'rate'=>'required|numeric|min:0.01|max:100','version'=>'required|integer|in:5,6','mode'=>'required|in:default,unshaped',
+            'host'=>'sometimes|required|regex:/^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$/D','port'=>'sometimes|required|integer|between:1024,65535']);
         abort_if(trim($v['name'])!==$v['name']||preg_match('/[\x00-\x1f\x7f,=\[\]]/u',$v['name'])||
             ((int)$v['version']===5&&$v['mode']!=='default'),422,'Invalid name or mode');
         try{NativeBilling::rateUnits((string)$v['rate']);}catch(\DomainException $e){abort(422,'Invalid rate precision');}
@@ -210,11 +220,20 @@ final class NativeProductController
             abort_if(($s->kind==='node'&&$s->enabled)||$b->enabled||$b->product_activated_at||NativeStrictEvidence::nodeLocked((int)$n->id)||
                 DB::table('xse_native_billing_grants')->where('node_id',$n->id)->exists()||
                 DB::table('xse_native_receipts')->where('node_id',$n->id)->exists(),409,'Only unused drafts can be edited');
+            abort_if((int)$n->u!==0||(int)$n->d!==0,409,'Draft has historical traffic');
+            $host=strtolower($v['host']??$n->host);$port=(int)($v['port']??$n->server_port);
+            abort_if(($b->product_network??false)&&!NativeNetworkMode::validHost($host),422,'Invalid managed network endpoint');
+            abort_if(($b->product_ingress??false)&&!NativeProductIngress::privateIPv4($host),422,'Invalid private ingress endpoint');
+            abort_if(Server::whereRaw('LOWER(host) = ?',[$host])->where('server_port',$port)->where('id','!=',$n->id)->exists(),409,'Endpoint already registered');
+            if(NativeProductMachine::id($s)!==null)NativeProductMachine::assertPort($s,$port,(int)$n->id);
+            $n->host=$host;$n->port=(string)$port;$n->server_port=$port;
             $n->name=$v['name'];$n->group_ids=array_map('strval',$v['group_ids']);$n->rate=$v['rate'];
-            $n->protocol_settings=['backend'=>'native_preview','version'=>(int)$v['version'],'mode'=>$v['mode']];
+            abort_if(NativeShadowTLS::publicView((int)$n->id)['enabled']&&((int)$n->protocol_settings['version']!==(int)$v['version']||$n->protocol_settings['mode']!==$v['mode']),409,'Disable transport before changing protocol');
+            $n->protocol_settings=NativeNodeTrafficPeriod::preserve($n->protocol_settings,['backend'=>'native_preview','version'=>(int)$v['version'],'mode'=>$v['mode']]);
             NativeProductPolicy::apply($n,$advanced);
+            NativeShadowTLS::assertActivation($s,$b,$n);
             $n->saveQuietly();
-            DB::table('xse_native_nodes')->where('node_id',$n->id)->increment('product_revision');
+            DB::table('xse_native_nodes')->where('node_id',$n->id)->update(['product_revision'=>(int)$b->product_revision+1,'endpoint_hash'=>hash('sha256',$host.':'.$port)]);
             return self::reply(['node_id'=>(int)$n->id,'revision'=>(int)$b->product_revision+1,'state'=>'draft']);
         },3);
     }
@@ -300,10 +319,10 @@ final class NativeProductController
     public function state(Request $r) {
         self::gate();
         $v=$r->validate(['scope_id'=>'required|integer|min:1','node_id'=>'required|integer|min:1','revision'=>'required|integer|min:1',
-            'action'=>'required|in:enable,stop,retire']);
+            'action'=>'required|in:enable,stop,retire,delete']);
         return DB::transaction(function()use($v){
             [$s,$b,$n]=self::locked($v);
-            return self::reply(self::stateLocked($s,$b,$n,$v['action']));
+            return self::reply($v['action']==='delete'?NativeNodeOperations::deleteLocked($s,$b,$n):self::stateLocked($s,$b,$n,$v['action']));
         },3);
     }
 

@@ -20,9 +20,9 @@ function runContractTests(C){
     test(()=>eq(C.create({...v,mode:"unshaped"},ctx).data.mode,"unshaped"));
     test(()=>{for(const machine_id of [8,9,99])throws(()=>C.create({...v,machine_id},ctx));});
     test(()=>{for(const patch of [{id:53},{server_port:"43312"},{parent_id:"1"},{route_ids:["2"]},{shadowtls_enabled:true},{rate:"1.001"},{group_ids:["3",3]},{transfer_enable:"9223372036854775808"}])throws(()=>C.create({...v,...patch},ctx));});
-    test(()=>{const r=C.editDraft({...v,id:53},ctx,row,expected);eq(r.path,"/edit");eq([r.data.scope_id,r.data.node_id,r.data.revision],[13,53,4]);for(const k of ["host","port","machine_id","show","enabled","psk","policy_generation","network_mode"])if(k in r.data)throw Error("unexpected field "+k);});
+    test(()=>{const r=C.editDraft({...v,id:53},ctx,row,expected);eq(r.path,"/edit");eq([r.data.scope_id,r.data.node_id,r.data.revision],[13,53,4]);for(const k of ["machine_id","show","enabled","psk","policy_generation","network_mode"])if(k in r.data)throw Error("unexpected field "+k);});
     test(()=>{for(const patch of [{revision:5},{state:"enabled"},{state:"stopped"},{state:"retired"},{native_machine_id:8}])throws(()=>C.editDraft(v,ctx,{...row,...patch},expected));});
-    test(()=>throws(()=>C.editDraft({...v,host:"changed.example.com"},ctx,row,expected)));
+    test(()=>eq(C.editDraft({...v,host:"changed.example.com"},ctx,row,expected).data.host,"changed.example.com"));
     test(()=>throws(()=>C.editDraft({...v,version:5},ctx,{...row,shadowtls:{enabled:true}},expected)));
     test(()=>eq(C.metadata(v,{...row,state:"enabled"},expected),{path:"/metadata",data:{scope_id:13,node_id:53,revision:4,name:v.name,tags:v.tags}}));
     test(()=>throws(()=>C.metadata(v,{...row,state:"retired"},expected)));
