@@ -56,7 +56,7 @@ function XseRc2NodeAction({node}){
 
 function XseRc2NodeVisibility({node,refetch,inventoryFailed=false}){
     const [pending,setPending]=H.useState(null),[busy,setBusy]=H.useState(false);
-    const active=H.useRef(false),contract=XseRc2NodeActionContract(),view=contract.publicationView(node);
+    const active=H.useRef(false),descriptionId=H.useId(),contract=XseRc2NodeActionContract(),view=contract.publicationView(node);
     const label=inventoryFailed?"数据不可确认":view.label;
     async function submit(){
         const selected=pending;setPending(null);
@@ -73,13 +73,13 @@ function XseRc2NodeVisibility({node,refetch,inventoryFailed=false}){
             active.current=false;setBusy(false);
         }
     }
-    return Q.jsxs("div",{className:"flex flex-col items-start gap-0.5",title:inventoryFailed?"请先刷新 Snell 节点目录":view.reason,children:[
-        Q.jsx(oZt,{checked:view.checked,disabled:busy||inventoryFailed||!view.canToggle,"aria-label":"订阅显隐","data-xse-publication-switch":"true",
+    return Q.jsxs("div",{className:"flex items-center",title:(busy?"处理中":label)+" · "+(inventoryFailed?"请先刷新 Snell 节点目录":view.reason),children:[
+        Q.jsx(oZt,{checked:view.checked,disabled:busy||inventoryFailed||!view.canToggle,"aria-label":"订阅显隐","aria-describedby":descriptionId,"data-xse-publication-switch":"true",
             style:{backgroundColor:view.checked?sqt.snell:void 0},onCheckedChange:next=>{
                 if(active.current||busy||inventoryFailed||!view.canToggle||next===view.checked)return;
                 setPending({node,action:next?"publish":"unpublish"});
             }}),
-        Q.jsx("span",{className:"whitespace-nowrap text-[10px] text-muted-foreground","data-xse-publication-status":"true",children:busy?"处理中":label}),
+        Q.jsx("span",{id:descriptionId,className:"sr-only","data-xse-publication-status":"true",children:busy?"处理中":label}),
         pending&&Q.jsx(XseRc2NodeConfirm,{action:pending.action,onClose:()=>setPending(null),onConfirm:submit})
     ]});
 }

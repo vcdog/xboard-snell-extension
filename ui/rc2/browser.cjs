@@ -307,36 +307,96 @@ async function main(){
         await page.locator('[data-xse-tab="nodes"]').click();
         const nodeHost=page.locator('#xse-rc2-native-node-host');
         await nodeHost.getByText('sg-snell-02',{exact:true}).waitFor();
-        assert.match(await nodeHost.locator('[data-xse-node-summary="true"]').innerText(),/总数 3.*草稿 1.*启用 1.*退役 1.*已发布 1/s);
+        const nodeSummary=nodeHost.locator('[data-xse-node-summary="true"]');
+        assert.match(await nodeSummary.innerText(),/总数 3.*草稿 1.*启用 1.*退役 1.*已发布 1/s);
+        assert.equal(await nodeSummary.evaluate(e=>e.parentElement?.dataset.xseNodeToolbar),'true','summary must share the compact native toolbar row');
+        const nodePanelStyle=await nodeHost.evaluate(e=>{const s=getComputedStyle(e);return {border:s.borderTopWidth,padding:s.paddingTop,margin:s.marginTop}});
+        assert.deepEqual(nodePanelStyle,{border:'0px',padding:'0px',margin:'0px'},'native node host must not be wrapped in a second card');
+        const nodeHeaderButtons=nodeHost.locator('thead button');
+        assert.ok(await nodeHeaderButtons.count()>0,'native header controls must be mounted');
+        for(const button of await nodeHeaderButtons.all())assert.equal(await button.evaluate(e=>getComputedStyle(e).borderTopWidth),'0px','extension shell must not box native table headers');
         assert.match(await nodeHost.getByRole('row').filter({hasText:'sg-snell-02'}).innerText(),/累计 300 B.*本期 300 B/s);
-        assert.match(await nodeHost.getByRole('row').filter({hasText:'historical-draft'}).innerText(),/运行状态未知.*独立部署.*—.*8 PB/s);
+        assert.match(await nodeHost.getByRole('row').filter({hasText:'historical-draft'}).innerText(),/独立部署.*—.*8 PB/s);
         assert.equal(await nodeHost.getByText('1',{exact:true}).count(),1,'actual runtime online users must be shown');
         assert.equal(await page.locator('[data-xse-legacy-node-dom]').isVisible(),false);
         assert.equal(await nodeHost.locator('[data-xse-node-actions-pending]').count(),0,'active 007 actions must not retain the planned placeholder');
         assert.equal(calls.filter(c=>c.p===admin+'/server/manage/getNodes').length,nativeNodeReadsBefore,'Snell list must not fall back to native node inventory');
         assert.equal(await nodeHost.getByRole('button',{name:/删除|重置流量|停用/}).count(),0,'managed actions must never expose native write labels');
         const actionRow=nodeHost.getByRole('row').filter({hasText:'sg-snell-02'});
+        const waitPublicationStatus=async(rowText,label)=>page.waitForFunction(({rowText,label})=>{
+            const row=[...document.querySelectorAll('#xse-rc2-native-node-host tr')].find(item=>item.textContent?.includes(rowText));
+            return row?.querySelector('[data-xse-publication-status="true"]')?.textContent?.trim()===label;
+        },{rowText,label});
+        const nameCell=actionRow.getByText('sg-snell-02',{exact:true}).locator('xpath=ancestor::td[1]');
+        assert.equal(await nameCell.locator('[data-xse-snell-version-label]').count(),0,'protocol badge belongs in the resource card');
+        assert.equal(await nameCell.locator('[data-xse-stls-label]').count(),0,'STLS badge belongs in the resource card');
+        assert.equal(await nameCell.getByText(/运行状态/).count(),0,'runtime text belongs in the resource card');
+        const nameLayout=await nameCell.locator('[data-xse-node-name]').evaluate(e=>{
+            const [dot,name]=[...e.children].map(child=>child.getBoundingClientRect());
+            return {direction:getComputedStyle(e).flexDirection,centerOffset:Math.abs(dot.y+dot.height/2-name.y-name.height/2)};
+        });
+        assert.equal(nameLayout.direction,'row');
+        assert.ok(nameLayout.centerOffset<1,'node dot and name must share the native single-row center line');
+        assert.equal(await nameCell.getByText('sg-snell-02',{exact:true}).evaluate(e=>{const range=document.createRange();range.selectNodeContents(e);return range.getClientRects().length}),1,'node name must not wrap into an extra row');
         const resourceReads=()=>calls.filter(x=>x.p===admin+'/snell/product/machine/status').length;
         const readsBeforeHover=resourceReads(),resourceTrigger=actionRow.getByRole('button',{name:'节点资源状态',exact:true});
+        const publicationSwitch=actionRow.getByRole('switch',{name:'订阅显隐',exact:true});
+        const switchStyle=await publicationSwitch.evaluate(e=>{const s=getComputedStyle(e);return {width:s.width,height:s.height,padding:s.padding,borderTop:s.borderTopWidth,borderLeft:s.borderLeftWidth,borderTopColor:s.borderTopColor}});
+        assert.deepEqual(switchStyle,{width:'36px',height:'20px',padding:'0px',borderTop:'2px',borderLeft:'2px',borderTopColor:'rgba(0, 0, 0, 0)'},'visibility column must use the native 36x20 switch');
+        const switchThumb=publicationSwitch.locator('span').first();
+        assert.deepEqual(await switchThumb.evaluate(e=>{const s=getComputedStyle(e);return {width:s.width,height:s.height}}),{width:'16px',height:'16px'},'visibility switch thumb must use the native 16px circle');
+        const resourceTriggerStyle=await resourceTrigger.evaluate(e=>{const s=getComputedStyle(e);return {width:s.width,height:s.height,padding:s.padding,borderTop:s.borderTopWidth,borderLeft:s.borderLeftWidth,background:s.backgroundColor}});
+        assert.equal(resourceTriggerStyle.width,'10px','node status dot must be 10px wide');
+        assert.equal(resourceTriggerStyle.height,'10px','node status dot must be 10px high');
+        assert.equal(resourceTriggerStyle.padding,'0px','node status dot must not carry button padding');
+        assert.equal(resourceTriggerStyle.borderTop,'0px','node status dot must not carry a button border');
+        assert.equal(resourceTriggerStyle.borderLeft,'0px','node status dot must not carry a button border');
+        assert.match(resourceTriggerStyle.background,/rgba\(0, 0, 0, 0\)|transparent/,'node status dot trigger must be transparent');
+        const actionButton=actionRow.getByRole('button',{name:'节点操作',exact:true});
+        const actionStyle=await actionButton.evaluate(e=>{const s=getComputedStyle(e);return {width:s.width,height:s.height,padding:s.padding,borderTop:s.borderTopWidth,borderLeft:s.borderLeftWidth}});
+        assert.deepEqual(actionStyle,{width:'32px',height:'32px',padding:'0px',borderTop:'0px',borderLeft:'0px'},'actions column must use the native ghost icon button');
+        assert.deepEqual(await actionButton.locator('svg').first().evaluate(e=>{const s=getComputedStyle(e);return {width:s.width,height:s.height}}),{width:'16px',height:'16px'},'actions ellipsis icon must be 16px');
+        const publicationStatus=actionRow.locator('[data-xse-publication-status="true"]');
+        assert.deepEqual(await publicationStatus.evaluate(e=>{const s=getComputedStyle(e);return {position:s.position,width:s.width,height:s.height,overflow:s.overflow}}),{position:'absolute',width:'1px',height:'1px',overflow:'hidden'},'publication status is accessible text, not a second visible row');
+        if(process.env.XSE_UI_SCREENSHOT_DIR){
+            fs.mkdirSync(process.env.XSE_UI_SCREENSHOT_DIR,{recursive:true});
+            await page.setViewportSize({width:2200,height:1000});
+            await page.screenshot({path:path.join(process.env.XSE_UI_SCREENSHOT_DIR,'rc2-node-table-initial.png'),animations:'disabled',style:'[data-sonner-toaster]{display:none!important}'});
+            await page.setViewportSize({width:1440,height:1000});
+        }
         await resourceTrigger.hover();
         // Native Tooltip also mirrors its children under role=tooltip for assistive technology.
         // Assert the unique visual card, not the visually-hidden accessibility copy.
         const resourceCard=page.locator('[data-xse-resource-card="true"]:not([role="tooltip"] *):visible');
+        const leaveResource=async()=>{
+            const target=await nodeHost.getByRole('button',{name:'刷新',exact:true}).boundingBox();
+            assert.ok(target);
+            // Radix's hoverable-content grace area installs a pointer-move
+            // listener after leaving the dot. Use a real path, not teleporting.
+            await page.mouse.move(target.x+target.width/2,target.y+target.height/2,{steps:10});
+            await resourceCard.waitFor({state:'hidden'});
+        };
         await resourceCard.waitFor({state:'visible'});
         assert.equal(await resourceCard.count(),1,'exactly one visual resource card must be rendered');
         await resourceCard.getByText('23%',{exact:true}).waitFor();
         await resourceCard.getByText('10%',{exact:true}).waitFor();
         await resourceCard.getByText('20%',{exact:true}).waitFor();
         await resourceCard.getByText('连接数：2',{exact:true}).waitFor();
+        await resourceCard.getByText('Snell v6',{exact:true}).waitFor();
+        await resourceCard.getByText('已上报运行状态',{exact:true}).waitFor();
         assert.equal(resourceReads(),readsBeforeHover+1,'monitor status is loaded only on hover');
-        await nodeHost.getByRole('button',{name:'刷新',exact:true}).hover();
-        await resourceCard.waitFor({state:'hidden'});
+        await leaveResource();
         await resourceTrigger.hover();
         await resourceCard.getByText('23%',{exact:true}).waitFor();
         assert.equal(await resourceCard.count(),1,'repeat hover must render exactly one visual resource card');
         assert.equal(resourceReads(),readsBeforeHover+1,'repeat hover shares the short-lived Machine cache');
-        await nodeHost.getByRole('button',{name:'刷新',exact:true}).hover();
-        await resourceCard.waitFor({state:'hidden'});
+        await leaveResource();
+        await nodeHost.getByRole('row').filter({hasText:'historical-draft'}).getByRole('button',{name:'节点资源状态',exact:true}).hover();
+        await resourceCard.getByText('Snell v5',{exact:true}).waitFor();
+        await resourceCard.getByText('运行状态未知',{exact:true}).waitFor();
+        await resourceCard.getByText('历史独立节点，无托管服务器资源',{exact:true}).waitFor();
+        assert.equal(resourceReads(),readsBeforeHover+1,'historical node tooltip must not fetch a fabricated Machine');
+        await leaveResource();
         const openNodeMenu=async row=>{await row.getByRole('button',{name:'节点操作',exact:true}).click();return page.getByRole('menu')};
         const chooseNodeAction=async(row,name)=>{const menu=await openNodeMenu(row);await menu.getByRole('menuitem',{name,exact:true}).click()};
         assert.equal(await actionRow.locator('[data-xse-node-actions]').count(),1);
@@ -346,6 +406,7 @@ async function main(){
         const enabledMenu=page.getByRole('menu');
         await enabledMenu.getByRole('menuitem',{name:'停止',exact:true}).waitFor();
         assert.deepEqual(await enabledMenu.getByRole('menuitem').allTextContents(),['详情','名称及标签','复制','重置统计','停止']);
+        if(process.env.XSE_UI_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.XSE_UI_SCREENSHOT_DIR,'rc2-node-actions-menu.png'),animations:'disabled',style:'[data-sonner-toaster]{display:none!important}'});
         await page.keyboard.press('Escape');
         await enabledMenu.waitFor({state:'hidden'});
         const beforeCancel=actionWrites.length;
@@ -355,11 +416,10 @@ async function main(){
         const visibility=actionRow.getByRole('switch',{name:'订阅显隐',exact:true});
         assert.equal(await visibility.getAttribute('aria-checked'),'true');
         assert.equal(await visibility.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(139, 92, 246)');
-        assert.equal(await actionRow.locator('[data-xse-snell-version-label]').innerText(),'Snell v6');
         assert.equal(await nodeHost.getByRole('row').filter({hasText:'historical-draft'}).getByRole('switch',{name:'订阅显隐'}).isDisabled(),true);
         await visibility.click();
         await page.getByRole('button',{name:'确认取消发布',exact:true}).click();
-        await actionRow.locator('[data-xse-publication-status]').getByText('未发布',{exact:true}).waitFor();
+        await waitPublicationStatus('sg-snell-02','未发布');
         assert.equal(await visibility.getAttribute('aria-checked'),'false');
         assert.equal(await visibility.isDisabled(),true,'latest revision is not ready');
         const node53=nodes.find(n=>n.node_id===53);
@@ -369,17 +429,17 @@ async function main(){
         rejectPublication=true;
         await visibility.click();await page.getByRole('button',{name:'确认发布',exact:true}).click();
         await page.getByText(/状态或版本冲突/).last().waitFor();
-        await actionRow.locator('[data-xse-publication-status]').getByText('未发布',{exact:true}).waitFor();
+        await waitPublicationStatus('sg-snell-02','未发布');
         assert.equal(await visibility.getAttribute('aria-checked'),'false','rejected publication must not optimistically show');
         rejectPublication=false;
         await visibility.click();await page.getByRole('button',{name:'确认发布',exact:true}).click();
-        await actionRow.locator('[data-xse-publication-status]').getByText('待就绪',{exact:true}).waitFor();
+        await waitPublicationStatus('sg-snell-02','待就绪');
         assert.equal(await visibility.getAttribute('aria-checked'),'true');
         assert.equal(node53.published,false,'intent is not applied readiness');
         assert.deepEqual(actionWrites.filter(x=>x.p===admin+'/snell/product/publication').map(x=>x.body.action),['unpublish','publish','publish']);
         node53.network_ready=true;node53.published=true;
         await nodeHost.getByRole('button',{name:'刷新',exact:true}).click();
-        await actionRow.locator('[data-xse-publication-status]').getByText('已发布',{exact:true}).waitFor();
+        await waitPublicationStatus('sg-snell-02','已发布');
         assert.equal(writes.some(x=>x.p.includes('/server/manage')&&x.body?.id===53),false);
         await chooseNodeAction(actionRow,'详情');
         await page.getByRole('dialog').getByText('节点 ID',{exact:true}).waitFor();
@@ -503,7 +563,7 @@ async function main(){
         assert.equal(desktop.position,'static');
         assert.equal(desktop.background,desktop.expectedBackground);
         assert.equal(desktop.foreground,desktop.expectedForeground);
-        assert.equal(desktop.padding,'16px');
+        assert.equal(desktop.padding,'0px');
         assert.equal(desktop.tabsOverflow,'auto');
         assert.equal(desktop.hiddenDisplay,'none');
         if(process.env.XSE_UI_SCREENSHOT_DIR){
@@ -516,7 +576,7 @@ async function main(){
         assert.equal(mobile.position,'static');
         assert.equal(mobile.background,mobile.expectedBackground);
         assert.equal(mobile.foreground,mobile.expectedForeground);
-        assert.equal(mobile.padding,'12px');
+        assert.equal(mobile.padding,'0px');
         assert.equal(mobile.tabsOverflow,'auto');
         assert.equal(mobile.hiddenDisplay,'none');
         assert.notEqual(mobile.background,desktop.background,'native dark theme must change the extension background');
