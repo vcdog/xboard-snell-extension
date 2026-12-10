@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "profile": "xboard-test-rc2-node-actions",
-  "candidate": "m6.9-uat-r5-rc2-actions1-41fcf63",
-  "source_commit": "41fcf63ebfff1ea11ca73506d9c08f11733cba79",
+  "candidate": "m6.9-uat-r5-rc2-actions1-ec37132",
+  "source_commit": "ec37132ee3bc87b87867adf6f0c7ee6bfba87ed7",
   "rc1_panel_commit": "a178e38aee27ba7d95ee69fb25383dff8aa75222",
   "upstream": {
     "xboard": "e68fec50ef48d86f7666c5ff5e758f2a6e9fa313",
@@ -10,9 +10,9 @@
     "image": "ghcr.io/cedar2025/xboard:e68fec5"
   },
   "ci": {
-    "build": 48481984190,
-    "native_ui": 48481984183,
-    "backend": 48481984359
+    "build": 48486283136,
+    "native_ui": 48486283043,
+    "backend": 48486283118
   },
   "patches": [
     "001",
