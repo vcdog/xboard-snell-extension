@@ -1,8 +1,9 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const nativeList=fs.readFileSync(path.join(__dirname,'native-list.js'),'utf8');
 const context=vm.createContext({});
-vm.runInContext(fs.readFileSync(path.join(__dirname,'native-list.js'),'utf8'),context);
+vm.runInContext(nativeList,context);
 const rows=context.XseRc2NodeRows,traffic=context.XseRc2BigTraffic,counts=context.XseRc2NodeCounts,format=context.XseRc2FormatBytes;
 const base={node_id:53,scope_id:3,revision:7,name:'managed',native_machine_id:14,host:'example.invalid',port:43311,public_port:'43311',version:6,mode:'default',group_ids:[3],state:'enabled',published:true,publication_enabled:true,traffic_upload:'9007199254740993',traffic_download:'7',usage_baseline_upload:'3',usage_baseline_download:'2',transfer_enable:'9223372036854775807',runtime:{online_users:2}};
 test('normalizes managed and historical standalone nodes without numeric traffic loss',()=>{
@@ -24,6 +25,12 @@ test('fails closed on duplicate identities, invalid states, protocols and counte
     assert.throws(()=>rows([{...base,version:5,mode:'unshaped'}],[],[]),/协议/);
     assert.throws(()=>rows([{...base,traffic_upload:'1e3'}],[],[]),/流量/);
     assert.throws(()=>rows([{...base,group_ids:[3,3]}],[],[]),/权限组/);
+});
+
+test('keeps the Snell protocol badge in the node-name column',()=>{
+    assert.match(nativeList,/data-xse-node-name/);
+    assert.match(nativeList,/data-xse-snell-version-label/);
+    assert.match(nativeList,/children:"Snell v"\+row\.original\.version/);
 });
 
 test('resource card uses only fresh matching Snell host and node metrics',()=>{
