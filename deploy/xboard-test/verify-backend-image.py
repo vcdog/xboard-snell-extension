@@ -9,8 +9,9 @@ import sys
 
 journal=json.loads(Path(sys.argv[1]).read_text());revision,cid,work=sys.argv[2:]
 assert journal['schema']==1 and journal['profile']=='rc2-node-actions-v1' and journal['state']=='applied'
-assert journal['source_revision']==revision and len(journal['files'])==12
-assert {'app/SnellExtension/NativeMaintenance.php','app/Http/Routes/V2/AdminRoute.php',
+assert journal['source_revision']==revision and len(journal['files'])==14
+assert {'app/SnellExtension/NativeWatchPresence.php','app/SnellExtension/NativeWatchWorker.php',
+        'app/SnellExtension/NativeMaintenance.php','app/Http/Routes/V2/AdminRoute.php',
         'database/migrations/2026_12_14_000030_add_xse_machine_token.php'}<=set(journal['files'])
 assert journal['base_panel_commit']=='a178e38aee27ba7d95ee69fb25383dff8aa75222'
 assert re.fullmatch('[0-9a-f]{64}',journal['recipe_sha256'])
@@ -22,4 +23,4 @@ for i,(rel,record) in enumerate(journal['files'].items()):
     dst=Path(work)/('backend-output-%d'%i)
     subprocess.run(['docker','cp',cid+':/www/'+rel,str(dst)],check=True,stdout=subprocess.DEVNULL)
     assert hashlib.sha256(dst.read_bytes()).hexdigest()==record['after']['sha256'],rel
-print('PASS all 12 backend delta outputs verified in image')
+print('PASS all 14 backend delta outputs verified in image')

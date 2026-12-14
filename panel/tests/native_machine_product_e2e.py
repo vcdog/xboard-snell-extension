@@ -184,9 +184,23 @@ def ws_send(sock,obj):
     mask=secrets.token_bytes(4);n=len(payload)
     header=bytes([0x81,0x80|n]) if n<126 else bytes([0x81,0xfe])+struct.pack("!H",n)
     sock.sendall(header+mask+bytes(v^mask[i%4] for i,v in enumerate(payload)))
+def communication():
+    return admin("/snell/product/machine/status?machine_id="+str(machine))["communication"]
+initial=communication()
+check(initial["watch_enabled"] and initial["connected_nodes"]==0 and initial["eligible_nodes"]==2
+      and initial["last_watch_at"] is None and initial["https_last_seen_at"]==before_runtime,
+      "HTTPS telemetry alone does not establish a WebSocket")
 sock,reader=ws_open("node_id="+str(a)+"&runtime=2")
 try:
     check(ws_read(reader)["event"]=="ready","R4 actual Workerman v2 status handshake")
+    online=communication()
+    check(online["connected_nodes"]==1 and online["last_watch_at"] and online["eligible_nodes"]==2,
+          "authenticated socket counted once before first telemetry")
+    duplicate,second=ws_open("node_id="+str(a))
+    try:
+        check(ws_read(second)["event"]=="ready" and communication()["connected_nodes"]==1,
+              "concurrent sockets count distinct nodes")
+    finally:second.close();duplicate.close()
     ws_send(sock,{"event":"node.status","data":dict(v2,online_users=1,connections=2,metrics=dict(m,active_connections=2))})
     deadline=time.monotonic()+5
     while True:
@@ -199,6 +213,11 @@ try:
     while ws_read(reader) is not None:pass
     check(next(n["runtime"] for n in admin("/snell/product/index?limit=100")["nodes"] if n["node_id"]==b) is None,"R4 WS foreign node cannot write metrics")
 finally:reader.close();sock.close()
+deadline=time.monotonic()+3
+while communication()["connected_nodes"]!=0:
+    if time.monotonic()>deadline:raise AssertionError("socket did not close")
+    time.sleep(.05)
+check(communication()["last_watch_at"] is not None,"closed socket retains last activity only")
 node("/runtime/report",v2)
 
 check(next(s for s in admin("/snell/product/context?kind=scope")["items"] if s["id"]==sid)["last_seen"]==before_runtime,"telemetry does not renew Scope heartbeat")

@@ -20,7 +20,7 @@ const nodes=[
 ];
 machines[0].last_seen_at=null;machines[0].load_status=null;
 Object.assign(nodes[0],{native_machine_active:true,machine_admission_enabled:true,snell_runtime_status:'online'});
-const state={machine_id:14,machine_active:true,native_last_seen_at:0,snell_enabled:true,admission_available:true,credential_available:true,credential_storage_ready:true,scope_id:3,snell_last_seen_at:now,snell_runtime_status:'online',maintenance:null,nodes:[{id:53,name:nodes[0].name}]};
+const state={machine_id:14,machine_active:true,native_last_seen_at:0,snell_enabled:true,admission_available:true,credential_available:true,credential_storage_ready:true,scope_id:3,snell_last_seen_at:now,snell_runtime_status:'online',communication:{watch_enabled:true,connected_nodes:1,eligible_nodes:1,last_watch_at:now,https_last_seen_at:now,refresh_seconds:15,report_seconds:60},maintenance:null,nodes:[{id:53,name:nodes[0].name}]};
 const syntheticSnellToken='c'.repeat(64);
 const catalog=[
     {...state,snell_nodes_count:1,snell_load:{cpu_basis_points:2300,mem_used:100,mem_total:1000,disk_used:200,disk_total:1000,observed_at:now,cache_ttl:1800}},
@@ -562,6 +562,14 @@ async function main(){
         await install.getByText('安装 xboard-node-snell').waitFor();
         assert.match(await page.locator('.xse2-card').innerText(),/xboard-node 心跳\s*从未上报.*xboard-node-snell 心跳\s*在线/s);
         await page.getByText(/负载与趋势来自 xboard-node-snell/).waitFor();
+        const componentText=await page.locator('.xse2-card').innerText();
+        assert.match(componentText,/通讯方式\s*WSS 长连接 \+ HTTPS 定时轮询/s);
+        assert.match(componentText,/WSS 连接状态\s*WSS 已连接（实时通知 \+ HTTPS 校验）/s);
+        assert.match(componentText,/WSS 已连接节点\s*1 \/ 1/s);
+        assert.match(componentText,/WSS 最近活动\s*[^—]/s);
+        assert.match(componentText,/HTTPS 最近心跳\s*[^—]/s);
+        assert.match(componentText,/HTTPS 配置轮询间隔\s*15 秒/s);
+        assert.match(componentText,/HTTPS 运行上报间隔\s*60 秒/s);
         assert.ok(calls.some(c=>c.p.endsWith('/machine/history')&&c.query.includes('range_hours=6')));
         assert.ok(!calls.some(c=>c.p.endsWith('/machine/credential')));
         const revealButton=install.getByRole('button',{name:'查看 Snell Token',exact:true});

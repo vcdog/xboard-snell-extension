@@ -28,6 +28,8 @@
     "app/SnellExtension/NativeProductMachine.php": {"kind":"copy","before_sha256":"761c700ef587586a1e981cc2e347665a6abf536b33f331f40a43fb54dabdc51c"},
     "app/SnellExtension/NativeMachineAdmin.php": {"kind":"copy","before_sha256":"01f267d70962b73e1f3816a0096b45529ce7b247b66795b003bc60925c0dc109"},
     "app/SnellExtension/NativeNodeTrafficPeriod.php": {"kind":"copy","before_sha256":null},
+    "app/SnellExtension/NativeWatchWorker.php": {"kind":"copy","before_sha256":"2252df7f979d209ee6a437f52d02f160bb8b4e6e05d19f169899472413500f58"},
+    "app/SnellExtension/NativeWatchPresence.php": {"kind":"copy","before_sha256":null},
     "app/SnellExtension/NativeNodeOperations.php": {"kind":"copy","before_sha256":null}
   }
 }

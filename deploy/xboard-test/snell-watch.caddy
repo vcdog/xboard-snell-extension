@@ -1,0 +1,9 @@
+	@snellWatch {
+		host cloud-test.ijeko.com
+		path /api/v2/server/snell/native/watch
+		method GET
+		remote_ip private_ranges
+		header Upgrade websocket
+		header X-Forwarded-Proto https
+	}
+	reverse_proxy @snellWatch 127.0.0.1:8077

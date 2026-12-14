@@ -22,3 +22,14 @@ RUN set -eu; \
     php -l /www/config/snell-extension.php; \
     php -l /www/app/Http/Controllers/V2/Admin/Server/MachineController.php; \
     rm -rf /opt/xse-rc2-ui
+# UAT only. No new published port, and no changes to the native /ws worker.
+COPY deploy/xboard-test/snell-watch.supervisor.conf deploy/xboard-test/snell-watch.caddy /opt/xse-watch/
+RUN set -eu; \
+    echo '17abb57df034a1e737a559813882678bc4f70389f53c44920e850fa1890322a9  /etc/caddy/Caddyfile' | sha256sum -c -; \
+    echo '8f9fe9530aa12b5d00fba752ddb84f5d59f3a87ff0e36bd4684e3a7b803be36e  /etc/supervisor/conf.d/supervisord.conf' | sha256sum -c -; \
+    sed -i '/@ws path \/ws$/r /opt/xse-watch/snell-watch.caddy' /etc/caddy/Caddyfile; \
+    grep -q 'reverse_proxy @snellWatch 127.0.0.1:8077' /etc/caddy/Caddyfile; \
+    caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile; \
+    printf '\n' >> /etc/supervisor/conf.d/supervisord.conf; \
+    cat /opt/xse-watch/snell-watch.supervisor.conf >> /etc/supervisor/conf.d/supervisord.conf; \
+    rm -rf /opt/xse-watch

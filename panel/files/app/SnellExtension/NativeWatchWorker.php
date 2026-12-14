@@ -50,6 +50,10 @@ final class NativeWatchWorker
                 $this->send($c,'ready',$state);
             }catch(\Throwable $e){$c->close();}
         };
+        $w->onWebSocketConnected=function(TcpConnection $c){
+            $watch=$this->clients[spl_object_id($c)]??null;
+            if($watch)NativeWatchPresence::record($watch['state'],$watch['heartbeat'],true);
+        };
         $w->onMessage=function(TcpConnection $c,$data){
             $watch=$this->clients[spl_object_id($c)]??null;
             try{
@@ -64,7 +68,13 @@ final class NativeWatchWorker
         $w->onClose=function(TcpConnection $c){
             $id=spl_object_id($c);
             if(isset($this->timers[$id]))Timer::del($this->timers[$id]);
+            $watch=$this->clients[$id]??null;
             unset($this->timers[$id],$this->clients[$id]);
+            if(!$watch)return;
+            // During reconnect the old socket can close after its replacement is ready.
+            foreach($this->clients as $other)if($other['node']===$watch['node']&&
+                $other['state']['scope_id']===$watch['state']['scope_id'])return;
+            NativeWatchPresence::record($watch['state'],$watch['heartbeat'],false);
         };
         $w->onWorkerStart=function(){
             Timer::add(1,fn()=>$this->tick());
@@ -77,7 +87,7 @@ final class NativeWatchWorker
         Worker::runAll();
     }
     private function send(TcpConnection $c,string $event,array $state): void {
-        $c->send(json_encode(['event'=>$event,'scope_id'=>$state['scope_id'],'node_id'=>$state['node_id']],JSON_THROW_ON_ERROR));
+        if($c->send(json_encode(['event'=>$event,'scope_id'=>$state['scope_id'],'node_id'=>$state['node_id']],JSON_THROW_ON_ERROR))===false)$c->close();
     }
     private function subscribeNativeEvents(): void {
         // Exact same transport and prefixed channel as native NodeWorker.
@@ -120,6 +130,7 @@ final class NativeWatchWorker
                     if(isset($this->clients[$id])){
                         $this->clients[$id]['state']=$state;
                         $this->clients[$id]['heartbeat']=time();
+                        NativeWatchPresence::record($state,$this->clients[$id]['heartbeat'],true);
                         if($nativeOnly)$this->clients[$id]['native_at']=$now;
                     }
                 }

@@ -349,6 +349,7 @@ final class NativeMachineAdmin
                             $result['admission_available']&&(bool)$n->enabled&&!NativeProductPolicy::capped($n)),
                     ])->all();
             }
+            $result['communication']=NativeWatchPresence::summary($scope,$result['admission_available'],$result['nodes']);
             return self::reply($result);
         });
     }
