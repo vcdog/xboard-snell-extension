@@ -1,14 +1,4 @@
     // Catalog and capability work from the native form/list without opening the legacy dialog.
-    async function xseMachineRequest(path,data){
-        if(!currentOrigin())throw Error('管理入口与当前环境不匹配');
-        const response=await fetch(xseProductBase(dialog.dataset.apiBase)+path,{
-            method:data===undefined?'GET':'POST',
-            headers:{Authorization:xseReadAdminToken(window.localStorage),Accept:'application/json','Content-Type':'application/json'},
-            body:data===undefined?undefined:JSON.stringify(data),cache:'no-store',redirect:'error',credentials:'same-origin',referrerPolicy:'no-referrer'
-        });
-        if(!response.ok)throw Error('Snell 服务器请求失败 HTTP '+response.status);
-        return response.json();
-    }
     window.xseRc2MachineCatalog=async()=>{
         let after=0,items=[];
         for(let page=0;page<10;page++){

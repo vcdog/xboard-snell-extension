@@ -4,6 +4,15 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 const nativeList=fs.readFileSync(path.join(__dirname,'native-list.js'),'utf8');
 const context=vm.createContext({});
 vm.runInContext(nativeList,context);
+test('deployment status uses only the bound Snell heartbeat, including missing and disabled states',()=>{
+    const status=context.XseRc2DeploymentStatus;
+    for(const value of ['online','offline','never_seen'])
+        assert.equal(status({snell_runtime_status:value,machine:{last_seen_at:0}}),value);
+    assert.equal(status({machine:{last_seen_at:Date.now()/1000}}),'unknown');
+    assert.equal(status({snell_runtime_status:'online'},true),'unknown');
+    for(const flags of [{native_machine_active:false},{machine_admission_enabled:false},{snell_runtime_status:'credential_disabled'}])
+        assert.equal(status({snell_runtime_status:'online',...flags}),'inactive');
+});
 const rows=context.XseRc2NodeRows,traffic=context.XseRc2BigTraffic,counts=context.XseRc2NodeCounts,format=context.XseRc2FormatBytes;
 const base={node_id:53,scope_id:3,revision:7,name:'managed',native_machine_id:14,host:'example.invalid',port:43311,public_port:'43311',version:6,mode:'default',group_ids:[3],state:'enabled',published:true,publication_enabled:true,traffic_upload:'9007199254740993',traffic_download:'7',usage_baseline_upload:'3',usage_baseline_download:'2',transfer_enable:'9223372036854775807',runtime:{online_users:2}};
 test('normalizes managed and historical standalone nodes without numeric traffic loss',()=>{

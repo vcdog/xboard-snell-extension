@@ -93,12 +93,15 @@ def verify_bundle(directory, lock, build_revision, run_id):
         require(backend.get("schema")==1 and backend.get("profile")=="rc2-node-actions-v1" and backend.get("state")=="applied"
                 and backend.get("source_revision")==lock["source_commit"] and backend.get("base_panel_commit")==lock["rc1_panel_commit"]
                 and re.fullmatch(r"[0-9a-f]{64}",backend.get("recipe_sha256","")),"backend identity mismatch")
-        require(ev.get("backend")==dict(profile=backend["profile"],source_revision=backend["source_revision"],recipe_sha256=backend["recipe_sha256"],file_count=9),"backend evidence mismatch")
         outputs=backend.get("files",{})
-        require(isinstance(outputs,dict) and len(outputs)==9,"unexpected backend file count")
+        extra={"app/SnellExtension/NativeMaintenance.php","app/Http/Routes/V2/AdminRoute.php",
+               "database/migrations/2026_12_14_000030_add_xse_machine_token.php"}
+        require(isinstance(outputs,dict) and ((len(outputs)==9 and not extra.intersection(outputs)) or
+                (len(outputs)==12 and extra.issubset(outputs))),"unexpected backend file count")
+        require(ev.get("backend")==dict(profile=backend["profile"],source_revision=backend["source_revision"],recipe_sha256=backend["recipe_sha256"],file_count=len(outputs)),"backend evidence mismatch")
         require(not(set(outputs)&set(records)),"backend/UI delta overlap")
         for rel,record in outputs.items():
-            require((rel=="app/Models/Server.php" or re.fullmatch(r"app/SnellExtension/[A-Za-z][A-Za-z0-9]*\.php",rel)) and isinstance(record,dict),"invalid backend target")
+            require((rel in extra or rel=="app/Models/Server.php" or re.fullmatch(r"app/SnellExtension/[A-Za-z][A-Za-z0-9]*\.php",rel)) and isinstance(record,dict),"invalid backend target")
             require(re.fullmatch(r"[0-9a-f]{64}",record.get("after",{}).get("sha256","")),"invalid backend output")
         records={**records,**outputs}
     override = (ROOT / "deploy/xboard-test/compose.rc2-ui.yaml").read_text().replace(

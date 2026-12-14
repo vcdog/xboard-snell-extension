@@ -5,6 +5,22 @@ const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const context=vm.createContext({});
 vm.runInContext(fs.readFileSync(path.join(__dirname,'native-list.js'),'utf8'),context);
 const join=context.XseRc2JoinMachines,load=context.XseRc2SnellLoad;
+test('combined status uses independent timeouts and preserves both input objects',()=>{
+    const combine=context.XseRc2CombinedMachine;
+    const n={id:15,is_active:true,last_seen_at:null,servers_count:1,load_status:null};
+    const s={xseSnellStatus:'online',last_seen_at:999,load_status:{cpu:23,updated_at:980}};
+    const result=combine(n,s,1000);
+    assert.equal(result.xseSnellStatus,'online');assert.equal(result.xseLoadSource,'xboard-node-snell');
+    assert.equal(result.xseNativeSeen,0);assert.equal(result.servers_count,1);
+    assert.equal(n.last_seen_at,null);assert.equal(n.load_status,null);
+    const offline={...s,xseSnellStatus:'offline',last_seen_at:939};
+    assert.equal(combine(n,offline,1000).xseSnellStatus,'offline');
+    assert.equal(combine({...n,last_seen_at:701},offline,1000).xseSnellStatus,'online');
+    assert.equal(combine({...n,last_seen_at:700},offline,1000).xseSnellStatus,'offline');
+    assert.equal(combine({...n,last_seen_at:998,load_status:{updated_at:990}},s,1000).xseLoadSource,'xboard-node');
+    assert.equal(combine(n,{xseSnellStatus:'never',last_seen_at:0},1000).xseSnellStatus,'never');
+    assert.equal(combine({...n,is_active:false},s,1000).is_active,false);
+});
 const native=[{id:14,name:'mixed',is_active:true,servers_count:8,last_seen_at:100,load_status:{cpu:1}},{id:15,name:'ordinary',is_active:true,servers_count:5},{id:16,name:'zero',is_active:true,servers_count:0}];
 const catalog=[{machine_id:14,machine_active:true,snell_enabled:true,scope_id:3,snell_nodes_count:3,snell_last_seen_at:80,snell_runtime_status:'offline',snell_load:null},{machine_id:15,machine_active:true,snell_enabled:false,scope_id:null,snell_nodes_count:0,snell_runtime_status:'not_configured'},{machine_id:16,machine_active:true,snell_enabled:true,scope_id:4,snell_nodes_count:0,snell_last_seen_at:0,snell_runtime_status:'never_seen'}];
 test('Snell view reuses SID, counts only Snell, never substitutes native heartbeat or load',()=>{

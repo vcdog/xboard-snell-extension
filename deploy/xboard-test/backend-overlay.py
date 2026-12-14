@@ -24,6 +24,9 @@ STATE='.xse-rc2-node-actions'
 PROFILE='rc2-node-actions-v1'
 PIN='a178e38aee27ba7d95ee69fb25383dff8aa75222'
 
+def allowed(rel):
+    return rel in ('app/Models/Server.php','app/Http/Routes/V2/AdminRoute.php',
+                   'database/migrations/2026_12_14_000030_add_xse_machine_token.php') or re.fullmatch(r'app/SnellExtension/[A-Za-z][A-Za-z0-9]*\.php',rel)
 def sha(data):return hashlib.sha256(data).hexdigest()
 def require(ok,message):
     if not ok:raise ValueError(message)
@@ -33,7 +36,7 @@ def manifest(path):
     entries=value.get('files')
     require(isinstance(entries,dict) and entries,'empty backend profile')
     for rel,entry in entries.items():
-        require(rel=='app/Models/Server.php' or re.fullmatch(r'app/SnellExtension/[A-Za-z][A-Za-z0-9]*\.php',rel),'unexpected backend target')
+        require(allowed(rel),'unexpected backend target')
         require(isinstance(entry,dict) and entry.get('kind') in ('copy','replace'),'invalid backend operation')
         before=entry.get('before_sha256')
         require(before is None or re.fullmatch('[0-9a-f]{64}',before),'invalid backend input fingerprint')
@@ -55,7 +58,7 @@ def read_state(root):
     require(isinstance(value.get('files'),dict) and value['files'],'empty backend journal')
     for rel,record in value['files'].items():
         tx.safe_path(root,rel)
-        require(rel=='app/Models/Server.php' or re.fullmatch(r'app/SnellExtension/[A-Za-z][A-Za-z0-9]*\.php',rel),'invalid journal target')
+        require(allowed(rel),'invalid journal target')
         require(set(record)=={'before','after'} and tx.valid_meta(record['after']) and (record['before'] is None or tx.valid_meta(record['before'])),'invalid backend journal metadata')
     return value
 def write_state(root,journal):

@@ -195,7 +195,7 @@ final class NativeMaintenance
                 if(!empty($v['reissue'])){
                     abort_unless($op->action==='rotate'&&(int)$op->new_token_seen_at===0,409,'New credential already authenticated');
                     $token=bin2hex(random_bytes(32));
-                    DB::table('xse_native_scopes')->where('id',$sid)->update(['token_hash'=>hash('sha256',$token)]);
+                    DB::table('xse_native_scopes')->where('id',$sid)->update(NativeMachineAdmin::credentialFields($token));
                     return self::reply(['id'=>(int)$op->id,'state'=>'rotated','token'=>$token,'scope_id'=>$sid]);
                 }
                 abort_unless($op->action==='rotate'&&(int)$op->new_token_seen_at>0,409,'Install new credential and wait for authenticated confirmation');
@@ -212,7 +212,7 @@ final class NativeMaintenance
             if($op->action==='transport')return self::reply(NativeShadowTLS::finish($s,$op));
             if($op->action==='rotate'){
                 $token=bin2hex(random_bytes(32));
-                DB::table('xse_native_scopes')->where('id',$sid)->update(['token_hash'=>hash('sha256',$token)]);
+                DB::table('xse_native_scopes')->where('id',$sid)->update(NativeMachineAdmin::credentialFields($token));
                 DB::table('xse_native_maintenance')->where('id',$op->id)->update(['state'=>'rotated','new_token_seen_at'=>0]);
                 return self::reply(['id'=>(int)$op->id,'state'=>'rotated','token'=>$token,'scope_id'=>$sid]);
             }

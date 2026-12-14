@@ -3,6 +3,16 @@
   "profile": "rc2-node-actions-v1",
   "base_panel_commit": "a178e38aee27ba7d95ee69fb25383dff8aa75222",
   "files": {
+    "app/Http/Routes/V2/AdminRoute.php": {
+      "kind": "replace",
+      "before_sha256": "afafa4bae39286ff2ba8db1d2f1e72898f2108ddea34a671ffcc7e4f2c0fe645",
+      "edits": [{
+        "anchor": "            $router->post('/snell/product/machine/bootstrap-token', [\\App\\SnellExtension\\NativeMachineAdmin::class, 'rotateBootstrapToken']);\n",
+        "replacement": "            $router->post('/snell/product/machine/bootstrap-token', [\\App\\SnellExtension\\NativeMachineAdmin::class, 'rotateBootstrapToken']);\n            $router->post('/snell/product/machine/credential', [\\App\\SnellExtension\\NativeMachineAdmin::class, 'credential']);\n"
+      }]
+    },
+    "database/migrations/2026_12_14_000030_add_xse_machine_token.php": {"kind":"copy","before_sha256":null},
+    "app/SnellExtension/NativeMaintenance.php": {"kind":"copy","before_sha256":"49195efb58bddd22a50fb216ff2f032ef18a7e64821af97c67584eb6199284db"},
     "app/Models/Server.php": {
       "kind": "replace",
       "before_sha256": "98602b1901db8901d7ed0af78af71a6afbf54574c775c535bbf6f2618eea0d01",

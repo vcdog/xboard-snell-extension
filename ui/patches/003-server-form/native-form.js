@@ -18,14 +18,14 @@ function XseRc2CaptureCredential(result,id,install){
     try{command=window.xseRc2InstallCommand(result,install)}catch(_){}
     return {token:result.token,command,machineId:result.machine_id,scopeId:result.scope_id};
 }
-function XseRc2InstallFields({enabled,onEnabled,locked=false,options,onOptions,busy=false}){
+function XseRc2InstallFields({enabled,onEnabled,locked=false,options,onOptions,busy=false,installOnly=false}){
     const field=(key,label,placeholder)=>Q.jsxs("label",{className:"block space-y-1 text-xs",children:[
         Q.jsx("span",{children:label}),
         Q.jsx(u8e,{name:"xse_"+key,value:options[key],placeholder,disabled:busy,onChange:e=>onOptions({...options,[key]:e.target.value})})
     ]},key);
     const toggle=()=>{if(!locked&&!busy)onEnabled(!enabled)};
     return Q.jsxs("div",{className:"space-y-3 rounded-lg border p-3",children:[
-        Q.jsxs("div",{className:"flex items-center justify-between gap-2",children:[
+        !installOnly&&Q.jsxs("div",{className:"flex items-center justify-between gap-2",children:[
             Q.jsxs("div",{children:[Q.jsx("label",{className:"text-sm font-medium",children:"启用 Snell 扩展"}),Q.jsx("p",{className:"text-xs text-muted-foreground",children:"复用 Machine SID；独立部署 xboard-node-snell，不替换 xboard-node。"})]}),
             // This local option is intentionally not a Radix form control: no
             // hidden checkbox, synthetic bubbling click, or form registration.
@@ -52,7 +52,7 @@ function XseRc2CredentialDialog({credential,onClose}){
     if(!credential)return null;
     const copy=async value=>{try{await navigator.clipboard.writeText(value);gE.success("已复制")}catch(_){gE.error("复制失败，请手动复制")}};
     return Q.jsx(htt,{open:true,onOpenChange:open=>{if(!open)onClose()},children:Q.jsxs(ptt,{className:"max-w-lg",children:[
-        Q.jsxs(mtt,{children:[Q.jsx(_tt,{children:"Snell 独立接入凭证"}),Q.jsx(vtt,{children:"SID "+credential.machineId+" · Scope "+credential.scopeId+"。仅此一次显示，不要转发。"})]}),
+        Q.jsxs(mtt,{children:[Q.jsx(_tt,{children:"Snell 独立接入凭证"}),Q.jsx(vtt,{children:"SID "+credential.machineId+" · Scope "+credential.scopeId+"。请妥善保管，不要转发。"})]}),
         Q.jsx("code",{className:"break-all text-xs",children:credential.token}),
         Q.jsx(Lf,{type:"button",variant:"outline",onClick:()=>copy(credential.token),children:"复制 Snell 凭证"}),
         credential.command?Q.jsxs(Q.Fragment,{children:[Q.jsx("textarea",{readOnly:true,rows:5,className:"w-full rounded border bg-background p-2 font-mono text-xs",value:credential.command,"aria-label":"Snell 安装命令"}),Q.jsx(Lf,{type:"button",variant:"outline",onClick:()=>copy(credential.command),children:"复制 Snell 安装命令"})]}):Q.jsx("p",{role:"alert",children:"安装命令无法生成，请先安全保存本次凭证，不要重复创建服务器。"}),

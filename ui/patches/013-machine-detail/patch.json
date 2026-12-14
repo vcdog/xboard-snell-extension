@@ -10,7 +10,19 @@
       "target": "public/assets/admin/assets/index-CEIYH7i8.js",
       "label": "A3t detail",
       "anchor": "Q.jsx(I3t,{machineId:e.id,t:i}),Q.jsx(R3t,{machineId:e.id,open:t,t:i}),Q.jsx(M3t,{machineId:e.id,machineName:e.name,open:t,t:i,onNavigate:d})",
-      "after": ",Q.jsx(XseRc2MachineCard,{machineId:e.id,open:t,onNavigate:r})"
+      "replace": "Q.jsx(I3t,{machineId:e.id,t:i}),Q.jsx(R3t,{machineId:e.id,open:t,t:i}),Q.jsx(XseRc2MachineCard,{machineId:e.id,open:t,onNavigate:r,nativeLoad:\"xseNativeLoad\" in e?e.xseNativeLoad:e.load_status??null},e.id),Q.jsx(M3t,{machineId:e.id,machineName:e.name,open:t,t:i,onNavigate:d})"
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "source-specific history query",
+      "anchor": "queryKey:[\"machineHistory\",e?.id,s.label],queryFn:async()=>{if(!e)return[];const{data:t}=await PT(e.id,s.limit,s.hours);",
+      "replace": "queryKey:[\"machineHistory\",e?.id,s.label,e?.xseLoadSource],queryFn:async()=>{if(!e)return[];if(e.xseLoadSource===\"xboard-node-snell\")return window.xseRc2MachineHistory(e.id,s.hours);const{data:t}=await PT(e.id,s.limit,s.hours);"
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "show load source without inventing a zero sample",
+      "anchor": "Q.jsx(a3t,{status:\"danger\"===g?\"offline\":\"warn\"===g?\"never\":\"online\"}),Q.jsxs(\"span\",{className:\"font-mono text-xs text-muted-foreground\",children:[\"CPU \",h.toFixed(0),\"%\"]})",
+      "replace": "e.load_status&&Q.jsx(a3t,{status:\"danger\"===g?\"offline\":\"warn\"===g?\"never\":\"online\"}),Q.jsx(\"span\",{className:\"font-mono text-xs text-muted-foreground\",children:e.load_status?\"CPU \"+h.toFixed(0)+\"% · 负载与趋势来自 \"+(e.xseLoadSource||\"xboard-node\"):\"暂无负载采样\"})"
     }
   ]
 }

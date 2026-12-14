@@ -79,7 +79,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-          extensions: pdo_mysql, redis, mbstring, curl, xml, zip, intl, pcntl, posix, sockets, gd, bcmath
+          extensions: pdo_mysql, pdo_sqlite, redis, mbstring, curl, xml, zip, intl, pcntl, posix, sockets, gd, bcmath
           tools: composer:v2
       - name: Start isolated Redis 8.10.3 Unix socket from Xboard image
         run: bash scripts/ci-redis-socket.sh
@@ -94,6 +94,7 @@ jobs:
           python3 deploy/xboard-test/backend-overlay.py "$RUNNER_TEMP/rc1-root" --rollback
       - run: python3 panel/apply.py upstream-panel --backup "$RUNNER_TEMP/xse-backup" --apply
       - run: composer install --working-dir=upstream-panel --no-interaction --prefer-dist --no-scripts --no-dev
+      - run: php panel/tests/machine_credential_test.php upstream-panel
       - name: Actual Laravel migrations and isolated HTTP fixture
         run: |
           echo "APP_KEY=$(php -r 'echo "base64:".base64_encode(random_bytes(32));')" >> "$GITHUB_ENV"

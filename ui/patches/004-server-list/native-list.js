@@ -13,12 +13,13 @@ function XseRc2JoinMachines(native,catalog){
         if(!Number.isSafeInteger(item.machine_id)||item.machine_id<=0||byId.has(item.machine_id)||typeof item.snell_enabled!=="boolean"||!Number.isSafeInteger(item.snell_nodes_count)||item.snell_nodes_count<0)throw Error("Snell 服务器目录不完整");
         byId.set(item.machine_id,item);
     }
-    const rows=[],available=[],seen=new Set();
+    const rows=[],available=[],combined=[],seen=new Set();
     for(const machine of native){
         const id=Number(machine.id),item=byId.get(id);
         if(!Number.isSafeInteger(id)||!item||seen.has(id))throw Error("服务器目录变更，请刷新");
         seen.add(id);
         if(!item.snell_enabled){
+            combined.push(machine);
             if(machine.is_active&&item.machine_active)available.push(machine);
             continue;
         }
@@ -27,13 +28,32 @@ function XseRc2JoinMachines(native,catalog){
             item.snell_runtime_status==="never_seen"?"never":item.snell_runtime_status;
         rows.push({...machine,servers_count:item.snell_nodes_count,last_seen_at:item.snell_last_seen_at,
             load_status:XseRc2SnellLoad(item.snell_load),xseSnellStatus:status,xseScopeId:item.scope_id});
+        combined.push(XseRc2CombinedMachine(machine,rows[rows.length-1]));
     }
     if(seen.size!==byId.size)throw Error("服务器目录变更，请刷新");
-    return {rows,available};
+    return {rows,available,combined};
 }
-async function XseRc2ServerInventory(){
-    const [response,catalog]=await Promise.all([DT(),window.xseRc2MachineCatalog()]);
-    return XseRc2JoinMachines(response.data,catalog);
+function XseRc2CombinedMachine(machine,snell,now=Math.floor(Date.now()/1000)){
+    const nativeSeen=Number(machine.last_seen_at)||0,nativeOnline=nativeSeen>0&&now-nativeSeen<300;
+    const snellOnline=snell.xseSnellStatus==="online";
+    const active=machine.is_active&&snell.xseSnellStatus!=="inactive";
+    if(!active)return machine;
+    const last=Math.max(nativeSeen,snell.last_seen_at||0);
+    const useSnell=snellOnline!==nativeOnline?snellOnline:
+        (snell.load_status?.updated_at||0)>(machine.load_status?.updated_at||0);
+    const load=useSnell?snell.load_status:machine.load_status;
+    return {...machine,last_seen_at:last,load_status:load,
+        xseNativeSeen:nativeSeen,xseNativeLoad:machine.load_status??null,
+        xseLoadSource:useSnell?"xboard-node-snell":"xboard-node",
+        xseSnellStatus:nativeOnline||snellOnline?"online":last?"offline":"never"};
+}
+async function XseRc2ServerInventory(only=true){
+    const {data}=await DT();
+    try{return XseRc2JoinMachines(data??[],await window.xseRc2MachineCatalog())}
+    catch(error){
+        if(only)throw error;
+        return {combined:data??[],catalogFailed:true};
+    }
 }
 function XseRc2ServerColumns(refetch,t,detail,navigate){
     return h3t(refetch,t,detail).map(column=>column.id!=="actions"?column:{

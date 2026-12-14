@@ -4,8 +4,11 @@ namespace App\SnellExtension;
 
 use App\Models\Server;
 use Closure;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -44,14 +47,63 @@ final class NativeMachineAdmin
         return $q->first();
     }
 
+    public static function heartbeat(bool $enabled,int $last): string
+    {
+        return !$enabled?'credential_disabled':(!$last?'never_seen':(time()-$last<=60?'online':'offline'));
+    }
+
+    /** Keep the authentication hash and optional admin copy in the same write. */
+    public static function credentialFields(string $token): array
+    {
+        $fields=['token_hash'=>hash('sha256',$token)];
+        if(Schema::hasColumn('xse_native_scopes','machine_token_enc'))
+            $fields['machine_token_enc']=Crypt::encryptString($token);
+        return $fields;
+    }
+
+    private static function verifiedToken(object $scope): ?string
+    {
+        if(!isset($scope->machine_token_enc))return null;
+        try{$token=Crypt::decryptString($scope->machine_token_enc);}
+        catch(DecryptException){return null;}
+        return is_string($token)&&preg_match('/^[a-f0-9]{64}$/D',$token)&&
+            hash_equals($scope->token_hash,hash('sha256',$token))?$token:null;
+    }
+
+    /** Called only under the authenticated inventory row lock. Never rotate on read. */
+    public static function recoverCredential(object $scope,string $token): array
+    {
+        if($scope->kind!=='machine'||!isset($scope->native_machine_id)||!$scope->enabled||
+            !$scope->machine_admission_enabled||!property_exists($scope,'machine_token_enc')||
+            !hash_equals($scope->token_hash,hash('sha256',$token))||self::verifiedToken($scope)!==null)return [];
+        return ['machine_token_enc'=>Crypt::encryptString($token)];
+    }
+
+    public function credential(Request $r): JsonResponse
+    {
+        self::gate();
+        abort_unless(Auth::guard('sanctum')->user()?->is_admin,403);
+        $v=$r->validate(['machine_id'=>'required|integer|min:1','scope_id'=>'required|integer|min:1']);
+        return DB::transaction(function()use($v){
+            $machine=self::machine((int)$v['machine_id'],true);
+            $scope=self::scope((int)$machine->id,true);
+            abort_unless($machine->is_active&&$scope&&$scope->kind==='machine'&&(int)$scope->id===(int)$v['scope_id']
+                &&$scope->enabled&&$scope->machine_admission_enabled,409,'Snell Machine unavailable');
+            NativeMaintenance::assertMutable((int)$scope->id);
+            $token=self::verifiedToken($scope);
+            abort_unless($token!==null,409,'Snell credential unavailable');
+            return self::reply(['machine_id'=>(int)$machine->id,'scope_id'=>(int)$scope->id,
+                'snell_enabled'=>true,'token'=>$token]);
+        },3);
+    }
+
     private static function state(object $machine,?object $scope): array
     {
         $active=(bool)$machine->is_active;
         $last=$scope?(int)$scope->last_seen:0;
         $enabled=$scope&&(bool)$scope->machine_admission_enabled;
         $authenticated=$scope&&(bool)$scope->enabled;
-        $state=!$scope?'not_configured':(!$authenticated?'credential_disabled':
-            (!$last?'never_seen':(time()-$last<=60?'online':'offline')));
+        $state=!$scope?'not_configured':self::heartbeat($authenticated,$last);
         return [
             'machine_id'=>(int)$machine->id,
             'machine_active'=>$active,
@@ -125,9 +177,9 @@ final class NativeMachineAdmin
             DB::table('xse_native_scopes')->insert([
                 'name'=>mb_substr((string)$machine->name,0,100),
                 'kind'=>'machine','native_machine_id'=>$id,
-                'token_hash'=>hash('sha256',$token),'enabled'=>true,
+                'enabled'=>true,
                 'machine_admission_enabled'=>true,'last_seen'=>0,
-            ]);
+            ]+self::credentialFields($token));
         }elseif($scope){
             abort_if($enabled&&!$scope->enabled,409,'Snell credential disabled; manual recovery required');
             abort_if($enabled&&!$scope->machine_admission_enabled&&!$machine->is_active,409,'Enable native Machine before enabling Snell');
@@ -160,7 +212,9 @@ final class NativeMachineAdmin
                 abort_if((int)$scope->last_seen!==0||DB::table('xse_native_nodes')->where('scope_id',$scope->id)->exists()||
                     DB::table('xse_native_billing_grants')->where('scope_id',$scope->id)->exists(),
                     409,'Used Snell scope requires drain-aware retirement; Machine preserved');
-                DB::table('xse_native_scopes')->where('id',$scope->id)->update(['enabled'=>false,'machine_admission_enabled'=>false]);
+                $disabled=['enabled'=>false,'machine_admission_enabled'=>false];
+                if(property_exists($scope,'machine_token_enc'))$disabled['machine_token_enc']=null;
+                DB::table('xse_native_scopes')->where('id',$scope->id)->update($disabled);
             }
             $response=$nativeDrop();
             abort_unless($response instanceof JsonResponse&&$response->isSuccessful()&&
@@ -275,6 +329,8 @@ final class NativeMachineAdmin
                 (int)$scope->last_seen===0&&!DB::table('xse_native_nodes')->where('scope_id',$scope->id)->exists();
             $op=$scope?NativeMaintenance::pending((int)$scope->id):null;
             $result['maintenance']=$op?NativeMaintenance::view($op):null;
+            $result['credential_storage_ready']=$scope&&property_exists($scope,'machine_token_enc');
+            $result['credential_available']=$result['admission_available']&&!$op&&isset($scope->machine_token_enc);
             if($op)$result['bootstrap_rotation_available']=false;
             $result['nodes']=[];
             if($scope){
@@ -305,15 +361,18 @@ final class NativeMachineAdmin
     public function rotateBootstrapToken(Request $r): JsonResponse
     {
         self::gate();
-        $v=$r->validate(['machine_id'=>'required|integer|min:1']);
+        $v=$r->validate(['machine_id'=>'required|integer|min:1','missing_scope_id'=>'sometimes|integer|min:1']);
         return DB::transaction(function()use($v){
             $machine=self::machine((int)$v['machine_id'],true);
             $scope=self::scope((int)$machine->id,true);
             abort_unless($scope&&$scope->enabled&&$scope->machine_admission_enabled&&$machine->is_active,409,'Enabled Snell Machine required');
+            if(isset($v['missing_scope_id']))
+                abort_unless((int)$scope->id===(int)$v['missing_scope_id']&&$scope->kind==='machine'&&
+                    property_exists($scope,'machine_token_enc')&&$scope->machine_token_enc===null,409,'Refresh Snell credential status');
             NativeMaintenance::assertMutable((int)$scope->id);
             abort_if((int)$scope->last_seen!==0||DB::table('xse_native_nodes')->where('scope_id',$scope->id)->exists(),409,'Used scope requires drain-aware credential rotation');
             $token=bin2hex(random_bytes(32));
-            DB::table('xse_native_scopes')->where('id',$scope->id)->update(['token_hash'=>hash('sha256',$token)]);
+            DB::table('xse_native_scopes')->where('id',$scope->id)->update(self::credentialFields($token));
             return self::reply(self::state($machine,self::scope((int)$machine->id))+['token'=>$token]);
         },3);
     }

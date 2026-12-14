@@ -122,6 +122,7 @@
       "id": "013",
       "name": "machine-detail",
       "requires": [
+        "003",
         "012"
       ],
       "state": "active",

@@ -60,13 +60,13 @@ def main():
     assert REGISTRY.plan(['007'])==['001','012','003','005','002','013','004','006','007']
     inputs=REGISTRY.read_inputs(root)
     assert REGISTRY.transform(inputs,['001'])[BUNDLE]==expected
-    assert REGISTRY.plan(['013'])==['001','012','013']
+    assert REGISTRY.plan(['013'])==['001','012','003','013']
     assert REGISTRY.plan(['002'])==['001','002']
     assert 'inventory.machine_id' in REGISTRY.transform(inputs,['002'])[MACHINE]
     assert REGISTRY.plan(['008'])==['001','012','008']
     assert REGISTRY.plan(['009'])==['001','012','009']
-    assert REGISTRY.plan(['010'])==['001','012','013','010']
-    assert REGISTRY.plan(['011'])==['001','012','013','011']
+    assert REGISTRY.plan(['010'])==['001','012','003','013','010']
+    assert REGISTRY.plan(['011'])==['001','012','003','013','011']
     assert REGISTRY.transform(inputs,['011'])[STYLE]==inputs[STYLE]
     theme=REGISTRY.fragment('011','shell.css')
     assert 'hsl(var(--background,' in theme and '@media(max-width:640px)' in theme

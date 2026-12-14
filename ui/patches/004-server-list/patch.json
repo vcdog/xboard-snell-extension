@@ -20,14 +20,20 @@
     {
       "target": "public/assets/admin/assets/index-CEIYH7i8.js",
       "label": "separate native and Snell query cache",
-      "anchor": "{data:m,refetch:f,isLoading:_}=pC({queryKey:[\"machineList\"],queryFn:async()=>{const{data:e}=await DT();return e??[]},",
-      "replace": "{data:m,refetch:f,isLoading:_,isError:xseFailed}=pC({queryKey:xseOnly?[\"xseSnellMachineList\"]:[\"machineList\"],queryFn:async()=>{if(xseOnly)return XseRc2ServerInventory();const{data:e}=await DT();return e??[]},"
+      "anchor": "{data:m,refetch:f,isLoading:_}=pC({queryKey:[\"machineList\"],queryFn:async()=>{const{data:e}=await DT();return e??[]},staleTime:3e4,refetchInterval:6e4,",
+      "replace": "{data:m,refetch:f,isLoading:_,isError:xseFailed}=pC({queryKey:xseOnly?[\"xseSnellMachineList\"]:[\"xseCombinedMachineList\"],queryFn:()=>XseRc2ServerInventory(xseOnly),staleTime:3e4,refetchInterval:3e4,"
     },
     {
       "target": "public/assets/admin/assets/index-CEIYH7i8.js",
       "label": "filter native list data only in Snell mode",
       "anchor": "v=m??[],b=H.useCallback(e=>{h(e),p(!0),n(t=>{const n=new URLSearchParams(t);return n.set(\"machine_id\",String(e.id)),n})},[n]);H.useEffect(()=>{const e=t.get(\"machine_id\");if(!e||!v.length)return;",
-      "replace": "v=xseOnly?(m?.rows??[]):(m??[]),b=H.useCallback(e=>{if(xseOnly){xseNavigate(\"/server/machine?machine_id=\"+e.id);return}h(e),p(!0),n(t=>{const n=new URLSearchParams(t);return n.set(\"machine_id\",String(e.id)),n})},[n,xseOnly,xseNavigate]);H.useEffect(()=>{if(xseOnly)return;const e=t.get(\"machine_id\");if(!e||!v.length)return;"
+      "replace": "v=xseOnly?(m?.rows??[]):(m?.combined??[]),b=H.useCallback(e=>{if(xseOnly){xseNavigate(\"/server/machine?machine_id=\"+e.id);return}h(e),p(!0),n(t=>{const n=new URLSearchParams(t);return n.set(\"machine_id\",String(e.id)),n})},[n,xseOnly,xseNavigate]);H.useEffect(()=>{if(xseOnly)return;const e=t.get(\"machine_id\");if(!e||!v.length)return;"
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "show degraded combined inventory explicitly",
+      "anchor": "return Q.jsxs(C3t,{children:[Q.jsxs(\"div\",{className:\"space-y-3\",children:[Q.jsx(j3t,",
+      "replace": "return Q.jsxs(C3t,{children:[!xseOnly&&(xseFailed||m?.catalogFailed)&&Q.jsx(\"p\",{role:\"alert\",children:xseFailed?\"服务器状态读取失败，请刷新\":\"Snell 状态不可用，当前仅显示原生心跳和负载\"}),Q.jsxs(\"div\",{className:\"space-y-3\",children:[Q.jsx(j3t,"
     },
     {
       "target": "public/assets/admin/assets/index-CEIYH7i8.js",

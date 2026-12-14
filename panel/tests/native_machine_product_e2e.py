@@ -38,6 +38,8 @@ def call(route, token, data=None, expected=200):
         res = e
     with res:
         body = res.read(524289)
+        if route.endswith("/machine/credential") and res.status == 200:
+            assert "no-store" in res.headers.get("Cache-Control","") and "private" in res.headers.get("Cache-Control","")
         if res.status != expected:
             raise AssertionError(f"{route.split('?')[0]}: HTTP {res.status}, expected {expected}")
     if len(body)>524288:
@@ -61,6 +63,12 @@ admin("/snell/product/scope/create",{"name":"invalid machine scope","kind":"mach
 scope_data = {"name":"managed machine fixture","kind":"machine","native_machine_id":machine}
 scope = admin("/snell/product/scope/create",scope_data)
 sid, token = scope["scope_id"], scope["token"]
+credential="/snell/product/machine/credential"
+identity={"machine_id":machine,"scope_id":sid}
+call(ADMIN+credential,fixture["ordinary_token"],identity,403)
+admin(credential,dict(identity,scope_id=sid+1),409)
+check(admin(credential,identity)==dict(identity,token=token,snell_enabled=True),
+      "bound admin reveal returns the existing Snell credential without rotating")
 admin("/snell/native/enable",{"scope_id":sid,"enabled":True},409)
 scope_row=next(row for row in admin("/snell/product/context?kind=scope")["items"] if row["id"]==sid)
 check(scope_row["enabled"] is True and scope_row["native_machine_id"]==machine,
@@ -220,6 +228,8 @@ admin("/server/manage/batchUpdate",{"ids":[a],"show":1},422)
 check(all(n["native_machine_id"]==machine for n in admin("/snell/product/index")["nodes"] if n["node_id"] in (a,b)),
       "admin inventory identifies native Machine")
 node_row=next(n for n in admin("/snell/product/index")["nodes"] if n["node_id"]==a)
+check(node_row["snell_runtime_status"]==admin("/snell/product/machine/status?machine_id="+str(machine))["snell_runtime_status"]
+      and node_row["native_machine_active"] and "machine_token_enc" not in node_row,"deployment uses the Snell heartbeat")
 check(node_row["public_port"]==str(node_row["port"]) and node_row["traffic_upload"].isdigit() and node_row["traffic_download"].isdigit() and node_row["machine_admission_enabled"] is True and "sort" in node_row and "token" not in node_row,
       "R4 unified node catalog exposes native counter and endpoint metadata without credentials")
 check(admin("/server/machine/nodes?machine_id="+str(machine))["data"]==[],
@@ -276,6 +286,8 @@ check(usage_row["traffic_upload"]=="1" and usage_row["traffic_download"]=="1" an
 cap="/snell/product/machine/capability"
 detail="/snell/product/machine/status?machine_id="
 status=admin(detail+str(machine))
+check(status["credential_available"] and "machine_token_enc" not in status and token not in json.dumps(status),
+      "component status advertises availability without exposing its secret")
 check(status["snell_enabled"] and status["scope_id"]==sid and
       "token" not in status and "token_hash" not in status and
       [n["id"] for n in status["nodes"]]==[a,b],
@@ -296,6 +308,7 @@ def device_sample(ips,expected=200):
 device_view=device_sample(["192.0.2.88"])
 check("192.0.2.88" in device_view["devices"][0]["ips"],"managed Snell devices reuse native DeviceState")
 disabled=admin(cap,{"machine_id":machine,"snell_enabled":False})
+admin(credential,identity,409)
 check(not disabled["snell_enabled"] and not disabled["admission_available"] and disabled["scope_id"]==sid,
       "R4 disable preserves scope identity")
 check(node("/inventory")["nodes"]==[],"R4 disabled extension removes admission inventory")
@@ -373,7 +386,10 @@ check(fresh["snell"]["machine_id"]==fid and ftoken!=fresh["token"],
 check("token" not in admin(detail+str(fid)),"R4 detail never re-displays bootstrap token")
 check(admin(detail+str(fid))["bootstrap_rotation_available"] is True,
       "R4 UI can identify safe unused credential rotation")
+admin("/snell/product/machine/bootstrap-token",{"machine_id":fid,"missing_scope_id":fsid},409)
+check(admin(credential,{"machine_id":fid,"scope_id":fsid})["token"]==ftoken,"a stale recovery request cannot replace an available credential")
 rot=admin("/snell/product/machine/bootstrap-token",{"machine_id":fid})
+check(admin(credential,{"machine_id":fid,"scope_id":fsid})["token"]==rot["token"],"credential follows bootstrap rotation")
 check(rot["scope_id"]==fsid and rot["token"]!=ftoken,"R4 bootstrap rotation preserves scope")
 call(NODE+"/inventory",ftoken,{},403)
 check(call(NODE+"/inventory",rot["token"],{})["nodes"]==[],"R4 rotated credential works")
@@ -545,6 +561,8 @@ check(call(NODE+"/settle",dst["snell"]["token"],preport)["status"]=="duplicate",
 # R4.6 used Machine maintenance barrier, using synthetic trusted runtime proof.
 maint="/snell/product/maintenance"
 mop=admin(maint+"/begin",{"scope_id":ts,"action":"rotate"})
+rotating_identity={"machine_id":dst["id"],"scope_id":ts}
+admin(credential,rotating_identity,409)
 check(mop["state"]=="draining" and pn in mop["node_ids"],"R4 used scope drain starts with complete historical node set")
 finish={"scope_id":ts,"id":mop["id"]}
 admin(maint+"/finish",finish,409)
@@ -562,11 +580,13 @@ call(NODE+"/inventory",dst["snell"]["token"],{},403)
 admin(maint+"/finish",finish,409)
 admin(maint+"/cancel",finish,409)
 reissued=admin(maint+"/finish",dict(finish,reissue=True))
+admin(credential,rotating_identity,409)
 call(NODE+"/inventory",rotated["token"],{},403)
 rotated=reissued
 call(NODE+"/maintenance/check",rotated["token"],{})
 admin(maint+"/finish",dict(finish,reissue=True),409)
 check(admin(maint+"/finish",finish)["state"]=="completed","R4 rotation resumes only after new credential confirmation")
+check(admin(credential,rotating_identity)["token"]==reissued["token"],"reveal follows confirmed maintenance reissue")
 check(call(NODE+"/settle",rotated["token"],preport)["status"]=="duplicate","R4 rotated credential retains same settlement identity and replay")
 # Real HTTP migration and whole-Snell retirement, synthetic authenticated proof.
 mp=admin("/snell/product/create",dict(policy_payload,scope_id=ss,code="r4-move-source",name="R4 migration source",host="move-source.example.invalid",port=48207,transfer_enable="0"))["node_id"]

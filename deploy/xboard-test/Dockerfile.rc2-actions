@@ -7,6 +7,7 @@ LABEL io.ijeko.xse.ui-revision="${XSE_UI_REVISION}"
 LABEL io.ijeko.xse.node-actions-revision="${XSE_UI_REVISION}"
 COPY deploy/xboard-test/backend-overlay.py deploy/xboard-test/node-actions-overlay.lock.json ui/rc2/transaction.py /opt/xse-node-actions/
 COPY panel/files/app/SnellExtension/ /opt/xse-node-actions/source/app/SnellExtension/
+COPY panel/files/database/migrations/2026_12_14_000030_add_xse_machine_token.php /opt/xse-node-actions/source/database/migrations/
 RUN set -eu; \
     python3 /opt/xse-node-actions/backend-overlay.py /www --source /opt/xse-node-actions/source --revision "$XSE_UI_REVISION" --check; \
     python3 /opt/xse-node-actions/backend-overlay.py /www --source /opt/xse-node-actions/source --revision "$XSE_UI_REVISION" --apply; \

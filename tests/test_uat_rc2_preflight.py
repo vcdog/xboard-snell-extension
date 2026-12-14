@@ -57,6 +57,17 @@ class RC2Preflight(unittest.TestCase):
         (self.dir/"candidate-evidence.json").write_text(json.dumps(self.ev));self.sums()
         _,records=m.verify_bundle(self.dir,self.lock,"b"*40,1)
         self.assertEqual(len(records),16)
+        for path in ("app/SnellExtension/NativeMaintenance.php","app/Http/Routes/V2/AdminRoute.php","database/migrations/2026_12_14_000030_add_xse_machine_token.php"):
+            backend["files"][path]={"before":None,"after":{"sha256":"b"*64}}
+        self.ev["backend"]["file_count"]=12
+        target.write_text(json.dumps(backend))
+        (self.dir/"candidate-evidence.json").write_text(json.dumps(self.ev));self.sums()
+        _,records=m.verify_bundle(self.dir,self.lock,"b"*40,1)
+        self.assertEqual(len(records),19)
+        backend["files"]["database/migrations/unreviewed.php"]=backend["files"].pop("database/migrations/2026_12_14_000030_add_xse_machine_token.php")
+        target.write_text(json.dumps(backend));self.sums()
+        with self.assertRaisesRegex(ValueError,"backend file count"):
+            m.verify_bundle(self.dir,self.lock,"b"*40,1)
         backend["source_revision"]="0"*40;target.write_text(json.dumps(backend));self.sums()
         with self.assertRaisesRegex(ValueError,"backend identity"):
             m.verify_bundle(self.dir,self.lock,"b"*40,1)

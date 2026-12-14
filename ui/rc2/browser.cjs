@@ -18,7 +18,9 @@ const nodes=[
     {node_id:54,name:'historical-draft',native_machine_id:null,scope_id:7,host:'draft.example.invalid',port:43312,version:5,mode:'default',rate:'1.00',group_ids:[3],state:'draft',network_mode:false,published:false,publication_enabled:false,revision:2,last_snapshot_at:0,traffic_upload:'9007199254740993',traffic_download:'7',usage_baseline_upload:'3',usage_baseline_download:'2',transfer_enable:'9223372036854775807',runtime:null},
     {node_id:55,name:'historical-retired',native_machine_id:null,scope_id:8,host:'retired.example.invalid',port:43313,version:6,mode:'unshaped',rate:'1.00',group_ids:[3],state:'retired',network_mode:false,published:false,publication_enabled:false,revision:3,last_snapshot_at:0,traffic_upload:'0',traffic_download:'0',usage_baseline_upload:'0',usage_baseline_download:'0',transfer_enable:'0',runtime:null}
 ];
-const state={machine_id:14,machine_active:true,native_last_seen_at:now,snell_enabled:true,admission_available:true,scope_id:3,snell_last_seen_at:now,snell_runtime_status:'online',maintenance:null,nodes:[{id:53,name:nodes[0].name}]};
+machines[0].last_seen_at=null;machines[0].load_status=null;
+Object.assign(nodes[0],{native_machine_active:true,machine_admission_enabled:true,snell_runtime_status:'online'});
+const state={machine_id:14,machine_active:true,native_last_seen_at:0,snell_enabled:true,admission_available:true,credential_available:true,credential_storage_ready:true,scope_id:3,snell_last_seen_at:now,snell_runtime_status:'online',maintenance:null,nodes:[{id:53,name:nodes[0].name}]};
 const syntheticSnellToken='c'.repeat(64);
 const catalog=[
     {...state,snell_nodes_count:1,snell_load:{cpu_basis_points:2300,mem_used:100,mem_total:1000,disk_used:200,disk_total:1000,observed_at:now,cache_ttl:1800}},
@@ -63,6 +65,7 @@ function html(){
         '<script type="module" src="/assets/admin/'+(enabled?'assets/'+patched:entry.file)+'"></script></head><body><div id="root"></div>'+view+'</body></html>';
 }
 const calls=[];
+let credentialMode='valid',releaseCredential;
 async function main(){
     const browser=await chromium.launch({headless:true});
     const page=await browser.newPage({viewport:{width:1440,height:1000}});
@@ -73,6 +76,7 @@ async function main(){
             localStorage.setItem('XBOARD_ACCESS_TOKEN',JSON.stringify({value:token,expire:Date.now()+3600000}));
             localStorage.setItem('i18nextLng','zh-CN');
             localStorage.setItem('vite-ui-theme','light');
+            Object.defineProperty(navigator,'clipboard',{value:{writeText:async value=>{window.syntheticCopy=value}}});
         },{token});
         await page.route('**/*',async route=>{
             const req=route.request(),u=new URL(req.url());
@@ -92,6 +96,12 @@ async function main(){
             if(req.method()!=='GET'){
                 const body=req.postDataJSON();
                 writes.push({p,body});
+                if(p===admin+'/snell/product/machine/credential'){
+                    assert.equal(req.method(),'POST');assert.deepEqual(body,{machine_id:14,scope_id:3});
+                    if(credentialMode==='different')return json({...body,scope_id:33,snell_enabled:true,token:syntheticSnellToken});
+                    if(credentialMode==='delayed')await new Promise(resolve=>{releaseCredential=resolve});
+                    return json({...body,snell_enabled:true,token:syntheticSnellToken});
+                }
                 if(p.includes('/server/manage')||p.includes('/snell/product/create')||p.includes('/snell/product/edit')||p.includes('/snell/product/metadata')||p.includes('/snell/product/transport/draft'))nodeWrites.push({p,body});
                 if(p.includes('/snell/product/state')||p.includes('/snell/product/copy')||p.includes('/snell/product/usage/reset')||p.includes('/snell/product/metadata')||p.includes('/snell/product/publication'))actionWrites.push({p,body});
                 if(req.method()==='POST'&&p===admin+'/snell/product/create'){
@@ -158,6 +168,7 @@ async function main(){
             if(p===admin+'/server/group/fetch')return ok([{id:3,name:'UAT'}]);
             if(p===admin+'/snell/product/machine/status')return json({...state,snell_load:catalog[0].snell_load,nodes:nodes.filter(n=>n.scope_id===3&&n.state!=='retired').map(n=>({id:n.node_id,name:n.name,revision:n.revision,activated:n.state==='enabled',runtime:n.runtime}))});
             if(p===admin+'/snell/product/machine/catalog')return json({items:catalog,next_after:null});
+            if(p===admin+'/snell/product/machine/history')return json({machine_id:14,range_hours:Number(u.searchParams.get('range_hours')),samples:[{...catalog[0].snell_load,recorded_at:now}]});
             if(p===admin+'/snell/native/monthly')return json({upload:123,download:456});
             if(p===admin+'/snell/native/reconciliation/pending')return json([]);
             if(p===admin+'/server/machine/fetch')return ok(machines);
@@ -175,6 +186,7 @@ async function main(){
         assert.equal(await page.locator('#xse-product-open').count(),0,'RC2 must not render the legacy launcher');
         const machineRow=page.getByRole('row').filter({hasText:'SG-server-01'});
         await machineRow.getByText('3',{exact:true}).first().waitFor({timeout:30000});
+        assert.match(await machineRow.innerText(),/在线/);assert.match(await machineRow.innerText(),/23%/);
         assert.equal(await page.getByRole('button',{name:'Snell 扩展部署',exact:true}).count(),0);
         const nativeAdd=page.locator('[data-xse-native-machine-add="true"]');
         await nativeAdd.click();
@@ -267,6 +279,7 @@ async function main(){
         const serverHost=page.locator('#xse-rc2-native-server-host');
         const snellRow=serverHost.getByRole('row').filter({hasText:'SG-server-01'});
         await snellRow.getByText('1',{exact:true}).first().waitFor({timeout:30000});
+        assert.match(await snellRow.innerText(),/在线/);
         await serverHost.getByRole('row').filter({hasText:'snell-zero-fixture'}).getByText('0',{exact:true}).first().waitFor();
         assert.equal(await serverHost.getByText('ordinary-only-fixture',{exact:true}).count(),0);
         assert.equal(await serverHost.getByText('plain-native-ci',{exact:true}).count(),0);
@@ -324,12 +337,13 @@ async function main(){
         assert.equal(calls.filter(c=>c.p===admin+'/server/manage/getNodes').length,nativeNodeReadsBefore,'Snell list must not fall back to native node inventory');
         assert.equal(await nodeHost.getByRole('button',{name:/删除|重置流量|停用/}).count(),0,'managed actions must never expose native write labels');
         const actionRow=nodeHost.getByRole('row').filter({hasText:'sg-snell-02'});
+        assert.match(await actionRow.innerText(),/服务器在线/);
         const waitPublicationStatus=async(rowText,label)=>page.waitForFunction(({rowText,label})=>{
             const row=[...document.querySelectorAll('#xse-rc2-native-node-host tr')].find(item=>item.textContent?.includes(rowText));
             return row?.querySelector('[data-xse-publication-status="true"]')?.textContent?.trim()===label;
         },{rowText,label});
         const nameCell=actionRow.getByText('sg-snell-02',{exact:true}).locator('xpath=ancestor::td[1]');
-        assert.equal(await nameCell.locator('[data-xse-snell-version-label]').count(),0,'protocol badge belongs in the resource card');
+        assert.equal(await nameCell.locator('[data-xse-snell-version-label]').innerText(),'Snell v6','protocol badge must remain beside the node name');
         assert.equal(await nameCell.locator('[data-xse-stls-label]').count(),0,'STLS badge belongs in the resource card');
         assert.equal(await nameCell.getByText(/运行状态/).count(),0,'runtime text belongs in the resource card');
         const nameLayout=await nameCell.locator('[data-xse-node-name]').evaluate(e=>{
@@ -544,8 +558,46 @@ async function main(){
         assert.equal(await page.locator('body > #xse-product-dialog').count(),1,'retained extension shell must survive route unmount');
         await page.goto(origin+'/admin#/server/machine?machine_id=14');
         await page.locator('.xse2-card').getByText('承载 Snell 节点').waitFor({timeout:30000});
+        const install=page.locator('[data-xse-snell-install]');
+        await install.getByText('安装 xboard-node-snell').waitFor();
+        assert.match(await page.locator('.xse2-card').innerText(),/xboard-node 心跳\s*从未上报.*xboard-node-snell 心跳\s*在线/s);
+        await page.getByText(/负载与趋势来自 xboard-node-snell/).waitFor();
+        assert.ok(calls.some(c=>c.p.endsWith('/machine/history')&&c.query.includes('range_hours=6')));
+        assert.ok(!calls.some(c=>c.p.endsWith('/machine/credential')));
+        const revealButton=install.getByRole('button',{name:'查看 Snell Token',exact:true});
+        await revealButton.click();
+        await install.getByText('复制 Snell Token').click();
+        assert.equal(await page.evaluate(()=>window.syntheticCopy),syntheticSnellToken);
+        await install.getByText('复制 Snell 安装命令').click();
+        const copied=await page.evaluate(()=>window.syntheticCopy);
+        assert.ok(copied.includes(syntheticSnellToken)&&copied.includes('install-snell')&&copied.includes('--scope-id 3 --machine-id 14'));
+        assert.equal(await page.evaluate(t=>JSON.stringify([localStorage,sessionStorage]).includes(t),syntheticSnellToken),false);
+        await install.getByText('隐藏 Snell Token').click();
+        assert.equal((await install.innerText()).includes(syntheticSnellToken),false);
+        await revealButton.click();
+        await install.getByText('复制 Snell 安装命令').waitFor();
+        await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+        await revealButton.waitFor();
+        assert.equal((await install.innerText()).includes(syntheticSnellToken),false);
+        credentialMode='different';
+        await revealButton.click();
+        await install.getByRole('alert').waitFor();
+        assert.equal((await install.innerText()).includes(syntheticSnellToken),false);
+        credentialMode='delayed';
+        const queued=page.waitForRequest(req=>req.url().endsWith('/machine/credential'));
+        await revealButton.click();await queued;
+        await install.getByText('取消读取').click();
+        releaseCredential();await revealButton.waitFor();
+        assert.equal((await install.innerText()).includes(syntheticSnellToken),false);
+        credentialMode='valid';
+        await page.setViewportSize({width:390,height:844});
+        await revealButton.click();
+        await install.getByText('复制 Snell 安装命令').waitFor();
+        assert.ok(await install.evaluate(e=>e.scrollWidth<=e.clientWidth+1),'mobile credential must wrap within the card');
+        await page.setViewportSize({width:1440,height:1000});
         await page.locator('.xse2-card').getByRole('button',{name:'Snell 节点管理'}).click();
         await page.waitForURL(/\/server\/snell\?tab=nodes&machine=14/);
+        assert.equal(await install.count(),0);
         await page.locator('#xse-product-content').waitFor({state:'visible'});
         assert.match(page.url(),/\/server\/snell\?tab=nodes&machine=14/);
         assert.match(await page.locator('#xse-product-context-note').innerText(),/节点列表已按此服务器筛选.*服务器列表仍展示全部已启用 Snell 的服务器/s);

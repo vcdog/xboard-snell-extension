@@ -85,7 +85,11 @@ class BackendOverlay(unittest.TestCase):
         self.assertEqual((self.root/self.files[0]).read_bytes(),self.old)
     def test_checked_in_manifest_is_restricted_and_fingerprints_well_formed(self):
         actual=m.manifest(ROOT/'deploy/xboard-test/node-actions-overlay.lock.json')
-        self.assertEqual(len(actual['files']),9)
-        self.assertEqual(sum(e['before_sha256'] is None for e in actual['files'].values()),2)
+        self.assertEqual(len(actual['files']),12)
+        self.assertEqual(sum(e['before_sha256'] is None for e in actual['files'].values()),3)
+        self.assertIn('database/migrations/2026_12_14_000030_add_xse_machine_token.php',actual['files'])
+        edit,=actual['files']['app/Http/Routes/V2/AdminRoute.php']['edits']
+        self.assertEqual(edit['replacement'].count('/machine/credential'),1)
+        self.assertTrue(edit['replacement'].startswith(edit['anchor']))
 
 if __name__=='__main__':unittest.main()

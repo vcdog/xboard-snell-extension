@@ -66,10 +66,26 @@ function XseRc2NodeCounts(rows){
     return counts;
 }
 function XseRc2NodeStateOptions(){return [{value:"draft",label:"草稿"},{value:"enabled",label:"启用"},{value:"stopped",label:"停止"},{value:"retired",label:"已删除"}]}
+function XseRc2DeploymentStatus(node,failed){
+    if(failed)return "unknown";
+    if(node.native_machine_active===false||node.machine_admission_enabled===false||
+        node.snell_runtime_status==="credential_disabled")return "inactive";
+    return ["online","offline","never_seen"].includes(node.snell_runtime_status)?node.snell_runtime_status:"unknown";
+}
+function XseRc2Deployment({node,t,failed}){
+    const machine=node.machine;
+    if(node.machine_id==null)return Q.jsx(G5t,{node,machine:null,t});
+    const status=XseRc2DeploymentStatus(node,failed);
+    const name=machine?.name||"SID:"+node.machine_id;
+    if(status==="unknown"||status==="never_seen")return Q.jsxs("div",{className:"flex items-center gap-1.5 text-xs",children:[
+        Q.jsx("span",{children:name}),Q.jsx(nKt,{variant:"outline",children:status==="never_seen"?"从未上报":"状态未知"})]});
+    return Q.jsx(G5t,{node,machine:{name,xseSnellStatus:status},t});
+}
 function XseRc2NodeColumns(refetch,t,machines,inventoryFailed=false){
     const base=Z5t(refetch,t,machines).filter(column=>column.id!=="select"&&column.id!=="actions");
     const cols=base.map(column=>{
         const key=column.id??column.accessorKey;
+        if(key==="machine")return {...column,cell:({row})=>Q.jsx(XseRc2Deployment,{node:row.original,t,failed:inventoryFailed})};
         if(key==="show")return {...column,cell:({row})=>Q.jsx(XseRc2NodeVisibility,{node:row.original,refetch,inventoryFailed}),size:50};
         if(key==="name")return {...column,cell:({row})=>Q.jsxs("div",{className:"flex items-center gap-2.5 outline-none","data-xse-node-name":"true",children:[Q.jsx(XseRc2NodeResourceIndicator,{node:row.original,inventoryFailed}),Q.jsx("span",{className:"cursor-default whitespace-nowrap text-left font-medium transition-colors hover:text-primary",children:row.original.name}),Q.jsx(nKt,{variant:"outline",className:"shrink-0 px-1.5 py-0 text-[10px] font-medium",style:{borderColor:sqt.snell,color:sqt.snell},"data-xse-snell-version-label":"true",children:"Snell v"+row.original.version})]})};
         if(key==="online")return {...column,cell:({row})=>Q.jsx("span",{className:"font-mono",children:row.original.online})};

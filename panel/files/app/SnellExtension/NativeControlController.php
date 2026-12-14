@@ -73,7 +73,7 @@ final class NativeControlController
                 abort_unless($machine&&$machine->is_active,409,'Native Machine unavailable');
                 abort_if(DB::table('xse_native_scopes')->where('native_machine_id',$machineId)->exists(),409,'Native Machine already bound');
             }
-            $row=$v+['token_hash'=>hash('sha256',$token)];
+            $row=$v+($machineId===null?['token_hash'=>hash('sha256',$token)]:NativeMachineAdmin::credentialFields($token));
             // A bound Machine must heartbeat before its first logical Snell node is added.
             if($machineId!==null)$row['enabled']=true;
             return DB::table('xse_native_scopes')->insertGetId($row);
@@ -250,7 +250,8 @@ final class NativeControlController
                 $nodes=NativeProductMachine::inventory($s,$nodes,$lab,$network,$networkShadow);
             }
             // Machine mode polls inventory even before child nodes exist.
-            DB::table('xse_native_scopes')->where('id',$s->id)->update(['last_seen'=>time()]);
+            $copy=NativeMachineAdmin::recoverCredential($s,$r->bearerToken());
+            DB::table('xse_native_scopes')->where('id',$s->id)->update(['last_seen'=>time()]+$copy);
             return self::reply(['scope_id'=>(int)$s->id,'kind'=>$s->kind,'nodes'=>$nodes]+
                 (NativeProductMachine::id($s)!==null?['native_machine_id'=>NativeProductMachine::id($s)]:[])+($lab!==null?['transport_contract'=>1]:($networkShadow!==null?['transport_contract'=>2]:[]))+($network?['network_contract'=>1]:[]));
         });
