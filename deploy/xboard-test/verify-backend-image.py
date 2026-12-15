@@ -9,7 +9,8 @@ import sys
 
 journal=json.loads(Path(sys.argv[1]).read_text());revision,cid,work=sys.argv[2:]
 assert journal['schema']==1 and journal['profile']=='rc2-node-actions-v1' and journal['state']=='applied'
-assert journal['source_revision']==revision and len(journal['files'])==16
+assert journal['source_revision']==revision and len(journal['files'])==17
+assert 'app/SnellExtension/NativeWatchSettings.php' in journal['files']
 assert {'app/SnellExtension/NativeWatchPresence.php','app/SnellExtension/NativeWatchWorker.php',
         'app/SnellExtension/Format.php','app/SnellExtension/NativeNetworkSubscription.php',
         'app/SnellExtension/NativeMaintenance.php','app/Http/Routes/V2/AdminRoute.php',
@@ -24,4 +25,4 @@ for i,(rel,record) in enumerate(journal['files'].items()):
     dst=Path(work)/('backend-output-%d'%i)
     subprocess.run(['docker','cp',cid+':/www/'+rel,str(dst)],check=True,stdout=subprocess.DEVNULL)
     assert hashlib.sha256(dst.read_bytes()).hexdigest()==record['after']['sha256'],rel
-print('PASS all 16 backend delta outputs verified in image')
+print('PASS all 17 backend delta outputs verified in image')

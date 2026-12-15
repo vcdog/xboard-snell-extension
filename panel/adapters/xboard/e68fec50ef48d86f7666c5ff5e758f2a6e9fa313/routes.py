@@ -11,6 +11,8 @@ def apply(patch):
             $router->post('/snell/product/machine/capability', [\\App\\SnellExtension\\NativeMachineAdmin::class, 'capability']);
             $router->post('/snell/product/machine/bootstrap-token', [\\App\\SnellExtension\\NativeMachineAdmin::class, 'rotateBootstrapToken']);
             $router->post('/snell/product/machine/credential', [\\App\\SnellExtension\\NativeMachineAdmin::class, 'credential']);
+            $router->get('/snell/product/watch', [\\App\\SnellExtension\\NativeWatchSettings::class, 'settings']);
+            $router->post('/snell/product/watch', [\\App\\SnellExtension\\NativeWatchSettings::class, 'settings']);
             $router->post('/snell/product/maintenance/begin', [\\App\\SnellExtension\\NativeMaintenance::class, 'begin']);
             $router->get('/snell/product/maintenance/status', [\\App\\SnellExtension\\NativeMaintenance::class, 'status']);
             $router->post('/snell/product/maintenance/finish', [\\App\\SnellExtension\\NativeMaintenance::class, 'finish']);

@@ -28,7 +28,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
-def call(route, token, data=None, expected=200):
+def call(route, token, data=None, expected=200, watch=None):
     req = urllib.request.Request(BASE+route, headers={"Authorization":"Bearer "+token,
         "Accept":"application/json", "Content-Type":"application/json"},
         data=None if data is None else json.dumps(data).encode())
@@ -38,6 +38,8 @@ def call(route, token, data=None, expected=200):
         res = e
     with res:
         body = res.read(524289)
+        if watch is not None:
+            assert res.headers.get_all("X-Snell-Watch")==[watch], "unexpected Watch discovery policy"
         if route.endswith("/machine/credential") and res.status == 200:
             assert "no-store" in res.headers.get("Cache-Control","") and "private" in res.headers.get("Cache-Control","")
         if res.status != expected:
@@ -223,6 +225,36 @@ node("/runtime/report",v2)
 check(next(s for s in admin("/snell/product/context?kind=scope")["items"] if s["id"]==sid)["last_seen"]==before_runtime,"telemetry does not renew Scope heartbeat")
 subprocess.run(["php","panel/tests/native_http_fixture.php","verify-runtime","upstream-panel",str(path)],
     env=dict(os.environ,XSE_RUNTIME_TEST_NODE_ID=str(a)),check=True)
+
+# Change policy while a real Workerman socket is active. The same scoped
+# HTTPS client must still receive its normal billing snapshot in both modes.
+watch_path="/snell/product/watch"
+call(ADMIN+watch_path,fixture["ordinary_token"],{"enabled":False},403)
+admin(watch_path,{"enabled":"false"},422)
+admin(watch_path,{"enabled":False,"server_ws_enable":True},422)
+def discovery(expected):
+    data=call(NODE+"/snapshot",token,{"node_id":a,"nonce":secrets.token_hex(16),"billing":True},watch=expected)
+    check(data["node_id"]==a and data["scope_id"]==sid and "watch" not in data,
+          "Watch discovery preserves authenticated snapshot schema")
+check(admin(watch_path)["worker_ready"],"Watch worker advertised its heartbeat")
+discovery("1")
+sock,reader=ws_open("node_id="+str(a))
+try:
+    check(ws_read(reader)["event"]=="ready","Watch active before disable")
+    check(not admin(watch_path,{"enabled":False})["enabled"],"admin disabled Snell Watch")
+    deadline=time.monotonic()+4
+    while ws_read(reader) is not None:
+        if time.monotonic()>deadline:raise AssertionError("disabled socket remained open")
+    check(not communication()["watch_enabled"],"machine reflects disabled Watch")
+    discovery("0")
+finally:
+    reader.close();sock.close()
+    check(admin(watch_path,{"enabled":True})["enabled"],"re-enable without restarting worker")
+discovery("1")
+sock,reader=ws_open("node_id="+str(a))
+try:
+    check(ws_read(reader)["event"]=="ready","re-enabled Watch accepts same scoped node")
+finally:reader.close();sock.close()
 sort_path="/snell/product/sort"
 native_rows=admin("/server/manage/getNodes")["data"]
 ext_rows=admin("/snell/product/index?limit=100")["nodes"]

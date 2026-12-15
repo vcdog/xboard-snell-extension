@@ -127,6 +127,13 @@
       ],
       "state": "active",
       "file": "013-machine-detail/patch.json"
+    },
+    {
+      "id": "014",
+      "name": "watch-settings",
+      "requires": ["013"],
+      "state": "active",
+      "file": "014-watch-settings/patch.json"
     }
   ]
 }

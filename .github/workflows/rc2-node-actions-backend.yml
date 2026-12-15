@@ -1,7 +1,7 @@
 name: Snell RC2 node actions backend HTTP
 on:
   push:
-    branches: ["feature/snell-m69-r5-rc2-ui"]
+    branches: ["feature/snell-m69-r5-rc2-ui", "feature/snell-rc2-v45-obfs-uat"]
   workflow_dispatch:
 permissions:
   contents: read

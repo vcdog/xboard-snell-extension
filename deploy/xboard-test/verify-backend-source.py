@@ -13,6 +13,12 @@ adapter='panel/adapters/xboard/e68fec50ef48d86f7666c5ff5e758f2a6e9fa313/servers.
 routes=adapter.replace('servers.py','routes.py')
 allowed={'panel/files/'+rel for rel,entry in config['files'].items() if entry['kind']=='copy'}
 allowed.update({adapter,routes})
+installer='panel/apply.py'
+before=git('show',base+':'+installer)
+line=b"        path=str(file.relative_to(BASE/'files'))\n"
+assert before.count(line)==1
+assert git('show',revision+':'+installer)==before.replace(line,b"        path=file.relative_to(BASE/'files').as_posix()\n",1)
+allowed.add(installer)
 changed=set(git('diff','--name-only',base,revision,'--','panel','deploy/xboard-test/Dockerfile').decode().splitlines())
 assert all(path in allowed or path.startswith('panel/tests/') for path in changed),'unreviewed runtime panel change'
 old=git('show',base+':'+adapter)

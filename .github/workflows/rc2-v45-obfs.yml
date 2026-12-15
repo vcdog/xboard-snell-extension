@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 25
     env:
       CORE: fc0e998fb572a1ff158d955ac5092824fcb8e2cd
-      NODE: 063872bcdece7779f74b445ad89d48e1985f134b
+      NODE: 6a947e37a570fdb7f0b6016800fb7e18f3da5307
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -24,6 +24,9 @@ jobs:
             php -l "panel/files/app/SnellExtension/$f.php"
           done
           php panel/tests/format_test.php
+          php panel/tests/watch_settings_test.php
+          php panel/tests/watch_presence_test.php
+          node --test ui/patches/006-node-list/test_list.cjs
           node ui/patches/005-node-form/test_contract.cjs
           node ui/patches/005-node-form/test_form.cjs
           python3 tests/test_rc2_backend_overlay.py
@@ -54,3 +57,5 @@ jobs:
           go mod edit -replace="github.com/sagernet/sing-snell=$root/.snell-compat/sing-snell"
           go mod edit -replace="github.com/sagernet/sing-shadowtls=$root/.snell-compat/sing-shadowtls"
           go test -mod=mod -tags=xboard_snell_preview -v -count=1 -timeout=130s -run '^(TestManagedV45ObfsProjection|TestSnellPreviewNodeTraffic)$' ./internal/snell ./internal/kernel/singbox
+          go test -mod=mod -tags=xboard_snell_preview -v -count=1 -timeout=130s -run '^(TestWatch|TestM53Watch|TestRuntimeWatch)' ./internal/snell
+          go test -mod=mod -tags=xboard_snell_preview -count=1 -timeout=130s ./internal/snellconfig ./internal/snellctl ./cmd/xboard-node-snell

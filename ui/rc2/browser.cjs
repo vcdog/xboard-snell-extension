@@ -33,7 +33,7 @@ const nodeWrites=[];
 const actionWrites=[];
 const nativeNodes=[{id:101,type:'vless',name:'native-node-ci',rate:'1.00',group_ids:['3'],host:'native.example.invalid',port:443,server_port:443,parent_id:'0',route_ids:[],custom_outbounds:[],custom_routes:[],protocol_settings:{},machine_id:14,show:true,enabled:true,transfer_enable:0,rate_time_enable:false,rate_time_ranges:[],tags:[]}];
 let snellCreated=null;
-let rejectNodeInventory=false;
+let rejectNodeInventory=false,v45Enabled=false;
 let rejectPublication=false;
 function enableFixture(id){
     const item=catalog.find(row=>row.machine_id===id);
@@ -48,6 +48,7 @@ assert.ok(patched);
 const manifest=JSON.parse(fs.readFileSync(path.join(root,'public/assets/admin/manifest.json'),'utf8'));
 const locales=fs.readdirSync(path.join(root,'public/assets/admin/locales')).filter(x=>x.endsWith('.js'));
 let enabled=true;
+let watchEnabled=false,workerReady=true;
 function html(){
     const view=fs.readFileSync(path.join(root,'resources/views/snell-extension',enabled?'rc2.blade.php':'product.blade.php'),'utf8')
         .replace(/\{\{--[\s\S]*?--\}\}/g,'')
@@ -93,6 +94,15 @@ async function main(){
             if(req.headers().authorization!==token)return route.fulfill({status:401,json:{message:'unauthorized'}});
             const ok=data=>route.fulfill({json:{status:'success',data}});
             const json=data=>route.fulfill({json:data});
+            if(p===admin+'/config/fetch')return ok({server:{server_ws_enable:false,server_ws_url:""}});
+            if(p===admin+'/snell/product/watch'){
+                if(req.method()==='POST'){
+                    const body=req.postDataJSON();
+                    assert.deepEqual(body,{enabled:!watchEnabled});
+                    writes.push({p,body});watchEnabled=body.enabled;
+                }
+                return json({available:true,enabled:watchEnabled,worker_ready:workerReady,connected_nodes:workerReady?0:null});
+            }
             if(req.method()!=='GET'){
                 const body=req.postDataJSON();
                 writes.push({p,body});
@@ -161,7 +171,7 @@ async function main(){
             }
             if(p===admin+'/snell/product/context'){
                 const kind=u.searchParams.get('kind');
-                return json({items:kind==='group'?[{id:3,name:'UAT'}]:kind==='machine'?machines:scopes,next_after:null});
+                return json({items:kind==='group'?[{id:3,name:'UAT'}]:kind==='machine'?machines:scopes,next_after:null,v45_obfs:v45Enabled});
             }
             if(p===admin+'/snell/product/index')return rejectNodeInventory?route.fulfill({status:503,json:{message:'synthetic inventory failure'}}):json({nodes,next_after:null});
             if(p===admin+'/server/manage/getNodes')return ok(nativeNodes);
@@ -252,6 +262,7 @@ async function main(){
         assert.equal(await page.getByRole('option',{name:'V5',exact:true}).count(),1);
         assert.equal(await page.getByRole('option',{name:'V6',exact:true}).count(),1);
         assert.equal(await page.getByRole('option',{name:'V4',exact:true}).count(),0);
+        assert.equal(await page.getByRole('option',{name:'V4（未启用）',exact:true}).isDisabled(),true);
         await page.getByRole('option',{name:'V6',exact:true}).click();
         const machineSelect=nodeForm.locator('[data-xse-node-machine-select="true"]');
         await machineSelect.waitFor();
@@ -661,6 +672,41 @@ async function main(){
             fs.mkdirSync(process.env.XSE_UI_SCREENSHOT_DIR,{recursive:true});
             await page.screenshot({path:path.join(process.env.XSE_UI_SCREENSHOT_DIR,'rc2-dark-mobile.png')});
         }
+        await page.goto(origin+'/admin#/config/system/server');
+        const watch=page.getByRole('switch',{name:'Snell WSS 实时通知'});
+        await page.getByText('已关闭，节点使用 HTTPS 轮询',{exact:true}).waitFor({timeout:8000});
+        const native=page.getByRole('switch').filter({hasNotText:/Snell/}).first();
+        assert.notEqual(await native.getAttribute('id'),'xse-watch-switch');
+        const beforeWatch=writes.length;
+        await watch.click();
+        await page.getByText('已开启，等待节点连接',{exact:true}).waitFor({timeout:5000});
+        assert.equal(await native.getAttribute('aria-checked'),'false');
+        await page.reload();
+        await page.getByText('已开启，等待节点连接',{exact:true}).waitFor({timeout:5000});
+        assert.equal(await watch.isChecked(),true);
+        await watch.click();
+        await page.getByText('已关闭，节点使用 HTTPS 轮询',{exact:true}).waitFor({timeout:5000});
+        workerReady=false;await page.reload();
+        await page.getByText('Watch 服务未就绪，节点使用 HTTPS 轮询',{exact:true}).waitFor({timeout:5000});
+        assert.equal(await watch.isDisabled(),true);
+        assert.deepEqual(writes.slice(beforeWatch).map(w=>w.p),Array(2).fill(admin+'/snell/product/watch'));
+        console.log('PASS isolated Snell WSS toggle, persistence and unavailable worker');
+        // Check the actual add-node selector with the managed-network gate on.
+        v45Enabled=true;
+        await page.setViewportSize({width:1440,height:1000});
+        await page.goto(origin+'/admin#/server/manage');
+        await page.getByRole('button',{name:/add node|新增节点|添加节点/i}).first().click();
+        await nodeForm.locator('[data-xse-node-protocol="true"]').click();
+        await page.getByRole('option',{name:'Snell',exact:true}).click();
+        const versionSelect=nodeForm.locator('[data-xse-snell-version="true"]');
+        await versionSelect.click();
+        const v4Option=page.getByRole('option',{name:'V4',exact:true});
+        await v4Option.waitFor({state:'visible',timeout:8000});
+        assert.equal(await v4Option.isEnabled(),true);
+        await v4Option.click();
+        assert.equal(await versionSelect.innerText(),'V4');
+        await nodeForm.getByText('HTTP 混淆',{exact:true}).waitFor({state:'visible',timeout:5000});
+        console.log('PASS enabled Snell V4 selection and HTTP obfs in add-node form');
         const writesBeforeRc1=writes.length;
         enabled=false;await page.setViewportSize({width:1440,height:1000});
         await page.goto(origin+'/admin?rc1=1#/server/machine');

@@ -8,6 +8,7 @@ test:
 	php panel/tests/r5_subscription_test.php
 	php panel/tests/node_traffic_period_test.php
 	php panel/tests/watch_presence_test.php
+	php panel/tests/watch_settings_test.php
 	python3 tests/test_patch.py
 	python3 tests/test_upstream_watch.py
 	python3 tests/test_m6_release_gate.py

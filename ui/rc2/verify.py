@@ -53,7 +53,9 @@ def main():
     menu='{id:"route-management",title:"nav:routeManagement",label:"",href:"/server/route",icon:Q.jsx(mf,{size:18})}'
     route='{path:"machine",lazy:async()=>({Component:(await xp(async()=>{const{default:e}=await Promise.resolve().then(()=>B3t);return{default:e}},void 0,import.meta.url)).default})}'
     expected=raw.replace(menu,menu+',{id:"snell-extension",title:"",rawTitle:"Snell 扩展",label:"",href:"/server/snell",icon:Q.jsx(_f,{size:18})}',1).replace(route,route+',{path:"snell",Component:XseRc2Page}',1)
-    assert REGISTRY.plan()==['001','002','012','003','013','004','005','006','007','008','009','010','011']
+    assert REGISTRY.plan()==['001','002','012','003','013','004','005','006','007','008','009','010','011','014']
+    assert REGISTRY.plan(['014'])==['001','012','003','013','014']
+    assert raw.count('name:"server_ws_enable"')==1
     assert REGISTRY.plan(['004'])==['001','002','012','003','013','004']
     assert REGISTRY.plan(['005'])==['001','012','003','005']
     assert REGISTRY.plan(['006'])==['001','002','012','003','013','004','005','006']
@@ -117,6 +119,8 @@ def main():
     assert 'snell_enabled:true' in result[bundle_rel]
     assert result[bundle_rel].count('path:"snell",Component:XseRc2Page')==1
     assert result[bundle_rel].count('Q.jsx(XseRc2MachineCard,')==1
+    assert result[bundle_rel].count('Q.jsx(XseRc2WatchSettings,')==1
+    assert result[bundle_rel].count('name:"server_ws_enable"')==1
     assert 'function n3t(' in result[bundle_rel] and 'function F3t(' in result[bundle_rel]
     assert 'function XseRc2NodeSubmit(' in result[bundle_rel] and 'type:"snell"' in result[bundle_rel]
     assert 'function X5t({snellOnly:xseOnly=false}={})' in result[bundle_rel]

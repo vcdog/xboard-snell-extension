@@ -16,7 +16,7 @@ namespace Illuminate\Support\Facades {
 }
 namespace App\SnellExtension {
     use Illuminate\Support\Facades\Cache;
-    final class NativeWatchState { public static function enabled(): bool {return true;} }
+    final class NativeWatchSettings { public static function enabled(): bool {return true;} }
     final class NativeRuntimeTelemetry { public static function interval(): int {return 60;} }
     require __DIR__.'/../files/app/SnellExtension/NativeWatchPresence.php';
     $s=(object)['id'=>4,'runtime_generation'=>3,'last_seen'=>time()-23];

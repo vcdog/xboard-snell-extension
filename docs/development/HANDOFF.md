@@ -1,7 +1,7 @@
 # 新会话开发交接入口
 
 项目：vcdog/xboard-snell-extension  
-分支：feature/snell-m69-r5-rc2-ui
+当前面板分支 `feature/snell-rc2-v45-obfs-uat`
 
 ## 恢复上下文（只读必要信息）
 1. 读取本文件、[DEVELOPMENT_STATUS](DEVELOPMENT_STATUS.md)；检查远程分支 HEAD 和对应 CI。
@@ -9,6 +9,24 @@
 3. 只获取当前补丁、相关函数、测试和必要后端契约。不要完整输出 bundle、重复全部 CI 日志或加载全量历史会话。失败日志优先提取失败步骤、错误、最小相关上下文。
 
 ## 当前交接
+
+### 2026-12-15 · 测试面板开启 Snell V4 草稿
+
+在下方 WSS 部署的六个 Compose 文件之后追加同目录的 `compose.v45-drafts.yaml`。唯一变化为测试面板 `XSE_NATIVE_V45_OBFS=true`。保留这层配置才能在重新部署后继续选择 V4。仅回退 V4 时去掉此层并保留 WSS 镜像层。回退 WSS 镜像时应同时去掉这两层。
+
+已在真实测试后台「节点管理 → 添加节点 → 协议类型 Snell → Snell 版本」核对 V4、V5、V6，选中 V4 后显示 HTTP 混淆，未提交节点。原有 nod8 已恢复 WSS 和 HTTPS 通信。新增的 Chromium 回归用例同时覆盖开关关闭和开启。保持 `XSE_NATIVE_V45_OBFS_SUBSCRIPTIONS` 关闭，真实客户端和订阅验收见 [V4/V5 测试计划](RC2-V45-HTTP-OBFS.md)。
+
+### 2026-12-15 · 独立 Snell WSS 和节点自动发现
+
+面板基于 `8f70e1c`，Node 的 `feature/snell-rc2-v45-obfs-node` 已通过 `09b190d` 合入 HTTP/1.1 Upgrade 修复 `1e00231`，核心沿用 `fc0e998`。本次新增的自动发现和开关代码来自本地工作区，尚未提交或推送。测试镜像标签 `watch-auto-c99293e6fadf` 和节点版本 `8cda0548a4e0` 分别是构建清单和工作区源码指纹，不能作为 Git 提交检出。
+
+测试后台「系统管理 → 系统配置 → 节点配置」显示两个独立开关。已登录 Chrome 实测关闭后提示 HTTPS 轮询，再开启后恢复 1 个节点。原生 WS 保持关闭，未登录 GET 和 POST 均返回 403。外网后台脚本 SHA-256 与测试镜像内一致，前缀为 `1501056d4bbc`。
+
+真实 nod8 分别用省略 `watch`、保留原有 `watch: true` 跑通关闭、HTTPS 持续更新、重连和 WSS 状态上报。两轮空 `sync.config` 通知后，分别在 516 ms 和 522 ms 观察到 HTTPS 心跳更新，采样间隔为 500 ms。节点原配置已按字节恢复，开关切换期间无需重启，原生节点进程未变。未做真实用户变更、扣费测试或生产部署。
+
+测试 Compose 在原有五个文件之后追加 `.xse-uat-staging/watch-panel-c99293e6fadf/compose.watch-auto.yaml`，仅更换 xboard 镜像。回滚时核对当前 Compose 链，保留原有跳过迁移的启动脚本，去掉最后一层并恢复上一版 `df8117c` 测试镜像。nod8 原二进制及配置备份在 `/var/backups/xse-watch-8cda0548a4e0`。回滚须先正常停止 Snell 服务并确认无恢复标记，保留所有账本。配置约定见 [Snell Watch](../../deploy/xboard-test/SNELL-WATCH.md)。后续发布前需锁定提交并运行独立 CI，尤其是 Laravel 端到端用例。
+
+## 历史交接
 P04.7.8 / P05.3.3（2026-12-10）已部署测试：源码 `708f2460b7ff9671e26e426c57402ef40864a600` 两项 CI 全绿；锁定提交 `283ad21` 三项 CI 全绿，ARM64 artifact 16351323709 / run #48442467487 已在本地完整校验。主机以实际 RC1 `b72d96a...` 原生构建，13 补丁/recipe/7 输出 SHA 与 runner 一致；`xboard_test-xboard-1` 现为镜像 `df4b47c...`，外网后台入口 bundle `a41a9657...`。HTTP 200、Redis PONG、迁移账本及原 9 个挂载/端口/环境/兼容文件均保持，启动 fatal 0。新增测试-only 只读 entrypoint guard 跳过含迁移的自动 `xboard:update`，保留其余初始化与 supervisor，清理 config/view 缓存。私有 DB/Compose/env 备份、旧镜像、辅助脚本和证据在 `/acdata/dba_tools/Xboard/Xboard_test/.xse-uat-staging/arm64-283ad21/`；回滚前核对输入指纹，恢复旧 RC2 时继续使用 guard 并独立验健康。未做真实节点写操作或已登录浏览器视觉验收；live_uat_verified/production_ready 仍 false，生产未触碰。
 
 P04.7.8 UI 内容：按截图重点对齐显隐、节点、操作三列；修复 011 主题覆盖原生控件的问题，显隐恢复单行开关，节点恢复圆点+单行名称，协议/运行信息移入资源卡，操作恢复无边框省略号。发布确认/revision、监控身份/TTL、受限菜单不变。35 Node + 28 Python 单测及真实锁定 bundle Chromium 全流程通过（含浅色、深色/移动端、悬浮、操作和 RC1 回退）；当前源码 CI 已通过完整 PHP 与构建验证。

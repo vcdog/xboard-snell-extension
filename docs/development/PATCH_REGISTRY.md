@@ -1,6 +1,6 @@
 # 补丁注册表（研发索引）
 
-机器可读注册表：`ui/patches/manifest.json`，输入锁：`ui/patches/upstream.lock`，注册器：`ui/patches/registry.py`。已接入 RC2 构建；001–013 全部为 active。013 继续负责原生详情扩展。
+RC2 构建使用注册表 `ui/patches/manifest.json`、输入锁 `ui/patches/upstream.lock` 和注册器 `ui/patches/registry.py`。001–014 均为 active，整组构建和部署。
 
 | ID | 任务/作用 | 现有实现或拟定位 | 依赖（拟） | 状态 |
 |---|---|---|---|---|
@@ -17,6 +17,7 @@
 | 011 | UI-03/09 主题及响应式布局 | 011-theme/{patch.json,shell.css} | 012,013 | 已迁移，CI 通过 |
 | 012 | UI-02/09 五模块布局、路由生命周期、旧按钮移除 | 012-layout/patch.json 及 JS 片段 | 001 | 已迁移，CI 通过 |
 | 013 | UI-04 原生服务器详情、只读状态与跳转 | 013-machine-detail/patch.json 及 JS 片段 | 012 | 已迁移，CI 通过 |
+| 014 | 原生 WebSocket 设置页的独立 Snell WSS 开关 | 014-watch-settings/{patch.json,settings.js,bridge.js} | 013 | 锁定前端 Chromium 通过，已部署测试环境 |
 
 P01 已接入注册器；P02.2 增加替换/移除及声明式 JS 片段，构建按原有顺序拼装。P02.3 已迁移并移除旧模块文件，注册器新增 HTML 和纯片段补丁；共享刷新与运行闭包按原顺序组装，009 保留只读接口白名单。P02.4 已将 shell.css 原样迁入 011，注册器支持 CSS 片段。P03 的只读验证、完整组合和日志回滚已通过历史 CI。F3 已确认服务器开关失败源于必填字段 blur 校验导致 pointerdown/up 间布局重排，并以仅鼠标左键的 pointer-down capture 阻止该重排；键盘和触摸路径保留。005 只在显式选择 Snell 后加载扩展资源；006 使用独立 Snell 查询且移除原生写操作，普通 qL 和原生节点列表不受影响。
 

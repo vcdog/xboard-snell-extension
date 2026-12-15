@@ -1,0 +1,15 @@
+{
+  "id": "014",
+  "fragments": [
+    "settings.js",
+    "bridge.js"
+  ],
+  "operations": [
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "Independent Snell control after native server WS help",
+      "anchor": "Q.jsx(\"span\",{children:e(\"server.server_ws_enable.supported_clients\")})]})",
+      "after": ",Q.jsx(XseRc2WatchSettings,{})"
+    }
+  ]
+}

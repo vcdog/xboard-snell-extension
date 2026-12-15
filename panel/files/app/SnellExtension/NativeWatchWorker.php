@@ -41,6 +41,7 @@ final class NativeWatchWorker
                     !preg_match('/^node_id=([1-9][0-9]{0,17})(&runtime=2)?$/D',$req->queryString(),$m)||
                     !preg_match('/^Bearer ([a-f0-9]{64})$/D',(string)$req->header('authorization',''),$auth))
                     throw new \DomainException('Invalid watch handshake');
+                if(!NativeWatchSettings::enabled())throw new \DomainException('Watch disabled');
                 $hash=hash('sha256',$auth[1]);$node=(int)$m[1];
                 $state=NativeWatchState::inspect($hash,$node);
                 $runtime=isset($m[2]);
@@ -57,7 +58,8 @@ final class NativeWatchWorker
         $w->onMessage=function(TcpConnection $c,$data){
             $watch=$this->clients[spl_object_id($c)]??null;
             try{
-                if(!$watch||!$watch['runtime']||!is_string($data)||strlen($data)>1024)throw new \DomainException('Unexpected watch frame');
+                if(!$watch||!$watch['runtime']||!is_string($data)||strlen($data)>1024||
+                    !NativeWatchSettings::enabled())throw new \DomainException('Unexpected watch frame');
                 $frame=json_decode($data,true,16,JSON_THROW_ON_ERROR);
                 if(!is_array($frame)||count($frame)!==2||($frame['event']??null)!=='node.status'||!array_key_exists('data',$frame))
                     throw new \DomainException('Unexpected watch event');
@@ -77,7 +79,18 @@ final class NativeWatchWorker
             NativeWatchPresence::record($watch['state'],$watch['heartbeat'],false);
         };
         $w->onWorkerStart=function(){
-            Timer::add(1,fn()=>$this->tick());
+            // Keep the worker alive while disabled so the admin can re-enable it.
+            Timer::add(1,function(){
+                if($this->clients&&!NativeWatchSettings::enabled()){
+                    $this->pendingNative=[];
+                    foreach($this->clients as $watch)$watch['conn']->close();
+                }else{
+                    $this->tick();
+                }
+                $nodes=[];
+                foreach($this->clients as $watch)$nodes[$watch['node']]=true;
+                NativeWatchSettings::heartbeat(count($nodes));
+            });
             if(NativeWatchEvents::enabled()){
                 try{$this->subscribeNativeEvents();}
                 catch(\Throwable $e){/* polling remains authoritative */}
@@ -112,6 +125,7 @@ final class NativeWatchWorker
     }
     private function tick(bool $nativeOnly=false): void {
         if($nativeOnly&&!$this->pendingNative)return;
+        if($nativeOnly&&!NativeWatchSettings::enabled()){$this->pendingNative=[];return;}
         $now=microtime(true);$deferred=[];
         $pending=$this->pendingNative;
         if($nativeOnly)$this->pendingNative=[];

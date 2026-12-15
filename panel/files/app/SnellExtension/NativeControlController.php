@@ -418,7 +418,7 @@ final class NativeControlController
     {
         self::gate();
         $v=$r->validate(['node_id'=>'required|integer|min:1','nonce'=>'required|regex:/^[a-f0-9]{32}$/D','billing'=>'sometimes|boolean','reset_drain'=>'sometimes|boolean','quota_reservation'=>'sometimes|boolean','quota_instance'=>'sometimes|regex:/^[a-f0-9]{32}$/D','ingress_ip'=>'sometimes|required|string|max:15']);
-        return DB::transaction(function()use($r,$v){
+        $response=DB::transaction(function()use($r,$v){
             $s=self::scope($r,'snapshot',240);$lab=NativeShadowTLS::lab($r,$s);$network=NativeNetworkMode::requested($r,$s,$lab);$networkShadow=NativeShadowTLS::networkPolicy($r,$s,$network);
             $b=DB::table('xse_native_nodes')->where('scope_id',$s->id)->where('node_id',$v['node_id'])->where('enabled',true)->first();
             abort_unless($b,404);
@@ -487,6 +487,9 @@ final class NativeControlController
             }
             return self::reply($reply);
         });
+        // Discover after releasing billing locks. Preserve the strict JSON contract.
+        return $response->header('X-Snell-Watch',
+            !empty($v['billing']) && NativeWatchSettings::advertise() ? '1' : '0');
     }
     public function shadowTLSReady(Request $r)
     {

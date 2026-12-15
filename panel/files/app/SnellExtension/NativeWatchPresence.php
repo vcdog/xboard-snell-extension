@@ -26,7 +26,7 @@ final class NativeWatchPresence
 
     public static function summary(?object $scope,bool $admitted,array $nodes): array
     {
-        $enabled=NativeWatchState::enabled();
+        $enabled=NativeWatchSettings::enabled();
         $keys=[];
         if($admitted&&$scope){
             foreach($nodes as $node){

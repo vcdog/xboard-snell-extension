@@ -8,7 +8,7 @@
       "before_sha256": "afafa4bae39286ff2ba8db1d2f1e72898f2108ddea34a671ffcc7e4f2c0fe645",
       "edits": [{
         "anchor": "            $router->post('/snell/product/machine/bootstrap-token', [\\App\\SnellExtension\\NativeMachineAdmin::class, 'rotateBootstrapToken']);\n",
-        "replacement": "            $router->post('/snell/product/machine/bootstrap-token', [\\App\\SnellExtension\\NativeMachineAdmin::class, 'rotateBootstrapToken']);\n            $router->post('/snell/product/machine/credential', [\\App\\SnellExtension\\NativeMachineAdmin::class, 'credential']);\n"
+        "replacement": "            $router->post('/snell/product/machine/bootstrap-token', [\\App\\SnellExtension\\NativeMachineAdmin::class, 'rotateBootstrapToken']);\n            $router->post('/snell/product/machine/credential', [\\App\\SnellExtension\\NativeMachineAdmin::class, 'credential']);\n            $router->get('/snell/product/watch', [\\App\\SnellExtension\\NativeWatchSettings::class, 'settings']);\n            $router->post('/snell/product/watch', [\\App\\SnellExtension\\NativeWatchSettings::class, 'settings']);\n"
       }]
     },
     "database/migrations/2026_12_14_000030_add_xse_machine_token.php": {"kind":"copy","before_sha256":null},
@@ -30,6 +30,7 @@
     "app/SnellExtension/NativeNodeTrafficPeriod.php": {"kind":"copy","before_sha256":null},
     "app/SnellExtension/NativeWatchWorker.php": {"kind":"copy","before_sha256":"2252df7f979d209ee6a437f52d02f160bb8b4e6e05d19f169899472413500f58"},
     "app/SnellExtension/NativeWatchPresence.php": {"kind":"copy","before_sha256":null},
+    "app/SnellExtension/NativeWatchSettings.php": {"kind":"copy","before_sha256":null},
     "app/SnellExtension/NativeNodeOperations.php": {"kind":"copy","before_sha256":null},
     "app/SnellExtension/Format.php": {"kind":"copy","before_sha256":"8e355919f652800869caff576a1284bba5814d0dcd2b9a89bf225432b95a88f1"},
     "app/SnellExtension/NativeNetworkSubscription.php": {"kind":"copy","before_sha256":"9eccc52d7fe0ee710eb47c783551861bfb19506ec676949811731b877e2499ae"}

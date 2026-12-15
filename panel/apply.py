@@ -22,7 +22,7 @@ def patches(root, entry):
     compatibility.run_modules(entry, patch)
     for file in (BASE/'files').rglob('*'):
         if not file.is_file(): continue
-        path=str(file.relative_to(BASE/'files'))
+        path=file.relative_to(BASE/'files').as_posix()
         if compatibility.safe_destination(root,path).exists(): raise ValueError(f'additive file already exists: {path}')
         result[path]=file.read_bytes()
     return result
