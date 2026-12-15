@@ -20,7 +20,7 @@ function XseRc2NodeRows(rows,groups,machines){
         const id=XseRc2PositiveId(row.node_id,"节点 ID"),scope=XseRc2PositiveId(row.scope_id,"Scope ID"),revision=XseRc2PositiveId(row.revision,"节点版本");
         if(seen.has(id))throw Error("Snell 节点身份重复");seen.add(id);
         const version=Number(row.version),mode=String(row.mode??"");
-        if(![5,6].includes(version)||!["default","unshaped"].includes(mode)||version===5&&mode!=="default")throw Error("Snell 协议版本无效");
+        if(![4,5,6].includes(version)||!["default","unshaped"].includes(mode)||version!==6&&mode!=="default")throw Error("Snell 协议版本无效");
         if(!["draft","enabled","stopped","retired"].includes(row.state))throw Error("Snell 节点状态无效");
         const machineId=row.native_machine_id==null?null:XseRc2PositiveId(row.native_machine_id,"服务器 ID");
         const port=XseRc2PositiveId(row.port,"节点端口"),publicPort=XseRc2PositiveId(row.public_port??row.port,"公开端口");

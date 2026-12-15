@@ -65,3 +65,22 @@ test('deleted nodes require an explicit history filter; clearing it restores the
     assert.equal(traffic(current).observed,'2');
     assert.equal(traffic({...current,traffic_period_valid:false,traffic_period_upload:null}).conflict,true);
 });
+
+test('loads a mixed server inventory with both V4 modes and still rejects V4 unshaped',async()=>{
+    const payload={nodes:[base,{...base,node_id:54,version:4,obfs:''},{...base,node_id:55,version:4,obfs:'http',obfs_host:'example.invalid'}],next_after:null};
+    const bridge=vm.createContext({
+        window:{localStorage:{},addEventListener(){}},dialog:{dataset:{}},
+        currentOrigin:()=>true,xseProductBase:()=>'/snell',xseReadAdminToken:()=>'fixture',
+        xseNext:next=>next,fetch:async()=>({ok:true,json:async()=>payload})
+    });
+    vm.runInContext(fs.readFileSync(path.join(__dirname,'bridge.js'),'utf8'),bridge);
+    const load=bridge.window.xseRc2ServerNodeInventory;
+    const result=rows(await load(),[],[]);
+    assert.equal(result.length,3);
+    assert.equal(result[1].version,4);
+    assert.equal(result[2].version,4);
+    const invalid={...payload.nodes[2],mode:'unshaped'};
+    assert.throws(()=>rows([invalid],[],[]),/协议/);
+    payload.nodes[2]=invalid;
+    await assert.rejects(()=>load(),/版本或状态/);
+});

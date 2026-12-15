@@ -9,8 +9,8 @@ function xseNodeListCounter(value,label){
 function xseNodeListValidate(row){
     if(!row||typeof row!=='object')throw Error('Snell 节点目录格式无效');
     xseNodeListId(row.node_id,'节点 ID');xseNodeListId(row.scope_id,'Scope ID');xseNodeListId(row.revision,'节点版本');
-    if(!['draft','enabled','stopped','retired'].includes(row.state)||![5,6].includes(Number(row.version))||
-       !['default','unshaped'].includes(row.mode)||Number(row.version)===5&&row.mode!=='default')throw Error('Snell 节点版本或状态无效');
+    if(!['draft','enabled','stopped','retired'].includes(row.state)||![4,5,6].includes(Number(row.version))||
+       !['default','unshaped'].includes(row.mode)||Number(row.version)!==6&&row.mode!=='default')throw Error('Snell 节点版本或状态无效');
     if(row.native_machine_id!==null&&row.native_machine_id!==undefined)xseNodeListId(row.native_machine_id,'服务器 ID');
     for(const [value,label] of [[row.traffic_upload,'上行流量'],[row.traffic_download,'下行流量'],[row.usage_baseline_upload,'上行基线'],[row.usage_baseline_download,'下行基线'],[row.transfer_enable,'流量上限']])xseNodeListCounter(value,label);
     if(!Array.isArray(row.group_ids)||new Set(row.group_ids.map(String)).size!==row.group_ids.length)throw Error('Snell 权限组目录无效');
