@@ -194,25 +194,25 @@ final class NativeMachineAdmin
 
     /**
      * Native drop adapter, including the original fallback route.
-     * Never remove a used Machine/Scope or implicitly detach its native nodes.
-     * For an unused scope keep a disabled tombstone to prevent identity reuse.
+     * Remove only the host. Keep its Scope identity and all historical rows.
      * Unbound native drop retains upstream behavior unless explicitly safe.
      */
     public static function drop(Request $r,Closure $nativeDrop): JsonResponse
     {
         $v=$r->validate(['id'=>'required|integer|exists:v2_server_machine,id','xse_safe_delete'=>'sometimes|boolean']);
         return DB::transaction(function()use($v,$nativeDrop){
-            $id=(int)$v['id'];self::machine($id,true);
+            $id=(int)$v['id'];$machine=self::machine($id,true);
             $scope=self::scope($id,true);
             if($scope||($v['xse_safe_delete']??false)){
-                abort_if(DB::table('v2_server')->where('machine_id',$id)->exists(),409,'Detach ordinary nodes explicitly before deleting Machine');
+                abort_if(DB::table('v2_server')->where('machine_id',$id)->lockForUpdate()->first(['id']),
+                    409,'请先解除该服务器关联的原生节点。');
             }
             if($scope){
-                NativeMaintenance::assertMutable((int)$scope->id);
-                abort_if((int)$scope->last_seen!==0||DB::table('xse_native_nodes')->where('scope_id',$scope->id)->exists()||
-                    DB::table('xse_native_billing_grants')->where('scope_id',$scope->id)->exists(),
-                    409,'Used Snell scope requires drain-aware retirement; Machine preserved');
-                $disabled=['enabled'=>false,'machine_admission_enabled'=>false];
+                $settlement=NativeMaintenance::checkMachineDrop($scope);
+                abort_if($machine->is_active&&$scope->machine_admission_enabled&&self::heartbeat((bool)$scope->enabled,(int)$scope->last_seen)==='online',
+                    409,'Snell 组件仍在线，请先关闭 Snell 接入或停止组件并等待心跳过期。');
+                // Never re-enable a revoked token. Retired ledgers still need receipt replay.
+                $disabled=['enabled'=>$settlement&&(bool)$scope->enabled,'machine_admission_enabled'=>false];
                 if(property_exists($scope,'machine_token_enc'))$disabled['machine_token_enc']=null;
                 DB::table('xse_native_scopes')->where('id',$scope->id)->update($disabled);
             }

@@ -95,6 +95,7 @@ jobs:
       - run: python3 panel/apply.py upstream-panel --backup "$RUNNER_TEMP/xse-backup" --apply
       - run: composer install --working-dir=upstream-panel --no-interaction --prefer-dist --no-scripts --no-dev
       - run: php panel/tests/machine_credential_test.php upstream-panel
+      - run: php panel/tests/machine_drop_test.php upstream-panel
       - name: Actual Laravel migrations and isolated HTTP fixture
         run: |
           echo "APP_KEY=$(php -r 'echo "base64:".base64_encode(random_bytes(32));')" >> "$GITHUB_ENV"

@@ -37,15 +37,38 @@ final class NativeMaintenance
         abort_unless($s&&$s->enabled&&$s->kind==='machine'&&NativeProductMachine::id($s)!==null,409,'Enabled managed Machine scope required');
         return $s;
     }
-    private static function nodes(object $s): array {
-        $rows=DB::table('xse_native_nodes')->where('scope_id',$s->id)->orderBy('node_id')->lockForUpdate()->get();
+    private static function nodes(object $s,bool $requireRetired=false): array {
+        $rows=DB::table('xse_native_nodes')->where('scope_id',$s->id)->orderBy('node_id')->limit(self::MAX_NODES+1)->lockForUpdate()->get();
         abort_if($rows->count()>self::MAX_NODES,409,'Historical node inventory exceeds maintenance bound');
         $used=[];
         foreach($rows as $b){
             abort_unless($b->product_managed&&!$b->product_ingress,409,'Legacy or ingress binding requires manual review');
+            if($requireRetired)abort_unless((int)$b->product_retired_at>0&&!$b->enabled&&!$b->product_publish,
+                409,'仍有关联的 Snell 节点，请先退役所有节点，包括草稿和已停用的节点。');
             if($b->product_activated_at||$b->billing_enabled)$used[]=(int)$b->node_id;
         }
         return $used;
+    }
+    /** Caller holds Machine and Scope locks. Return whether settlement must remain available. */
+    public static function checkMachineDrop(object $s): bool {
+        abort_unless($s->kind==='machine',409,'Snell 服务器绑定异常，请检查关联记录。');
+        abort_if(self::pending((int)$s->id,true)||DB::table('xse_native_maintenance')
+            ->where('target_scope_id',$s->id)->whereIn('state',self::OPEN)->lockForUpdate()->first(['id']),
+            409,'该服务器正在维护或迁移，请先完成或取消任务。');
+        $used=self::nodes($s,true);
+        abort_if(DB::table('xse_native_reconciliation')->where('scope_id',$s->id)->where('state','pending')->exists(),
+            409,'该服务器有待处理的 Snell 对账记录，请先完成对账。');
+        foreach(['xse_native_billing_grants','xse_native_receipts'] as $table){
+            abort_if(DB::table($table)->where('scope_id',$s->id)->whereNotIn('node_id',$used)->exists(),
+                409,'Snell 计费记录与历史节点不匹配，请先核对账本。');
+        }
+        if(!$used)return false;
+        // Individual node tombstones alone do not prove that the agent drained its ledger.
+        $op=DB::table('xse_native_maintenance')->where('scope_id',$s->id)->where('state','completed')
+            ->orderByDesc('id')->lockForUpdate()->first();
+        abort_unless(!$s->machine_admission_enabled&&$op&&$op->action==='retire'&&$op->ack_at&&$op->finished_at&&
+            $op->proof!==null&&self::ids($op)===$used,409,'该服务器曾启用 Snell 节点，请先完成整机 Snell 退役和节点端排空确认。');
+        return true;
     }
     private static function ids(object $op): array {
         return json_decode($op->node_ids,true,512,JSON_THROW_ON_ERROR);
@@ -87,7 +110,10 @@ final class NativeMaintenance
             $sid=(int)$v['scope_id'];$migration=$v['action']==='migrate';
             $ids=[$sid];if($migration){abort_if((int)$v['target_scope_id']===$sid,422,'Different target Machine required');$ids[]=(int)$v['target_scope_id'];}
             sort($ids,SORT_NUMERIC);$scopes=[];foreach($ids as $id)$scopes[$id]=self::scope($id);
-            $s=$scopes[$sid];self::assertMutable($sid);$used=self::nodes($s);
+            $s=$scopes[$sid];
+            // A deleted host may retain a settlement identity, never a new maintenance session.
+            abort_unless(DB::table('v2_server_machine')->where('id',$s->native_machine_id)->exists(),409,'原生服务器已删除。');
+            self::assertMutable($sid);$used=self::nodes($s);
             if($migration){
                 $b=DB::table('xse_native_nodes')->where('scope_id',$sid)->where('node_id',$v['source_node_id'])->lockForUpdate()->first();
                 abort_unless($b&&$b->product_managed&&$b->product_activated_at&&!$b->product_retired_at&&

@@ -423,6 +423,8 @@ check(node("/billing/summary",{"node_ids":[a],"month":summary["month"]})["nodes"
       [{"node_id":a,"upload":1,"download":1}],"protected Machine retains read-only monthly statistics without duplicate debit")
 state(c,2,"stop")
 state(c,3,"retire")
+admin("/server/machine/drop",{"id":machine},409)
+check(node("/settle",report)["status"]=="duplicate","Individual retirement cannot bypass whole-machine drain")
 # R4 atomic native save opt-in; absent field remains the native API contract.
 plain=admin("/server/machine/save",{"name":"R4 ordinary Machine"})["data"]
 check("snell" not in plain and not admin(detail+str(plain["id"]))["snell_enabled"],
@@ -456,7 +458,11 @@ check(again["snell"]["scope_id"]==fsid and "token" not in again["snell"],
 check(admin("/server/machine/getToken?id="+str(fid))["data"]["token"]==fresh["token"],
       "R4 native token unchanged by Snell token rotation")
 admin("/server/machine/drop",{"id":fid},409)
-check(call(NODE+"/inventory",rot["token"],{})["nodes"]==[],"R4 heartbeat-only used Scope cannot be deleted")
+check(call(NODE+"/inventory",rot["token"],{})["nodes"]==[],"Online empty Machine with open admission stays protected")
+admin("/server/machine/save",{"id":fid,"name":"R4 mixed renamed","snell_enabled":False})
+check(admin("/server/machine/drop",{"id":fid})["data"] is True and
+      not any(m["id"]==fid for m in admin("/server/machine/fetch")["data"]),"Native drop accepts empty Machine after closing admission")
+call(NODE+"/inventory",rot["token"],{},403)
 admin("/server/machine/drop",{"id":plain["id"],"xse_safe_delete":True})
 unused=admin("/server/machine/save",{"name":"R4 unused delete","snell_enabled":True})["data"]
 uid=unused["id"];ut=unused["snell"]["token"]
@@ -656,8 +662,11 @@ confirm_maintenance(src["snell"]["token"])
 done=admin(maint+"/finish",{"scope_id":ss,"id":m["id"],"activate_target":True})
 check(done["target_activated"] and lookup(mp)["state"]=="retired" and lookup(target)["state"]=="enabled","R4 audited source retirement and target activation are atomic")
 ret=admin(maint+"/begin",{"scope_id":ts,"action":"retire"})
+admin("/server/machine/drop",{"id":dst["id"]},409)
 confirm_maintenance(rotated["token"])
 admin(maint+"/finish",{"scope_id":ts,"id":ret["id"]})
+check(admin("/server/machine/drop",{"id":dst["id"]})["data"] is True,"Native drop after audited whole-machine retirement")
+admin(maint+"/begin",{"scope_id":ts,"action":"rotate"},409)
 check(lookup(target)["state"]=="retired" and call(NODE+"/inventory",rotated["token"],{})["nodes"]==[] and
       call(NODE+"/settle",rotated["token"],preport)["status"]=="duplicate","R4 component retirement retains historical receipts and admission off")
 late=dict(preport,report_id=secrets.token_hex(16))
