@@ -18,7 +18,7 @@
       "before_sha256": "98602b1901db8901d7ed0af78af71a6afbf54574c775c535bbf6f2618eea0d01",
       "edits": [{
         "anchor": "            'mode' => ['type' => 'string', 'default' => 'default'],\n            'shadow_tls'",
-        "replacement": "            'mode' => ['type' => 'string', 'default' => 'default'],\n            'xse_traffic_reset_sequence' => ['type' => 'integer', 'default' => 0],\n            'shadow_tls'"
+        "replacement": "            'mode' => ['type' => 'string', 'default' => 'default'],\n            'xse_traffic_reset_sequence' => ['type' => 'integer', 'default' => 0],\n            'obfs' => ['type' => 'string', 'default' => ''],\n            'obfs_host' => ['type' => 'string', 'default' => ''],\n            'shadow_tls'"
       }]
     },
     "app/SnellExtension/NativeControlController.php": {"kind":"copy","before_sha256":"1f4906e0d01aab8044df64773fdb013891d05a7ba05191ec1d0cf19798aba3f2"},
@@ -30,6 +30,8 @@
     "app/SnellExtension/NativeNodeTrafficPeriod.php": {"kind":"copy","before_sha256":null},
     "app/SnellExtension/NativeWatchWorker.php": {"kind":"copy","before_sha256":"2252df7f979d209ee6a437f52d02f160bb8b4e6e05d19f169899472413500f58"},
     "app/SnellExtension/NativeWatchPresence.php": {"kind":"copy","before_sha256":null},
-    "app/SnellExtension/NativeNodeOperations.php": {"kind":"copy","before_sha256":null}
+    "app/SnellExtension/NativeNodeOperations.php": {"kind":"copy","before_sha256":null},
+    "app/SnellExtension/Format.php": {"kind":"copy","before_sha256":"8e355919f652800869caff576a1284bba5814d0dcd2b9a89bf225432b95a88f1"},
+    "app/SnellExtension/NativeNetworkSubscription.php": {"kind":"copy","before_sha256":"9eccc52d7fe0ee710eb47c783551861bfb19506ec676949811731b877e2499ae"}
   }
 }

@@ -18,7 +18,7 @@ assert all(path in allowed or path.startswith('panel/tests/') for path in change
 old=git('show',base+':'+adapter)
 anchor=b"            'mode' => ['type' => 'string', 'default' => 'default'],\n"
 assert old.count(anchor)==1
-expected=old.replace(anchor,anchor+b"            'xse_traffic_reset_sequence' => ['type' => 'integer', 'default' => 0],\n",1)
+expected=old.replace(anchor,anchor+b"            'xse_traffic_reset_sequence' => ['type' => 'integer', 'default' => 0],\n            'obfs' => ['type' => 'string', 'default' => ''],\n            'obfs_host' => ['type' => 'string', 'default' => ''],\n",1)
 assert git('show',revision+':'+adapter)==expected,'unexpected Server model adapter change'
 route_edit,=config['files']['app/Http/Routes/V2/AdminRoute.php']['edits']
 anchor,replacement=(route_edit[k].replace('\\','\\\\').encode() for k in ('anchor','replacement'))

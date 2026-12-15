@@ -11,6 +11,8 @@ def apply(patch):
             'version' => ['type' => 'integer', 'default' => 6],
             'mode' => ['type' => 'string', 'default' => 'default'],
             'xse_traffic_reset_sequence' => ['type' => 'integer', 'default' => 0],
+            'obfs' => ['type' => 'string', 'default' => ''],
+            'obfs_host' => ['type' => 'string', 'default' => ''],
             'shadow_tls' => ['type' => 'boolean', 'default' => false],
             'shadow_host' => ['type' => 'string', 'default' => ''],
             'surge' => ['type' => 'boolean', 'default' => false],

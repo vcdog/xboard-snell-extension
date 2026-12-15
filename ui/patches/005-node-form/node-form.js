@@ -2,34 +2,42 @@
 // intact for every protocol except the explicitly selected Snell option.
 function XseRc2NodeSchema(){
     return py({id:dy().optional().nullable(),xse_state:cy().default("new"),version:cy().default("6"),mode:cy().default("default"),
-        shadowtls_enabled:uy().default(false),sni:cy().default(""),handshake_port:cy().default(""),xse_node_port:cy().default(""),xse_transport_available:uy().default(false)});
+        obfs:cy().default(""),obfs_host:cy().default(""),shadowtls_enabled:uy().default(false),sni:cy().default(""),handshake_port:cy().default(""),xse_node_port:cy().default(""),xse_transport_available:uy().default(false)});
 }
 function XseRc2SnellFields({form:t}){
-    const version=String(t.watch("version")||"6"),tls=Boolean(t.watch("shadowtls_enabled")),state=t.watch("xse_state")||"new",
+    const v45=window.__xseRc2NodeContext?.v45===true,obfs=t.watch("obfs")||"",version=String(t.watch("version")||"6"),tls=Boolean(t.watch("shadowtls_enabled")),state=t.watch("xse_state")||"new",
         policyEditable=state==="new"||state==="draft",transportEditable=Boolean(t.watch("id"))&&state==="draft"&&t.watch("xse_transport_available")===true,
         listenPort=String(t.watch("xse_node_port")||""),handshake=String(t.watch("handshake_port")||""),collision=Boolean(listenPort&&handshake&&Number(listenPort)===Number(handshake));
     return Q.jsxs("div",{"data-xse-snell-protocol-fields":"true",className:"space-y-4 rounded-lg border border-primary/20 bg-primary/5 p-4",children:[
         Q.jsxs("div",{className:"grid grid-cols-2 gap-3",children:[
             Q.jsx($y,{control:t.control,name:"version",render:({field:e})=>Q.jsxs(Gy,{children:[
                 Q.jsx(Zy,{className:"font-mono text-[11px] text-foreground/80",children:"Snell 版本"}),
-                Q.jsx(Yy,{children:Q.jsxs(yzt,{value:String(e.value||"6"),disabled:!policyEditable,onValueChange:n=>{e.onChange(n);if(n==="5"&&t.getValues("mode")==="unshaped")t.setValue("mode","default")},children:[
+                Q.jsx(Yy,{children:Q.jsxs(yzt,{value:String(e.value||"6"),disabled:!policyEditable,onValueChange:n=>{e.onChange(n);if(n!=="6"&&t.getValues("mode")==="unshaped")t.setValue("mode","default");if(n==="6"){t.setValue("obfs","");t.setValue("obfs_host","")}},children:[
                     Q.jsx(Czt,{"data-xse-snell-version":"true",className:"h-8 font-mono text-xs",children:Q.jsx(wzt,{placeholder:"V6"})}),
-                    Q.jsxs(Nzt,{children:[Q.jsx(Lzt,{value:"4",disabled:true,children:"V4（暂未支持）"}),Q.jsx(Lzt,{value:"5",children:"V5"}),Q.jsx(Lzt,{value:"6",children:"V6"})]})
+                    Q.jsxs(Nzt,{children:[Q.jsx(Lzt,{value:"4",disabled:!v45||tls,children:v45?"V4":"V4（未启用）"}),Q.jsx(Lzt,{value:"5",children:"V5"}),Q.jsx(Lzt,{value:"6",children:"V6"})]})
                 ]})})
             ]})}),
             Q.jsx($y,{control:t.control,name:"mode",render:({field:e})=>Q.jsxs(Gy,{children:[
                 Q.jsx(Zy,{className:"font-mono text-[11px] text-foreground/80",children:"流量模式"}),
                 Q.jsx(Yy,{children:Q.jsxs(yzt,{value:String(e.value||"default"),disabled:!policyEditable,onValueChange:e.onChange,children:[
                     Q.jsx(Czt,{"data-xse-snell-mode":"true",className:"h-8 font-mono text-xs",children:Q.jsx(wzt,{placeholder:"默认"})}),
-                    Q.jsxs(Nzt,{children:[Q.jsx(Lzt,{value:"default",children:"默认"}),Q.jsx(Lzt,{value:"unshaped",disabled:version==="5",children:"Unshaped（仅 V6）"})]})
+                    Q.jsxs(Nzt,{children:[Q.jsx(Lzt,{value:"default",children:"默认"}),Q.jsx(Lzt,{value:"unshaped",disabled:version!=="6",children:"Unshaped（仅 V6）"})]})
                 ]})})
+            ]})})
+        ]}),
+        v45&&version!=="6"&&Q.jsxs("div",{className:"grid grid-cols-2 gap-3",children:[
+            Q.jsx($y,{control:t.control,name:"obfs",render:({field:e})=>Q.jsxs(Gy,{children:[
+                Q.jsx(Zy,{children:"HTTP 混淆"}),Q.jsx(oZt,{checked:e.value==="http",disabled:!policyEditable||tls,onCheckedChange:n=>{e.onChange(n?"http":"");if(!n)t.setValue("obfs_host","")}})
+            ]})}),
+            obfs==="http"&&Q.jsx($y,{control:t.control,name:"obfs_host",render:({field:e})=>Q.jsxs(Gy,{children:[
+                Q.jsx(Zy,{children:"混淆 Host（可选）"}),Q.jsx(Yy,{children:Q.jsx(u8e,{placeholder:"host.example",disabled:!policyEditable,...e})})
             ]})})
         ]}),
         Q.jsx($y,{control:t.control,name:"shadowtls_enabled",render:({field:e})=>Q.jsxs(Gy,{children:[
             Q.jsxs("div",{className:"flex items-center justify-between",children:[
                 Q.jsxs("div",{children:[Q.jsx(Zy,{className:"font-mono text-[11px] text-foreground/80",children:"Shadow-TLS v3"}),
                     Q.jsx("div",{className:"font-mono text-[10px] text-muted-foreground",children:state==="new"?"请先保存 Snell 草稿，再编辑启用 Shadow-TLS":transportEditable?"公网监听端口不变；同一 Machine/Scope 使用共同的本地 TLS 握手端口和 SNI":"当前节点不支持草稿传输修改；已使用节点须走维护流程"})]}),
-                Q.jsx(oZt,{checked:Boolean(e.value),onCheckedChange:e.onChange,disabled:!transportEditable,className:"scale-90"})
+                Q.jsx(oZt,{checked:Boolean(e.value),onCheckedChange:e.onChange,disabled:!transportEditable||version==="4"||obfs==="http",className:"scale-90"})
             ]}),
             tls&&transportEditable&&Q.jsxs("div",{className:"grid grid-cols-2 gap-3",children:[
                 Q.jsx("p",{className:"col-span-2 text-[10px] text-muted-foreground",children:"节点公网监听："+listenPort+"；握手服务仅在服务器本地，必须与运行组件实际配置一致。"}),
@@ -59,6 +67,8 @@ function XseRc2NormalizeNodeEditing(row){
         settings.id=row.node_id;settings.xse_state=row.state||"draft";
         if(row.version!=null)settings.version=String(row.version);
         if(row.mode!=null)settings.mode=String(row.mode);
+        if(row.obfs)settings.obfs=String(row.obfs);
+        if(row.obfs_host)settings.obfs_host=String(row.obfs_host);
         settings.shadowtls_enabled=Boolean(row.shadowtls&&row.shadowtls.enabled);
         settings.handshake_port=row.shadowtls?.handshake_port==null?"":String(row.shadowtls.handshake_port);
         settings.sni=row.shadowtls?.sni??"";
@@ -73,7 +83,7 @@ function XseRc2NormalizeNodeEditing(row){
 function XseRc2NodeValue(values){
     const p=values.protocol_settings&&typeof values.protocol_settings==="object"?values.protocol_settings:{};
     const gb=String(values.transfer_enable_gb||"0");
-    return {...values,version:p.version??"6",mode:p.mode??"default",shadowtls_enabled:Boolean(p.shadowtls_enabled),sni:p.sni??"",handshake_port:p.handshake_port??"",transfer_enable:gb==="0"?"0":XseRc2NodeContract().gibToBytes(gb)};
+    return {...values,version:p.version??"6",mode:p.mode??"default",obfs:p.obfs??"",obfs_host:p.obfs_host??"",shadowtls_enabled:Boolean(p.shadowtls_enabled),sni:p.sni??"",handshake_port:p.handshake_port??"",transfer_enable:gb==="0"?"0":XseRc2NodeContract().gibToBytes(gb)};
 }
 function XseRc2NodeError(error){
     const message=error&&typeof error.message==="string"?error.message:"节点保存失败";
@@ -188,7 +198,7 @@ async function XseRc2NodeSubmit({form,serverType,editing,close,refetch,translate
             const key={node_id:row.node_id,scope_id:row.scope_id,revision:row.revision};
             contract.metadata(values,row,key);
             if(String(values.host)!==String(row.host)||Number(values.port)!==Number(row.port)||Number(values.server_port)!==Number(row.public_port??row.port)||
-                Number(values.machine_id)!==Number(row.native_machine_id)||Number(values.version)!==Number(row.version)||String(values.mode)!==String(row.mode)||
+                Number(values.machine_id)!==Number(row.native_machine_id)||Number(values.version)!==Number(row.version)||String(values.mode)!==String(row.mode)||String(values.obfs||"")!==String(row.obfs||"")||String(values.obfs_host||"")!==String(row.obfs_host||"")||
                 JSON.stringify((values.group_ids||[]).map(String).sort())!==JSON.stringify((row.group_ids||[]).map(String).sort())||String(values.code||"")!==String(row.code||""))
                 throw Error("已使用节点的服务器、端点、协议、权限组和代码不可修改");
             const changed=XseRc2PolicyChanged(values,row);

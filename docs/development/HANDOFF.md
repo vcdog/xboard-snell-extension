@@ -60,3 +60,5 @@ P05.3.2-ARM64 已完成测试部署：`59fcb29` 三项 CI 全绿，artifact 1628
 
 ## 新会话直接复制
 > 继续 vcdog/xboard-snell-extension 的 feature/snell-m69-r5-rc2-ui 分支。先读取 docs/development/HANDOFF.md 与 DEVELOPMENT_STATUS.md，核查当前 HEAD/CI；按下一待开发补丁继续。只读取相关代码、做最小可回滚修改，提交并更新轻量文档。回复仅需变更、Commit、CI、阻塞及下一任务，不重复完整方案。
+
+RC2 V4/V5 HTTP obfs 独立候选：见 [实施与验收边界](RC2-V45-HTTP-OBFS.md)。

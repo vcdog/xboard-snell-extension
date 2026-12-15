@@ -130,6 +130,8 @@ final class NativeControlController
             $r->merge(['scope_id'=>$targetId,'name'=>$v['name'],'host'=>$v['host'],'port'=>$v['port'],
                 'group_ids'=>array_map('intval',$n->group_ids??[]),'rate'=>(string)$n->rate,
                 'version'=>(int)$n->protocol_settings['version'],'mode'=>(string)$n->protocol_settings['mode'],
+                'obfs'=>empty($n->protocol_settings['obfs'])?null:$n->protocol_settings['obfs'],
+                'obfs_host'=>empty($n->protocol_settings['obfs_host'])?null:$n->protocol_settings['obfs_host'],
                 'ingress_preview'=>false,'network_mode'=>(bool)($b->product_network??false),'code'=>null,'tags'=>$n->tags??[],
                 'rate_time_enable'=>(bool)$n->rate_time_enable,'rate_time_ranges'=>$n->rate_time_enable?($n->rate_time_ranges??[]):[],
                 'transfer_enable'=>$n->transfer_enable??0]);
@@ -162,18 +164,35 @@ final class NativeControlController
             return self::reply($result+['source_node_id'=>(int)$n->id,'source_retired'=>$move,'scope_id'=>$targetId]);
         },3);
     }
+    public static function v45Enabled(): bool
+    {
+        return filter_var(getenv('XSE_NATIVE_V45_OBFS'),FILTER_VALIDATE_BOOLEAN);
+    }
+
+    public static function v45Settings(array $input,bool $managedNetwork): array
+    {
+        $version=(int)$input['version'];$obfs=(string)($input['obfs']??'');
+        $host=strtolower((string)($input['obfs_host']??''));
+        abort_if($version!==6&&$input['mode']!=='default',422,'Mode requires Snell V6');
+        abort_if(($version===4||$obfs!=='')&&(!$managedNetwork||!self::v45Enabled()),422,'Snell V4/HTTP obfs requires isolated managed network opt-in');
+        abort_if(($obfs!==''&&($obfs!=='http'||!in_array($version,[4,5],true)))||
+            ($host!==''&&($obfs!=='http'||!Format::validObfsHost($host))),422,'Invalid Snell HTTP obfs configuration');
+        return $obfs==='http'?['obfs'=>'http','obfs_host'=>$host]:[];
+    }
+
     public function createNode(Request $r,bool $product=false)
     {
         self::gate();
         $v=$r->validate([
             'scope_id'=>'required|integer|min:1','name'=>'required|string|max:100',
             'host'=>'required|regex:/^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$/D',
-            'port'=>'required|integer|between:1024,65535','version'=>'required|integer|in:5,6',
+            'port'=>'required|integer|between:1024,65535','version'=>'required|integer|in:4,5,6',
+            'obfs'=>'sometimes|nullable|in:http','obfs_host'=>'sometimes|nullable|string|max:253',
             'mode'=>'required|in:default,unshaped',
             'group_ids'=>'required|array|min:1|max:50','group_ids.*'=>'required|integer|min:1|distinct|exists:v2_server_group,id',
             'rate'=>'required|numeric|min:0.01|max:100','ingress_preview'=>'sometimes|boolean','network_mode'=>'sometimes|boolean',
         ]);
-        abort_if(preg_match('/[\x00-\x1f\x7f,=\[\]]/u',$v['name']) || ((int)$v['version']===5 && $v['mode']!=='default'),422,'Invalid name or mode');
+        abort_if(preg_match('/[\x00-\x1f\x7f,=\[\]]/u',$v['name']) || ((int)$v['version']!==6 && $v['mode']!=='default'),422,'Invalid name or mode');
         $ingress=!empty($v['ingress_preview']);$network=!empty($v['network_mode']);
         abort_if($network&&(!$product||$ingress||!NativeNetworkMode::enabled()||!NativeNetworkMode::validHost($v['host'])),422,'Managed network mode unavailable or invalid endpoint');
         abort_if($ingress&&(!$product||!NativeProductIngress::enabled()||!NativeProductIngress::privateIPv4($v['host'])),422,'Restricted private ingress unavailable');
@@ -181,8 +200,9 @@ final class NativeControlController
             abort_if(trim($v['name'])!==$v['name'],422,'Invalid name');
             try{NativeBilling::rateUnits((string)$v['rate']);}catch(\DomainException $e){abort(422,'Invalid rate precision');}
         }
+        $transport=self::v45Settings($v,$product&&$network);
         $advanced=$product?NativeProductPolicy::validate($r):[];
-        $id=DB::transaction(function()use($v,$product,$ingress,$advanced,$network){
+        $id=DB::transaction(function()use($v,$product,$ingress,$advanced,$network,$transport){
             $s=DB::table('xse_native_scopes')->where('id',$v['scope_id'])->lockForUpdate()->first();
             abort_unless($s,404);
             $machineId=NativeProductMachine::id($s);
@@ -205,7 +225,7 @@ final class NativeControlController
             $n->machine_id=null;$n->parent_id=null;$n->group_ids=array_map('strval',$v['group_ids']);$n->rate=$v['rate'];
             // Never expose a preview node through existing subscriptions or machine sync.
             $n->show=false;$n->enabled=false;
-            $n->protocol_settings=['backend'=>'native_preview','version'=>(int)$v['version'],'mode'=>$v['mode']];
+            $n->protocol_settings=['backend'=>'native_preview','version'=>(int)$v['version'],'mode'=>$v['mode']]+$transport;
             if($product)NativeProductPolicy::apply($n,$advanced);
             $n->saveQuietly();
             $binding=['node_id'=>$n->id,'scope_id'=>$s->id,
@@ -422,7 +442,9 @@ final class NativeControlController
             abort_if(!$quota&&isset($v['quota_instance']),422,'Unexpected quota instance');
             abort_if($quota&&(!NativeQuotaReservation::enabled()||!NativeResetBarrier::enabled()||
                 !NativePeriodFence::enabled()||!filter_var(config('snell-extension.native_billing_isolation',false),FILTER_VALIDATE_BOOLEAN)),409,'Quota preview not enabled');
+            $snellTransport=self::v45Settings($p,$network);
             $shadow=NativeShadowTLS::offer($s,$b,$n,$lab,!empty($v['billing']),$strict,$networkShadow);
+            abort_if($shadow!==null&&($snellTransport!==[]||(int)$p['version']===4),409,'Incompatible Snell transports');
             $users=[];
             // Authoritative native entitlement filter, including configured limits.
             foreach(($b->product_managed&&NativeProductPolicy::capped($n))?[]:ServerService::getAvailableUsers($n) as $u){
@@ -446,6 +468,7 @@ final class NativeControlController
             $reply=['scope_id'=>(int)$s->id,'node_id'=>(int)$n->id,'nonce'=>$v['nonce'],
                 'lease_seconds'=>self::LEASE,'version'=>(int)$p['version'],'mode'=>(string)$p['mode'],
                 'port'=>(int)$n->server_port,'derivation_key'=>Crypt::decryptString($b->derivation_key_enc),'users'=>$users];
+            if($snellTransport!==[])$reply['obfs']=$snellTransport['obfs'];
             if($b->product_ingress??false){
                 NativeProductIngress::offerLocked($b,$v['nonce'],$users,$now);
                 $reply['ingress_ip']=(string)$n->host;

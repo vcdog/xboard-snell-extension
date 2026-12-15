@@ -108,6 +108,8 @@ final class NativeNetworkSubscription
                     if(!$g||!NativeBilling::isCurrentCompatibleGrantLocked($u,$g,$n))return null;
                     $psk=NativePSKPreview::psk((int)$n->id,(int)$u->id,(string)$u->uuid,Crypt::decryptString($b->derivation_key_enc));
                     $p=$n->protocol_settings;$transport=NativeShadowTLS::configuredNetwork((int)$n->id);$outer=null;
+                    $experimental=(int)$p['version']===4||!empty($p['obfs'])||!empty($p['obfs_host']);
+                    if($experimental&&(!NativeControlController::v45Enabled()||!filter_var(getenv('XSE_NATIVE_V45_OBFS_SUBSCRIPTIONS'),FILTER_VALIDATE_BOOLEAN)||$transport!==null))return null;
                     if($transport!==null){
                         $record=DB::table('xse_shadowtls_transport')->where('node_id',$n->id)->where('scope_id',$s->id)->where('enabled',true)->first();
                         if(!$record)return null;$outer=Crypt::decryptString($record->outer_key_enc);
@@ -116,7 +118,7 @@ final class NativeNetworkSubscription
                     return ['id'=>(int)$n->id,'type'=>'snell','name'=>'Snell '.$n->id.' - '.$n->name,
                         'host'=>$n->host,'port'=>(int)$n->server_port,'password'=>$psk,'rate'=>$n->getCurrentRate(),'tags'=>$n->tags??[],
                         'protocol_settings'=>['backend'=>'native_network','version'=>(int)$p['version'],'mode'=>(string)$p['mode'],
-                            'surge'=>$surge,'mihomo'=>$meta,'shadow_tls'=>$transport!==null]+($transport!==null?['shadow_host'=>$transport['sni'],'shadow_password'=>$outer]:[])];
+                            'surge'=>$surge,'mihomo'=>$meta,'shadow_tls'=>$transport!==null]+($experimental?['v45_opt_in'=>true,'obfs'=>$p['obfs']??'','obfs_host'=>$p['obfs_host']??'']:[])+($transport!==null?['shadow_host'=>$transport['sni'],'shadow_password'=>$outer]:[])];
                 },1);
                 if($entry!==null)$out[]=$entry;
             }catch(\DomainException|\InvalidArgumentException|\JsonException|\Illuminate\Contracts\Encryption\DecryptException $e){continue;}

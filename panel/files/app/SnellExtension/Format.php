@@ -4,6 +4,21 @@ namespace App\SnellExtension;
 /** Pure formatters. No client support is assumed merely from a frontend version. */
 final class Format
 {
+    public static function validObfsHost(string $value): bool
+    {
+        return strlen($value)<=253&&preg_match('/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/iD',$value)===1;
+    }
+
+    private static function managedTransportValid(array $p,int $version): bool
+    {
+        $obfs=(string)($p['obfs']??'');$host=(string)($p['obfs_host']??'');
+        if($version===4||$obfs!==''||$host!==''){
+            if(($p['backend']??'')!=='native_network'||($p['v45_opt_in']??false)!==true||
+                !in_array($version,[4,5],true)||!empty($p['shadow_tls']))return false;
+        }
+        return ($obfs===''&&$host==='')||($obfs==='http'&&($host===''||self::validObfsHost($host)));
+    }
+
     private static function fields(array $s): ?array
     {
         $p = $s['protocol_settings'] ?? [];
@@ -23,8 +38,12 @@ final class Format
         [$name,$host,$port,$psk,$v,$mode,$p]=$f;
         $managed=in_array($p['backend']??'',['native_product_ingress','native_network'],true);
         if(($p['backend']??'')==='native_shadowtls_lab')return null;
-        if($managed&&(!in_array($v,[5,6],true)||(!empty($p['shadow_tls'])&&($p['backend']??'')!=='native_network')))return null;
+        if(!$managed&&(!empty($p['obfs'])||!empty($p['obfs_host'])))return null;
+        if($managed&&(!self::managedTransportValid($p,$v)||(!empty($p['shadow_tls'])&&($p['backend']??'')!=='native_network')))return null;
+        if(($p['obfs']??'')==='http')$httpObfs=', obfs=http'.(!empty($p['obfs_host'])?', obfs-host='.$p['obfs_host']:'');
+        else $httpObfs='';
         $line="$name = snell, $host, $port, psk=$psk, version=$v, ".($managed?'reuse=false, tfo=false, udp-relay=false':'reuse=true, tfo=true');
+        $line.=$httpObfs;
         if ($v===6) $line.=", mode=$mode";
         if (!empty($p['shadow_tls'])) $line.=', shadow-tls-version=3, shadow-tls-sni='.$p['shadow_host'].', shadow-tls-password='.$p['shadow_password'];
         return $line."\n";
@@ -34,7 +53,8 @@ final class Format
         $f=self::fields($s); if (!$f) return null;
         [$name,$host,$port,$psk,$v,$mode,$p]=$f;
         $managed=in_array($p['backend']??'',['native_product_ingress','native_network'],true);
-        if($managed&&(!in_array($v,[5,6],true)||(!empty($p['shadow_tls'])&&($p['backend']??'')!=='native_network')))return null;
+        if($managed&&(!self::managedTransportValid($p,$v)||(!empty($p['shadow_tls'])&&($p['backend']??'')!=='native_network')))return null;
+        if(!$managed&&(!empty($p['obfs'])||!empty($p['obfs_host'])))return null;
         $lab=($p['backend']??'')==='native_shadowtls_lab';
         if($lab&&($host!=='127.0.0.1'||!in_array($v,[5,6],true)||empty($p['shadow_tls'])||
             !preg_match('/^[a-f0-9]{64}$/D',$psk)||!preg_match('/^[a-f0-9]{64}$/D',(string)$p['shadow_password'])||
@@ -42,6 +62,7 @@ final class Format
         $managed=$managed||$lab;
         $out=['name'=>$name,'type'=>'snell','server'=>$host,'port'=>$port,'psk'=>$psk,'version'=>$v,'udp'=>!$managed,'reuse'=>!$managed,'tfo'=>!$managed];
         if ($v===6) $out['mode']=$mode;
+        if(($p['obfs']??'')==='http')$out['obfs-opts']=['mode'=>'http']+(!empty($p['obfs_host'])?['host'=>$p['obfs_host']]:[]);
         if (!empty($p['shadow_tls'])) {
             $out['client-fingerprint']='chrome';
             $out['obfs-opts']=['mode'=>'shadow-tls','host'=>$p['shadow_host'],'password'=>$p['shadow_password'],'version'=>3,'alpn'=>['h2','http/1.1']];

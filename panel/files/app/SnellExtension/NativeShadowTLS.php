@@ -108,6 +108,7 @@ final class NativeShadowTLS
         $same=true;foreach(['enabled','handshake_port','target_port','sni'] as $k)if($old[$k]!==$p[$k])$same=false;
         abort_if(($p['rotate_password']&&!$old['enabled'])||($same&&!$p['rotate_password']),422,'No transport change');
         if($p['enabled']){
+            abort_if((int)($n->protocol_settings['version']??0)===4||!empty($n->protocol_settings['obfs']),422,'ShadowTLS cannot combine with V4 or HTTP obfs');
             abort_unless($network?($p['target_port']===null&&NativeNetworkMode::validHost((string)$n->host)&&
                 self::networkPortsAvailable($s,(int)$n->id,(int)$n->server_port,$p['handshake_port'],$p['sni'])):
                 ((string)$n->host==='127.0.0.1'&&$p['target_port']!==null&&self::portsAvailable($s,(int)$n->id,(int)$n->server_port,$p['handshake_port'],$p['target_port'])),

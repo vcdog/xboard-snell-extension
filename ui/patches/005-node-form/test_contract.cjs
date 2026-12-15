@@ -16,6 +16,18 @@ function runContractTests(C){
     test(()=>{const r=C.create(v,ctx);eq(r.path,"/create");eq(r.data,{scope_id:13,name:"Snell test",rate:"1.25",group_ids:[3],version:6,mode:"default",code:null,tags:["uat"],transfer_enable:"0",rate_time_enable:false,rate_time_ranges:[],host:v.host,port:43311,network_mode:true,ingress_preview:false});});
     test(()=>eq(C.create({...v,version:5},ctx).data.version,5));
     test(()=>throws(()=>C.create({...v,version:4},ctx)));
+    test(()=>{
+        const enabled={...ctx,v45:true};
+        for(const version of [4,5])for(const obfs of ["","http"]){
+            const host=obfs?"Fixture.Example":"";
+            const {data}=C.create({...v,version,obfs,obfs_host:host},enabled);
+            eq([data.version,data.obfs,data.obfs_host],[version,obfs||null,host?host.toLowerCase():null]);
+        }
+        for(const patch of [{version:6,obfs:"http"},{version:5,obfs:"tls"},{version:5,obfs_host:"fixture.example"},{version:5,obfs:"http",obfs_host:"bad, psk=test"},{version:5,obfs:"http",obfs_host:"foo..bar"}])
+            throws(()=>C.create({...v,...patch},enabled));
+        const draft=C.editDraft({...v,id:53,version:5,obfs:"http",obfs_host:""},enabled,row,expected);
+        eq([draft.data.obfs,draft.data.obfs_host],["http",null]);
+    });
     test(()=>throws(()=>C.create({...v,version:5,mode:"unshaped"},ctx)));
     test(()=>eq(C.create({...v,mode:"unshaped"},ctx).data.mode,"unshaped"));
     test(()=>{for(const machine_id of [8,9,99])throws(()=>C.create({...v,machine_id},ctx));});
@@ -34,4 +46,4 @@ function runContractTests(C){
     test(()=>{const ranges=[{start:"00:00",end:"12:00",rate:"1"},{start:"12:00",end:"23:59",rate:"2"}];throws(()=>C.create({...v,rate_time_enable:true,rate_time_ranges:ranges},ctx));eq(C.create({...v,rate_time_enable:true,rate_time_ranges:[{...ranges[1],start:"12:01"},ranges[0]]},ctx).data.rate_time_ranges[0].start,"00:00");});
     return passed;
 }
-test('005 request planning: all bounded cases',()=>assert.equal(runContractTests(contract()),21));
+test('005 request planning: all bounded cases',()=>assert.equal(runContractTests(contract()),22));

@@ -11,22 +11,25 @@ async function xseNodeRequest(path,data){
     return response.json();
 }
 async function xseNodePages(kind){
-    let after=0,items=[];
+    let after=0,items=[],v45=false;
     for(let page=0;page<10;page++){
         const result=await xseNodeRequest('/context?kind='+encodeURIComponent(kind)+'&after='+after+'&limit=100');
         if(!result||!Array.isArray(result.items))throw Error('Snell '+kind+' 目录格式无效');
         items.push(...result.items);
+        if(page===0)v45=result.v45_obfs===true;
+        else if(v45!==(result.v45_obfs===true))throw Error("Snell 能力已变化，请刷新");
         const next=xseNext(result.next_after,after);
-        if(next===null)return items;
+        if(next===null)return {items,v45};
         after=next;
     }
     throw Error('Snell '+kind+' 目录超过安全加载范围');
 }
 window.xseRc2NodeResources=async()=>{
-    const [machines,scopes]=await Promise.all([xseNodePages('machine'),xseNodePages('scope')]);
+    const [machinePage,scopePage]=await Promise.all([xseNodePages('machine'),xseNodePages('scope')]);
+    const machines=machinePage.items,scopes=scopePage.items;
     if(!machines.every(row=>row&&row.id!=null&&typeof row.is_active==='boolean')||
        !scopes.every(row=>row&&row.id!=null&&typeof row.kind==='string'))throw Error('Snell 服务器目录格式无效');
-    const context={machines,scopes};
+    const context={machines,scopes,v45:machinePage.v45&&scopePage.v45};
     window.__xseRc2NodeContext=context;
     return context;
 };

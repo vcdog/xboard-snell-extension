@@ -32,11 +32,15 @@ function XseRc2NodeContract(){
         const result=((BigInt(whole)*d+BigInt(fraction||"0"))*1073741824n+d/2n)/d;
         return bytes(String(result));
     }
-    function protocol(version,mode){
-        const v=id(version);
-        if(v===4)fail("当前托管节点后端不支持 Snell v4");
-        if(![5,6].includes(v)||!["default","unshaped"].includes(mode)||v===5&&mode!=="default")fail("协议版本或模式无效");
-        return {version:v,mode};
+    function protocol(values,context){
+        const v=id(values.version),mode=values.mode,obfs=values.obfs??"",host=values.obfs_host??"";
+        const v45=context?.v45===true;
+        if(![4,5,6].includes(v)||!["default","unshaped"].includes(mode)||v!==6&&mode!=="default")fail("协议版本或模式无效");
+        if((v===4||obfs||host)&&!v45)fail("托管 V4/HTTP 混淆未启用");
+        if(!["","http"].includes(obfs)||obfs&&(v===6||values.shadowtls_enabled))fail("HTTP 混淆仅支持 V4/V5，不能与 Shadow-TLS 同用");
+        if(v===4&&values.shadowtls_enabled)fail("此版本不支持 V4 + Shadow-TLS");
+        if(typeof host!=="string"||host&&(obfs!=="http"||host.length>253||!host.split(".").every(x=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(x))))fail("HTTP 混淆 Host 无效");
+        return {version:v,mode,...(v45?{obfs:obfs||null,obfs_host:host?host.toLowerCase():null}:{})};
     }
     function policy(values){
         const code=values.code===""||values.code===null?null:string(values.code,64,/[^A-Za-z0-9_.-]/);
@@ -86,9 +90,9 @@ function XseRc2NodeContract(){
         if(!["draft","enabled","stopped"].includes(row.state))fail("节点已退役或状态未知");
         return {scope_id:id(row.scope_id),node_id:id(row.node_id),revision:id(row.revision)};
     }
-    function common(values){
+    function common(values,context){
         assertOrdinaryFields(values);
-        return {name:name(values.name),rate:rate(values.rate),group_ids:groups(values.group_ids),...protocol(values.version,values.mode),...policy(values)};
+        return {name:name(values.name),rate:rate(values.rate),group_ids:groups(values.group_ids),...protocol(values,context),...policy(values)};
     }
     function endpoint(values){
         const host=string(values.host,253,/[^A-Za-z0-9.-]/);
@@ -98,7 +102,7 @@ function XseRc2NodeContract(){
     function create(values,context){
         if(values.id!==undefined&&values.id!==null)fail("不能将已有节点转换为 Snell");
         if(values.shadowtls_enabled)fail("请先创建草稿，再单独配置 Shadow-TLS");
-        return {path:"/create",data:{scope_id:scopeFor(values,context),...common(values),...endpoint(values),network_mode:true,ingress_preview:false}};
+        return {path:"/create",data:{scope_id:scopeFor(values,context),...common(values,context),...endpoint(values),network_mode:true,ingress_preview:false}};
     }
     function editDraft(values,context,row,expected){
         const key=identity(row,expected);
@@ -106,8 +110,8 @@ function XseRc2NodeContract(){
         if(scopeFor(values,context)!==key.scope_id||id(values.machine_id)!==id(row.native_machine_id))fail("禁止修改节点服务器绑定");
         if(values.id!=null&&id(values.id)!==key.node_id)fail("节点身份不匹配");
         const ep=endpoint(values);
-        const fields=common(values);
-        if(row.shadowtls?.enabled&&(fields.version!==row.version||fields.mode!==row.mode))fail("请先通过独立传输流程处理 Shadow-TLS");
+        const fields=common(values,context);
+        if(row.shadowtls?.enabled&&(fields.version!==row.version||fields.mode!==row.mode||fields.obfs))fail("请先通过独立传输流程处理 Shadow-TLS");
         // Draft endpoint edits are still revision-bound and are validated by
         // the backend against native port reservations.  Keep the transport
         // follow-up as a separate second write when STLS also changes.

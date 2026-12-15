@@ -55,7 +55,7 @@ final class NativeProductController
             if(isset($row->machine_admission_enabled))$item['machine_admission_enabled']=(bool)$row->machine_admission_enabled;
             return $item;
         })->values()->all();
-        return self::reply(['items'=>$items,'next_after'=>$more?end($items)['id']:null]);
+        return self::reply(['items'=>$items,'next_after'=>$more?end($items)['id']:null,'v45_obfs'=>NativeControlController::v45Enabled()]);
     }
 
     public function index(Request $r) {
@@ -97,6 +97,7 @@ final class NativeProductController
                 'code'=>$row->code,'transfer_enable'=>(string)($row->transfer_enable??0),'limit_reached'=>$capped,
                 'rate_time_enable'=>(bool)$row->rate_time_enable,'rate_time_ranges'=>json_decode($row->rate_time_ranges??'[]',true,512,JSON_THROW_ON_ERROR)??[],
                 'version'=>(int)$settings['version'],'mode'=>(string)$settings['mode'],
+                'obfs'=>(string)($settings['obfs']??''),'obfs_host'=>(string)($settings['obfs_host']??''),
                 'shadowtls_available'=>($row->product_network?NativeShadowTLS::networkEnabled():NativeShadowTLS::enabled())&&$row->native_machine_id!==null&&!$row->product_ingress,
                 'shadowtls'=>$shadow,
                 'shadowtls_publication'=>NativeShadowTLSSubscription::view((int)$row->scope_id,(int)$row->node_id,(int)$row->product_revision,(int)$row->runtime_generation,$shadow,
@@ -209,10 +210,11 @@ final class NativeProductController
         $v=$r->validate(['scope_id'=>'required|integer|min:1','node_id'=>'required|integer|min:1','revision'=>'required|integer|min:1',
             'name'=>'required|string|max:100','group_ids'=>'required|array|min:1|max:50',
             'group_ids.*'=>'required|integer|min:1|distinct|exists:v2_server_group,id',
-            'rate'=>'required|numeric|min:0.01|max:100','version'=>'required|integer|in:5,6','mode'=>'required|in:default,unshaped',
+            'rate'=>'required|numeric|min:0.01|max:100','version'=>'required|integer|in:4,5,6','mode'=>'required|in:default,unshaped',
+            'obfs'=>'sometimes|nullable|in:http','obfs_host'=>'sometimes|nullable|string|max:253',
             'host'=>'sometimes|required|regex:/^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$/D','port'=>'sometimes|required|integer|between:1024,65535']);
         abort_if(trim($v['name'])!==$v['name']||preg_match('/[\x00-\x1f\x7f,=\[\]]/u',$v['name'])||
-            ((int)$v['version']===5&&$v['mode']!=='default'),422,'Invalid name or mode');
+            ((int)$v['version']!==6&&$v['mode']!=='default'),422,'Invalid name or mode');
         try{NativeBilling::rateUnits((string)$v['rate']);}catch(\DomainException $e){abort(422,'Invalid rate precision');}
         $advanced=NativeProductPolicy::validate($r);
         return DB::transaction(function()use($v,$advanced){
@@ -230,8 +232,11 @@ final class NativeProductController
             if(NativeProductMachine::id($s)!==null)NativeProductMachine::assertPort($s,$port,(int)$n->id);
             $n->host=$host;$n->port=(string)$port;$n->server_port=$port;
             $n->name=$v['name'];$n->group_ids=array_map('strval',$v['group_ids']);$n->rate=$v['rate'];
-            abort_if(NativeShadowTLS::publicView((int)$n->id)['enabled']&&((int)$n->protocol_settings['version']!==(int)$v['version']||$n->protocol_settings['mode']!==$v['mode']),409,'Disable transport before changing protocol');
-            $n->protocol_settings=NativeNodeTrafficPeriod::preserve($n->protocol_settings,['backend'=>'native_preview','version'=>(int)$v['version'],'mode'=>$v['mode']]);
+            // An older editor must not silently strip existing HTTP obfs.
+            $transport=NativeControlController::v45Settings($v+array_intersect_key($n->protocol_settings,['obfs'=>true,'obfs_host'=>true]),(bool)$b->product_network);
+            abort_if(NativeShadowTLS::publicView((int)$n->id)['enabled']&&((int)$n->protocol_settings['version']!==(int)$v['version']||
+                $n->protocol_settings['mode']!==$v['mode']||$transport!==[]),409,'Disable transport before changing protocol');
+            $n->protocol_settings=NativeNodeTrafficPeriod::preserve($n->protocol_settings,['backend'=>'native_preview','version'=>(int)$v['version'],'mode'=>$v['mode']]+$transport);
             NativeProductPolicy::apply($n,$advanced);
             NativeShadowTLS::assertActivation($s,$b,$n);
             $n->saveQuietly();
