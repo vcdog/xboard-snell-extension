@@ -42,10 +42,15 @@ final class Format
         if($managed&&(!self::managedTransportValid($p,$v)||(!empty($p['shadow_tls'])&&($p['backend']??'')!=='native_network')))return null;
         if(($p['obfs']??'')==='http')$httpObfs=', obfs=http'.(!empty($p['obfs_host'])?', obfs-host='.$p['obfs_host']:'');
         else $httpObfs='';
-        $line="$name = snell, $host, $port, psk=$psk, version=$v, ".($managed?'reuse=false, tfo=false, udp-relay=false':'reuse=true, tfo=true');
+        $shadowTLS=!empty($p['shadow_tls']);
+        $options=($managed&&!$shadowTLS)?'reuse=false, tfo=false':'reuse=true, tfo=true';
+        $line="$name = snell, $host, $port, psk=$psk, version=$v, ".$options.($managed?', udp-relay=false':'');
         $line.=$httpObfs;
         if ($v===6) $line.=", mode=$mode";
-        if (!empty($p['shadow_tls'])) $line.=', shadow-tls-version=3, shadow-tls-sni='.$p['shadow_host'].', shadow-tls-password='.$p['shadow_password'];
+        if ($shadowTLS) {
+            $line.=', shadow-tls-version=3, shadow-tls-sni='.$p['shadow_host'].', shadow-tls-password='.$p['shadow_password'];
+            $line.=', test-url=http://www.gstatic.com/generate_204, test-timeout=10';
+        }
         return $line."\n";
     }
     public static function mihomo(array $s): ?array

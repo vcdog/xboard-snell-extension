@@ -10,6 +10,12 @@
 
 ## 当前交接
 
+### 2026-12-16 · Surge 的 Shadow-TLS v3 节点参数
+
+`Format::surge` 对通过现有校验并启用 Shadow-TLS v3 的条目下发 `reuse=true, tfo=true` 和 `test-url=http://www.gstatic.com/generate_204, test-timeout=10`。托管节点保留 `udp-relay=false`。普通 Snell、HTTP 混淆、Mihomo 和全局测速配置保持原样。无需变更节点二进制或数据库。
+
+测试环境的单节点试验在 Surge iOS 上测得 198 ms，网页可访问。正式规则按传输配置生效，不依赖节点 ID、主机或端口。回归入口为 `php panel/tests/format_test.php`。部署后刷新订阅，核对每个启用 Shadow-TLS 的节点仅有一组测速参数，并检查普通节点未追加这些参数。
+
 ### 2026-12-15 · 原生服务器删除
 
 基于 `84d66b9` 修复原生 `POST /server/machine/drop`。仅有历史心跳或已退役草稿的空服务器，在 Snell 心跳超过 60 秒、关闭接入或禁用原生服务器后可删除。未上报的空服务器仍可删除。保留 Scope 记录，关闭接入并清除可恢复凭证副本。尚有关联节点、维护或迁移、待对账或计费记录归属异常时返回 409。
