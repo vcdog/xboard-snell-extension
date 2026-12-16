@@ -99,6 +99,7 @@ final class NativeProductController
                 'version'=>(int)$settings['version'],'mode'=>(string)$settings['mode'],
                 'obfs'=>(string)($settings['obfs']??''),'obfs_host'=>(string)($settings['obfs_host']??''),
                 'shadowtls_available'=>($row->product_network?NativeShadowTLS::networkEnabled():NativeShadowTLS::enabled())&&$row->native_machine_id!==null&&!$row->product_ingress,
+                'shadowtls_remote_sni'=>$row->product_network?NativeShadowTLS::remoteSNI((int)$row->scope_id):null,
                 'shadowtls'=>$shadow,
                 'shadowtls_publication'=>NativeShadowTLSSubscription::view((int)$row->scope_id,(int)$row->node_id,(int)$row->product_revision,(int)$row->runtime_generation,$shadow,
                     (bool)$row->enabled&&!(bool)$row->product_retired_at&&(bool)$row->scope_enabled&&(bool)$row->machine_admission_enabled&&(bool)$row->native_machine_active&&!$capped),

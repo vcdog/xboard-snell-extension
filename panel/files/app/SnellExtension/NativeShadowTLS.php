@@ -5,9 +5,10 @@ namespace App\SnellExtension;
 use App\Models\Server;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
-/** Restricted R5 local Machine fixture. Never a public subscription gate. */
+/** Local fixtures and authenticated Machine network transports. */
 final class NativeShadowTLS
 {
     public static function enabled(): bool {
@@ -25,13 +26,28 @@ final class NativeShadowTLS
         return strlen($sni)<=253&&preg_match('/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D',$sni)&&
             !filter_var($sni,FILTER_VALIDATE_IP)&&!preg_match('/^[0-9.]+$/D',$sni);
     }
+    private static function networkPort(int $port): bool {
+        return $port===443||($port>=1024&&$port<=65535);
+    }
+    // Only an authenticated Machine inventory advertises a remote backend.
+    // This hint expires. Every snapshot still has to match the operator policy.
+    public static function rememberBackend(int $scope,?array $policy): void {
+        $key="xse:shadowtls:remote:v1:$scope";
+        if(($policy['handshake_port']??null)===443)Cache::put($key,$policy['sni'],180);
+        else Cache::forget($key);
+    }
+    public static function remoteSNI(int $scope): ?string {
+        if(!self::networkEnabled())return null;
+        $value=Cache::get("xse:shadowtls:remote:v1:$scope");
+        return is_string($value)&&self::validSNI($value)?$value:null;
+    }
     public static function networkPolicy(Request $r,object $s,bool $network): ?array {
         if(!$r->has('network_shadowtls'))return null;
         abort_unless($network&&self::networkEnabled()&&$s->kind==='machine'&&NativeProductMachine::id($s)!==null,409,'Normal network ShadowTLS unavailable');
         $v=$r->validate(['network_shadowtls'=>'required|array:handshake_port,sni',
-            'network_shadowtls.handshake_port'=>'required|integer|between:1024,65535','network_shadowtls.sni'=>'required|string|max:253']);
+            'network_shadowtls.handshake_port'=>'required|integer|between:443,65535','network_shadowtls.sni'=>'required|string|max:253']);
         $port=(int)$v['network_shadowtls']['handshake_port'];$sni=$v['network_shadowtls']['sni'];
-        abort_unless(self::validSNI($sni),422,'Invalid TLS backend certificate name');
+        abort_unless(self::networkPort($port)&&self::validSNI($sni),422,'Invalid TLS backend');
         return ['handshake_port'=>$port,'sni'=>$sni];
     }
     public static function configuredNetwork(int $node): ?array {
@@ -53,7 +69,7 @@ final class NativeShadowTLS
         abort_if($r->hasAny(['password','outer_password','outer_key_enc','shadow_password','host','port','version','mode',
             'rate','rate_time_enable','rate_time_ranges','transfer_enable','group_ids']),422,'Only local transport metadata is editable');
         $v=$r->validate(['shadowtls_enabled'=>'required|boolean','rotate_password'=>'sometimes|boolean','network_transport'=>'sometimes|boolean',
-            'handshake_port'=>'nullable|integer|between:1024,65535','target_port'=>'nullable|integer|between:1024,65535',
+            'handshake_port'=>'nullable|integer|between:443,65535','target_port'=>'nullable|integer|between:1024,65535',
             'sni'=>'nullable|string|max:253']);
         $enabled=(bool)$v['shadowtls_enabled'];$rotate=(bool)($v['rotate_password']??false);$network=(bool)($v['network_transport']??false);
         if(!$enabled){
@@ -61,7 +77,7 @@ final class NativeShadowTLS
             return ['enabled'=>false,'handshake_port'=>null,'target_port'=>null,'sni'=>null,'rotate_password'=>false]+($network?['network_transport'=>true]:[]);
         }
         $a=(int)($v['handshake_port']??0);$b=isset($v['target_port'])?(int)$v['target_port']:null;$sni=(string)($v['sni']??'');
-        abort_unless($a>=1024&&($network?$b===null:($b!==null&&$b>=1024&&$a!==$b))&&self::validSNI($sni),
+        abort_unless(($network?self::networkPort($a)&&$b===null:($a>=1024&&$b!==null&&$b>=1024&&$a!==$b))&&self::validSNI($sni),
             422,'Invalid ShadowTLS backend metadata');
         return ['enabled'=>true,'handshake_port'=>$a,'target_port'=>$b,'sni'=>$sni,'rotate_password'=>$rotate]+($network?['network_transport'=>true]:[]);
     }
@@ -92,9 +108,9 @@ final class NativeShadowTLS
             ->where(fn($q)=>$q->where('t.handshake_port','!=',$a)->orWhereNull('t.target_port')->orWhere('t.target_port','!=',$b))->exists();
     }
     private static function networkPortsAvailable(object $s,int $node,int $listen,int $a,string $sni): bool {
-        if($a<1024||$a>65535||$listen===$a||!self::validSNI($sni))return false;
-        if(DB::table('v2_server')->where('machine_id',NativeProductMachine::id($s))->where('server_port',$a)->exists())return false;
-        if(DB::table('xse_native_nodes as b')->join('v2_server as n','n.id','=','b.node_id')
+        if(!self::networkPort($a)||$listen===$a||!self::validSNI($sni))return false;
+        if($a!==443&&DB::table('v2_server')->where('machine_id',NativeProductMachine::id($s))->where('server_port',$a)->exists())return false;
+        if($a!==443&&DB::table('xse_native_nodes as b')->join('v2_server as n','n.id','=','b.node_id')
             ->where('b.scope_id',$s->id)->where('n.server_port',$a)->exists())return false;
         return !self::liveRows((int)$s->id)->where('t.node_id','!=',$node)
             ->where(fn($q)=>$q->where('t.handshake_port','!=',$a)->orWhereNotNull('t.target_port')->orWhere('t.sni','!=',$sni))->exists();
@@ -108,6 +124,11 @@ final class NativeShadowTLS
         $same=true;foreach(['enabled','handshake_port','target_port','sni'] as $k)if($old[$k]!==$p[$k])$same=false;
         abort_if(($p['rotate_password']&&!$old['enabled'])||($same&&!$p['rotate_password']),422,'No transport change');
         if($p['enabled']){
+            if($network){
+                $remote=self::remoteSNI((int)$s->id);
+                abort_unless($p['handshake_port']===443?$remote===$p['sni']:$remote===null,
+                    409,'Refresh the Machine inventory and match its approved TLS backend');
+            }
             abort_if((int)($n->protocol_settings['version']??0)===4||!empty($n->protocol_settings['obfs']),422,'ShadowTLS cannot combine with V4 or HTTP obfs');
             abort_unless($network?($p['target_port']===null&&NativeNetworkMode::validHost((string)$n->host)&&
                 self::networkPortsAvailable($s,(int)$n->id,(int)$n->server_port,$p['handshake_port'],$p['sni'])):

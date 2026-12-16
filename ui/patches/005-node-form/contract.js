@@ -121,23 +121,40 @@ function XseRc2NodeContract(){
         const key=identity(row,expected);
         return {path:"/metadata",data:{...key,name:name(values.name),tags:tags(values.tags)}};
     }
-    function transport(values,row,expected){
-        const key=identity(row,expected);
-        if(row.state!=="draft"||row.network_mode!==true||row.shadowtls_available!==true||row.native_machine_id==null)fail("仅支持可用的托管网络草稿；已使用节点须走维护流程");
+    function transportFields(values,row){
+        if(row.network_mode!==true||row.shadowtls_available!==true||row.native_machine_id==null)fail("当前服务器未开放托管网络 Shadow-TLS");
         if(typeof values.shadowtls_enabled!=="boolean")fail("传输开关无效");
-        if(!values.shadowtls_enabled)return {path:"/transport/draft",data:{...key,shadowtls_enabled:false,network_transport:true}};
+        if(!values.shadowtls_enabled)return {shadowtls_enabled:false,network_transport:true};
+        if(![5,6].includes(Number(values.version??row.version))||(values.obfs??row.obfs??"")!=="")fail("Shadow-TLS v3 仅支持未启用 HTTP 混淆的 V5 或 V6");
         const sni=string(values.sni,253,/[^a-z0-9.-]/);
         if(!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(sni)||/^[0-9.]+$/.test(sni))fail("TLS 后端证书域名无效");
-        const p=port(values.handshake_port);
+        const p=id(values.handshake_port);
+        if(p===443){
+            if(row.shadowtls_remote_sni!==sni)fail("请刷新并使用服务器上报的远端握手域名");
+        }else{
+            port(p);
+            if(row.shadowtls_remote_sni)fail("此服务器已指定远端 TLS 握手服务");
+        }
         if(p===port(row.port))fail("握手端口必须与 Snell 监听端口不同");
-        return {path:"/transport/draft",data:{...key,shadowtls_enabled:true,network_transport:true,handshake_port:p,sni}};
+        return {shadowtls_enabled:true,network_transport:true,handshake_port:p,sni};
+    }
+    function transport(values,row,expected){
+        const key=identity(row,expected);
+        if(row.state!=="draft")fail("已使用节点须走维护流程");
+        return {path:"/transport/draft",data:{...key,...transportFields(values,row)}};
+    }
+    function usedTransport(values,row,expected){
+        const key=identity(row,expected);
+        if(!["enabled","stopped"].includes(row.state)||![5,6].includes(Number(row.version))||row.obfs||
+           Number(values.version)!==Number(row.version)||values.obfs)fail("此节点不允许变更 Shadow-TLS");
+        return {scope_id:key.scope_id,action:"transport",source_node_id:key.node_id,source_revision:key.revision,...transportFields(values,row)};
     }
     function route(selected,editing){
         if(typeof selected!=="string"||!selected)fail("请选择协议");
         if(editing&&(editing.type==="snell")!==(selected==="snell"))fail("禁止跨原生协议与 Snell 转换");
         return selected==="snell"?"snell":"native";
     }
-    return {eligible,create,editDraft,metadata,transport,route,gibToBytes};
+    return {eligible,create,editDraft,metadata,transport,usedTransport,route,gibToBytes};
 }
 if(typeof module!=='undefined'&&module.exports)module.exports=XseRc2NodeContract;
 if(typeof globalThis!=='undefined')globalThis.XseRc2NodeContract=XseRc2NodeContract;

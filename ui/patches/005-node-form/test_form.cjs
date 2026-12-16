@@ -36,7 +36,7 @@ test('managed row normalization is lossless enough for revision-checked editing'
     const normalized=form.XseRc2NormalizeNodeEditing({...row,shadowtls:{enabled:true,handshake_port:443,sni:'tls.example.com'}});
     assert.equal(normalized.id,53);assert.equal(normalized.type,'snell');assert.equal(normalized.machine_id,7);
     assert.deepEqual(normalized.group_ids,['3']);assert.equal(normalized.port,'43311');assert.equal(normalized.server_port,'43311');
-    assert.deepEqual(normalized.protocol_settings,{id:53,xse_state:'draft',version:'6',mode:'default',shadowtls_enabled:true,handshake_port:'443',sni:'tls.example.com',xse_node_port:'43311',xse_transport_available:true});
+    assert.deepEqual(normalized.protocol_settings,{id:53,xse_state:'draft',version:'6',mode:'default',shadowtls_enabled:true,handshake_port:'443',sni:'tls.example.com',xse_remote:true,xse_node_port:'43311',xse_transport_available:true});
     assert.equal(form.XseRc2TransferGiB(normalized,'1073741824'),'1');
     assert.equal(form.XseRc2TransferGiB(normalized,'536870912'),'0.5');
 });
@@ -146,4 +146,52 @@ test('used endpoint tampering is rejected before any maintenance or metadata wri
     const h=harness({...values,id:53,host:'tampered.example.com',rate:'1.50'});
     await form.XseRc2NodeSubmit({...h.args,serverType:'snell',editing:{...row,state:'enabled'}});
     assert.equal(h.events.snell.length,0);assert.match(h.events.error[0],/不可修改/);
+});
+
+// Used-node transport changes must stay on the existing authenticated drain path.
+function transportCase({edit={},fields={},other={},accept=true,drift=false}={}){
+    const used={...row,state:'enabled',...edit};
+    const raw={...values,id:53,...other,protocol_settings:{version:String(used.version),mode:used.mode,obfs:used.obfs||'',
+        shadowtls_enabled:true,handshake_port:'43312',sni:'tls.example.com',...fields}};
+    const h=harness(raw);
+    window.confirm=message=>{assert.match(message,/暂停.*Snell/);assert.match(message,/重新发布/);return accept};
+    const after={enabled:raw.protocol_settings.shadowtls_enabled,network_transport:true,rotate_password:false,target_port:null,
+        handshake_port:raw.protocol_settings.shadowtls_enabled?43312:null,sni:raw.protocol_settings.shadowtls_enabled?'tls.example.com':null};
+    const op={id:19,scope_id:13,action:'transport',source_node_id:53,source_revision:4,state:'draining',transport_after:after};
+    window.xseRc2NodeRequest=async(path,data)=>{
+        h.events.snell.push({path,data});
+        if(path==='/maintenance/begin')return op;
+        if(path.startsWith('/maintenance/status'))return {maintenance:{...op,state:'ready',source_revision:drift?5:4,proof_fresh:true}};
+        if(path==='/maintenance/finish')return {id:19,state:'completed',revision:5,node_id:53,shadowtls:after};
+        if(path==='/maintenance/cancel')return {id:19,state:'cancelled'};
+        throw Error('unexpected write');
+    };
+    return form.XseRc2NodeSubmit({...h.args,serverType:'snell',editing:used}).then(()=>h.events);
+}
+test('used V5 and V6 change only transport via confirmed maintenance, without re-publishing',async()=>{
+    for(const [state,version] of [['enabled',6],['stopped',5]]){
+        const events=await transportCase({edit:{state,version}});
+        assert.deepEqual(events.snell.map(r=>r.path),['/maintenance/begin','/maintenance/status?scope_id=13','/maintenance/finish']);
+        assert.deepEqual(events.snell[0].data,{scope_id:13,action:'transport',source_node_id:53,source_revision:4,network_transport:true,
+            shadowtls_enabled:true,handshake_port:43312,sni:'tls.example.com'});
+        assert.deepEqual(events.snell[2].data,{scope_id:13,id:19});
+        assert.equal(events.closed,1);assert.equal(events.refetched,1);assert.match(events.success[0],/订阅/);
+    }
+    const off=await transportCase({edit:{shadowtls:{enabled:true,handshake_port:43312,sni:'tls.example.com'}},fields:{shadowtls_enabled:false}});
+    assert.deepEqual(off.snell[0].data,{scope_id:13,action:'transport',source_node_id:53,source_revision:4,network_transport:true,shadowtls_enabled:false});
+    assert.equal(off.closed,1);
+});
+test('used transport refuses unsupported settings, mixed updates and cancellation before writing',async()=>{
+    for(const options of [{edit:{version:4}},{edit:{version:5,obfs:'http'}},{edit:{shadowtls_available:false}},
+        {edit:{network_mode:false}},{fields:{handshake_port:'43311'}},{fields:{sni:'bad name'}},
+        {other:{rate:'2'}},{other:{name:'changed'}},{accept:false}]){
+        const events=await transportCase(options);
+        assert.equal(events.snell.length,0);assert.equal(events.native.length,0);assert.equal(events.closed,0);
+        if(options.accept!==false)assert.equal(events.error.length,1);
+    }
+});
+test('a changed transport operation cannot be finished with a fresh proof for another revision',async()=>{
+    const events=await transportCase({drift:true});
+    assert.deepEqual(events.snell.map(r=>r.path),['/maintenance/begin','/maintenance/status?scope_id=13','/maintenance/cancel']);
+    assert.equal(events.closed,0);assert.match(events.error[0],/传输维护目标/);
 });

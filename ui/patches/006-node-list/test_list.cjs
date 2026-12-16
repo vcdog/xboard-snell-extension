@@ -14,6 +14,24 @@ test('deployment status uses only the bound Snell heartbeat, including missing a
         assert.equal(status({snell_runtime_status:'online',...flags}),'inactive');
 });
 const rows=context.XseRc2NodeRows,traffic=context.XseRc2BigTraffic,counts=context.XseRc2NodeCounts,format=context.XseRc2FormatBytes;
+context.Q={jsx:(type,props)=>({type,props})};context.nKt='badge';
+test('renders safe Snell transport badges for obfs and Shadow-TLS states',()=>{
+    const badge=node=>context.XseRc2SnellTransportBadge(node).props;
+    assert.equal(badge({version:4,obfs:'http'}).children,'HTTP 混淆');
+    assert.equal(badge({version:4,obfs:''}).children,'无混淆');
+    assert.equal(badge({version:5,obfs:'http'}).children,'HTTP 混淆');
+    assert.equal(badge({version:6,obfs:'',shadowtls_available:true,shadowtls:{enabled:false}}).children,'无混淆');
+    assert.equal(badge({version:6,shadowtls:{enabled:true}}).title,'Shadow-TLS v3');
+    assert.equal(badge({version:6,shadowtls_available:true}).children,'未知');
+    assert.equal(badge({version:6,obfs:'',shadowtls:{enabled:'false'}}).children,'未知');
+    assert.equal(badge({version:4,obfs:'',shadowtls:{enabled:true}}).children,'未知');
+    assert.equal(badge({version:5,obfs:'',shadowtls:{enabled:true}}).children,'STLS v3');
+    assert.equal(badge({version:6,obfs:'',shadowtls:{enabled:true}}).children,'STLS v3');
+    assert.equal(badge({version:4,obfs:'http',shadowtls:{enabled:true}}).children,'未知');
+    assert.equal(badge({version:6,obfs:'http'}).children,'未知');
+    assert.equal(badge({version:7,obfs:'http'}).children,'未知');
+    assert.equal(badge({version:5,obfs:'',shadowtls:{enabled:true}})['data-xse-transport-label'],'stls');
+});
 const base={node_id:53,scope_id:3,revision:7,name:'managed',native_machine_id:14,host:'example.invalid',port:43311,public_port:'43311',version:6,mode:'default',group_ids:[3],state:'enabled',published:true,publication_enabled:true,traffic_upload:'9007199254740993',traffic_download:'7',usage_baseline_upload:'3',usage_baseline_download:'2',transfer_enable:'9223372036854775807',runtime:{online_users:2}};
 test('normalizes managed and historical standalone nodes without numeric traffic loss',()=>{
     const result=rows([base,{...base,node_id:54,native_machine_id:null,state:'retired',published:false,runtime:null}], [{id:3,name:'UAT'}],[{id:14,name:'SG'}]);
@@ -40,6 +58,8 @@ test('keeps the Snell protocol badge in the node-name column',()=>{
     assert.match(nativeList,/data-xse-node-name/);
     assert.match(nativeList,/data-xse-snell-version-label/);
     assert.match(nativeList,/children:"Snell v"\+row\.original\.version/);
+    assert.match(nativeList,/XseRc2SnellTransportBadge\(row\.original\)/);
+    assert.match(nativeList,/data-xse-transport-label/);
 });
 
 test('resource card uses only fresh matching Snell host and node metrics',()=>{
@@ -54,6 +74,7 @@ test('resource card uses only fresh matching Snell host and node metrics',()=>{
     assert.equal(context.XseRc2ResourceView(node,status,2040).runtime,null);
     assert.equal(context.XseRc2ResourceView(node,{...status,snell_load:{...status.snell_load,cpu_basis_points:null}},now).host.cpu,null);
     assert.equal(context.XseRc2ResourceView(node,{...status,snell_load:{...status.snell_load,mem_used:2000}},now).host,null);
+    assert.match(nativeList,/XseRc2SnellTransportBadge\(node\)/);
 });
 
 test('deleted nodes require an explicit history filter; clearing it restores the default list',()=>{

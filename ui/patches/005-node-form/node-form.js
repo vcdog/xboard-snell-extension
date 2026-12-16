@@ -2,12 +2,17 @@
 // intact for every protocol except the explicitly selected Snell option.
 function XseRc2NodeSchema(){
     return py({id:dy().optional().nullable(),xse_state:cy().default("new"),version:cy().default("6"),mode:cy().default("default"),
-        obfs:cy().default(""),obfs_host:cy().default(""),shadowtls_enabled:uy().default(false),sni:cy().default(""),handshake_port:cy().default(""),xse_node_port:cy().default(""),xse_transport_available:uy().default(false)});
+        obfs:cy().default(""),obfs_host:cy().default(""),shadowtls_enabled:uy().default(false),sni:cy().default(""),handshake_port:cy().default(""),xse_remote:uy().default(false),xse_node_port:cy().default(""),xse_transport_available:uy().default(false)});
 }
 function XseRc2SnellFields({form:t}){
     const v45=window.__xseRc2NodeContext?.v45===true,obfs=t.watch("obfs")||"",version=String(t.watch("version")||"6"),tls=Boolean(t.watch("shadowtls_enabled")),state=t.watch("xse_state")||"new",
-        policyEditable=state==="new"||state==="draft",transportEditable=Boolean(t.watch("id"))&&state==="draft"&&t.watch("xse_transport_available")===true,
-        listenPort=String(t.watch("xse_node_port")||""),handshake=String(t.watch("handshake_port")||""),collision=Boolean(listenPort&&handshake&&Number(listenPort)===Number(handshake));
+        policyEditable=state==="new"||state==="draft",used=state==="enabled"||state==="stopped",
+        transportEditable=Boolean(t.watch("id"))&&(state==="draft"||used)&&t.watch("xse_transport_available")===true,
+        transportBlocked=version==="4"?"Snell V4 不支持 Shadow-TLS v3，请使用 V5 或 V6。":
+            obfs==="http"?"HTTP 混淆与 Shadow-TLS v3 不能同时启用。":
+            state==="new"?"请先保存草稿，再编辑启用 Shadow-TLS v3。":
+            !transportEditable?"当前托管网络未开放 Shadow-TLS v3。请检查面板开关和节点的 TLS 握手服务。":"",
+        listenPort=String(t.watch("xse_node_port")||""),handshake=String(t.watch("handshake_port")||""),remote=t.watch("xse_remote")===true,collision=Boolean(listenPort&&handshake&&Number(listenPort)===Number(handshake));
     return Q.jsxs("div",{"data-xse-snell-protocol-fields":"true",className:"space-y-4 rounded-lg border border-primary/20 bg-primary/5 p-4",children:[
         Q.jsxs("div",{className:"grid grid-cols-2 gap-3",children:[
             Q.jsx($y,{control:t.control,name:"version",render:({field:e})=>Q.jsxs(Gy,{children:[
@@ -36,14 +41,14 @@ function XseRc2SnellFields({form:t}){
         Q.jsx($y,{control:t.control,name:"shadowtls_enabled",render:({field:e})=>Q.jsxs(Gy,{children:[
             Q.jsxs("div",{className:"flex items-center justify-between",children:[
                 Q.jsxs("div",{children:[Q.jsx(Zy,{className:"font-mono text-[11px] text-foreground/80",children:"Shadow-TLS v3"}),
-                    Q.jsx("div",{className:"font-mono text-[10px] text-muted-foreground",children:state==="new"?"请先保存 Snell 草稿，再编辑启用 Shadow-TLS":transportEditable?"公网监听端口不变；同一 Machine/Scope 使用共同的本地 TLS 握手端口和 SNI":"当前节点不支持草稿传输修改；已使用节点须走维护流程"})]}),
-                Q.jsx(oZt,{checked:Boolean(e.value),onCheckedChange:e.onChange,disabled:!transportEditable||version==="4"||obfs==="http",className:"scale-90"})
+                    Q.jsx("div",{className:"text-xs text-muted-foreground",children:transportBlocked||(used?"保存传输变更会暂停同一服务器的全部 Snell 节点。完成后需重新开启本节点的订阅显示。":remote?"已读取服务器指定的远端握手域名和端口。":"请填写节点已配置的本地 TLS 握手端口和证书域名。")})]}),
+                Q.jsx(oZt,{"aria-label":"Shadow-TLS v3","data-xse-shadow-switch":"true",checked:Boolean(e.value),onCheckedChange:e.onChange,disabled:Boolean(transportBlocked),className:"scale-90"})
             ]}),
-            tls&&transportEditable&&Q.jsxs("div",{className:"grid grid-cols-2 gap-3",children:[
-                Q.jsx("p",{className:"col-span-2 text-[10px] text-muted-foreground",children:"节点公网监听："+listenPort+"；握手服务仅在服务器本地，必须与运行组件实际配置一致。"}),
+            tls&&!transportBlocked&&Q.jsxs("div",{className:"grid grid-cols-2 gap-3",children:[
+                Q.jsx("p",{className:"col-span-2 text-xs text-muted-foreground",children:"节点公网端口 "+listenPort+(remote?" 保持不变。远端握手配置由服务器上报。":" 保持不变。请使用服务器本地的握手服务。")}),
                 collision&&Q.jsx("p",{role:"alert",className:"col-span-2 text-xs text-destructive",children:"本地 TLS 握手端口不能与 Snell 节点监听端口相同。"}),
-                Q.jsx($y,{control:t.control,name:"handshake_port",render:({field:e})=>Q.jsxs(Gy,{children:[Q.jsx(Zy,{className:"font-mono text-[11px]",children:"本地 TLS 握手端口"}),Q.jsx(Yy,{children:Q.jsx(u8e,{type:"number",min:"1024",max:"65535","aria-invalid":collision,className:"h-8 font-mono text-xs",...e})})]})}),
-                Q.jsx($y,{control:t.control,name:"sni",render:({field:e})=>Q.jsxs(Gy,{children:[Q.jsx(Zy,{className:"font-mono text-[11px]",children:"TLS 证书域名（SNI）"}),Q.jsx(Yy,{children:Q.jsx(u8e,{placeholder:"tls.example.com",className:"h-8 font-mono text-xs",...e})})]})})
+                Q.jsx($y,{control:t.control,name:"handshake_port",render:({field:e})=>Q.jsxs(Gy,{children:[Q.jsx(Zy,{className:"font-mono text-[11px]",children:remote?"远端 TLS 握手端口":"本地 TLS 握手端口"}),Q.jsx(Yy,{children:Q.jsx(u8e,{type:"number",min:remote?"443":"1024",max:"65535",readOnly:remote,"aria-invalid":collision,className:"h-8 font-mono text-xs",...e})})]})}),
+                Q.jsx($y,{control:t.control,name:"sni",render:({field:e})=>Q.jsxs(Gy,{children:[Q.jsx(Zy,{className:"font-mono text-[11px]",children:"TLS 证书域名（SNI）"}),Q.jsx(Yy,{children:Q.jsx(u8e,{placeholder:"tls.example.com",readOnly:remote,className:"h-8 font-mono text-xs",...e})})]})})
             ]})
         ]})})
     ]});
@@ -72,8 +77,13 @@ function XseRc2NormalizeNodeEditing(row){
         settings.shadowtls_enabled=Boolean(row.shadowtls&&row.shadowtls.enabled);
         settings.handshake_port=row.shadowtls?.handshake_port==null?"":String(row.shadowtls.handshake_port);
         settings.sni=row.shadowtls?.sni??"";
+        if(!settings.shadowtls_enabled&&row.shadowtls_remote_sni){
+            settings.handshake_port="443";
+            settings.sni=row.shadowtls_remote_sni;
+        }
         settings.xse_node_port=String(row.port??"");
-        settings.xse_transport_available=row.state==="draft"&&row.network_mode===true&&row.native_machine_id!=null&&row.shadowtls_available===true;
+        if(settings.handshake_port==="443")settings.xse_remote=true;
+        settings.xse_transport_available=["draft","enabled","stopped"].includes(row.state)&&row.network_mode===true&&row.native_machine_id!=null&&row.shadowtls_available===true;
     }
     return {...row,id:managed?row.node_id:(row.id??null),type:managed?"snell":row.type,
         machine_id:managed?(row.native_machine_id??null):(row.machine_id??null),
@@ -110,33 +120,52 @@ function XseRc2MaintenanceView(value,scope,id){
     if(!["draining","ready"].includes(String(op.state)))throw Error("维护任务状态不可继续");
     return op;
 }
-async function XseRc2WaitMaintenance(scope,id,{poll=3000,timeout=120000,sleepFn}={}){
+function XseRc2VerifyTransport(op,plan){
+    const after=op.transport_after;
+    if(op.action!=="transport"||op.source_node_id!==plan.source_node_id||op.source_revision!==plan.source_revision||
+       after?.network_transport!==true||after.enabled!==plan.shadowtls_enabled||after.rotate_password!==false||
+       after.handshake_port!==(plan.handshake_port??null)||after.sni!==(plan.sni??null)||after.target_port!==null)
+        throw Error("传输维护目标或配置已变化，请刷新核对");
+}
+async function XseRc2WaitMaintenance(scope,id,{poll=3000,timeout=120000,sleepFn,transport}={}){
     const sleep=sleepFn||((ms)=>new Promise(resolve=>setTimeout(resolve,ms))),started=Date.now();
     for(;;){
         const result=await window.xseRc2NodeRequest("/maintenance/status?scope_id="+encodeURIComponent(scope));
         const op=XseRc2MaintenanceView(result,scope,id);
+        if(transport)XseRc2VerifyTransport(op,transport);
         if(op.state==="ready"&&op.proof_fresh===true)return op;
         if(Date.now()-started>=timeout)throw Error("等待真实节点 ACK 超时，请到配置维护查看任务并取消或继续");
         await sleep(Math.min(poll,Math.max(0,timeout-(Date.now()-started))));
     }
 }
 async function XseRc2ApplyUsedPolicy(row,values){
-    if(typeof window.confirm!=="function"||!window.confirm("将暂停整台 Machine 上的全部 Snell 节点（原生服务不受影响）。只有真实节点 ACK、账单审计和维护状态就绪后才会应用策略；确认继续？"))return null;
     const begin={scope_id:Number(row.scope_id),action:"policy",source_node_id:Number(row.node_id),source_revision:Number(row.revision),
         rate:String(values.rate),rate_time_enable:Boolean(values.rate_time_enable),rate_time_ranges:values.rate_time_ranges||[],transfer_enable:String(values.transfer_enable)};
+    return XseRc2RunNodeMaintenance(row,begin);
+}
+async function XseRc2RunNodeMaintenance(row,begin){
+    const transport=begin.action==="transport"?begin:null;
+    const prompt=transport?"确认修改「"+row.name+"」的 Shadow-TLS v3 配置？这将暂停本服务器的所有 Snell 节点，等待节点排空和账本核对。完成后该节点会从订阅中隐藏，请验证连接后重新发布。":
+        "将暂停整台 Machine 上的全部 Snell 节点（原生服务不受影响）。只有真实节点 ACK、账单审计和维护状态就绪后才会应用策略；确认继续？";
+    if(typeof window.confirm!=="function"||!window.confirm(prompt))return null;
     let operation=null;
     try{
         const started=await window.xseRc2NodeRequest("/maintenance/begin",begin);
-        operation=XseRc2MaintenanceView({maintenance:started},row.scope_id,started?.id);
-        await XseRc2WaitMaintenance(row.scope_id,operation.id);
+        const validated=XseRc2MaintenanceView({maintenance:started},row.scope_id,started?.id);
+        if(transport)XseRc2VerifyTransport(validated,transport);
+        operation=validated;
+        await XseRc2WaitMaintenance(row.scope_id,operation.id,{transport});
         const finished=await window.xseRc2NodeRequest("/maintenance/finish",{scope_id:Number(row.scope_id),id:Number(operation.id)});
         if(!finished||finished.state!=="completed"||Number(finished.node_id)!==Number(row.node_id)||Number(finished.id)!==Number(operation.id)||!Number.isSafeInteger(Number(finished.revision))||Number(finished.revision)!==Number(row.revision)+1)throw Error("维护完成响应版本无效");
+        if(transport&&(finished.shadowtls?.enabled!==transport.shadowtls_enabled||
+           finished.shadowtls.handshake_port!==(transport.handshake_port??null)||finished.shadowtls.sni!==(transport.sni??null)))
+            throw Error("传输维护结果未确认，请刷新核对");
         return finished;
     }catch(error){
         if(operation?.id){
             try{await window.xseRc2NodeRequest("/maintenance/cancel",{scope_id:Number(row.scope_id),id:Number(operation.id)})}catch(_){/* preserve the original failure */}
         }
-        throw Error("Machine 策略维护未完成："+(error?.message||"请到配置维护查看任务并恢复接入"));
+        throw Error((transport?"Shadow-TLS 维护未完成，请核对维护状态。":"Machine 策略维护未完成：")+(error?.message||"请到配置维护查看任务并恢复接入"));
     }
 }
 function XseRc2NodeResponse(response,row,state){
@@ -192,9 +221,8 @@ async function XseRc2NodeSubmit({form,serverType,editing,close,refetch,translate
                 }
             }
         }else if(["enabled","stopped"].includes(row.state)){
-            // The native dialog is shared for every Snell state. Metadata is
-            // independent, while rate/time/limit changes go through the
-            // scope-wide Machine drain and real Node proof.
+            // Transport is a separate scope-wide drain. Never combine it with a
+            // billing or metadata write, or silently restore publication.
             const key={node_id:row.node_id,scope_id:row.scope_id,revision:row.revision};
             contract.metadata(values,row,key);
             if(String(values.host)!==String(row.host)||Number(values.port)!==Number(row.port)||Number(values.server_port)!==Number(row.public_port??row.port)||
@@ -202,14 +230,22 @@ async function XseRc2NodeSubmit({form,serverType,editing,close,refetch,translate
                 JSON.stringify((values.group_ids||[]).map(String).sort())!==JSON.stringify((row.group_ids||[]).map(String).sort())||String(values.code||"")!==String(row.code||""))
                 throw Error("已使用节点的服务器、端点、协议、权限组和代码不可修改");
             const changed=XseRc2PolicyChanged(values,row);
+            const tags=Array.isArray(values.tags)?values.tags:[];
+            const metadataChanged=String(values.name??"")!==String(row.name??"")||JSON.stringify(tags)!==JSON.stringify(row.tags||[]);
+            if(XseRc2TransportChanged(values,row)){
+                if(changed||metadataChanged)throw Error("请单独保存 Shadow-TLS 变更，勿同时修改名称、标签或计费策略");
+                const begin=contract.usedTransport(values,row,key);
+                if(!await XseRc2RunNodeMaintenance(row,begin))return;
+                close();refetch();window.xseRc2RefreshNodeResources?.();
+                gE.success("Shadow-TLS 已更新。请验证连接后重新开启本节点的订阅显示。");
+                return;
+            }
             let revision=Number(row.revision);
             if(changed){
                 const finished=await XseRc2ApplyUsedPolicy(row,values);
                 if(!finished)return;
                 revision=Number(finished.revision);
             }
-            const tags=Array.isArray(values.tags)?values.tags:[];
-            const metadataChanged=String(values.name??"")!==String(row.name??"")||JSON.stringify(tags)!==JSON.stringify(row.tags||[]);
             if(metadataChanged){
                 const plan=contract.metadata(values,{...row,revision},{node_id:row.node_id,scope_id:row.scope_id,revision});
                 try{

@@ -118,7 +118,7 @@
       "target": "public/assets/admin/assets/index-CEIYH7i8.js",
       "label": "explain used Snell edit boundaries",
       "anchor": "Q.jsx(vtt,{className:\"font-mono text-xs opacity-70\",children:e(\"manage.description\")})",
-      "replace": "Q.jsxs(Q.Fragment,{children:[Q.jsx(vtt,{className:\"font-mono text-xs opacity-70\",children:e(\"manage.description\")}),l===\"snell\"&&o&&[\"enabled\",\"stopped\"].includes(o.state)&&Q.jsx(\"p\",{className:\"font-mono text-[10px] text-amber-600 dark:text-amber-400\",children:\"已使用节点：服务器、端点、协议、权限组和代码只读；倍率、分时和流量上限会暂停整台 Machine 并等待真实节点确认。\"})]})"
+      "replace": "Q.jsxs(Q.Fragment,{children:[Q.jsx(vtt,{className:\"font-mono text-xs opacity-70\",children:e(\"manage.description\")}),l===\"snell\"&&o&&[\"enabled\",\"stopped\"].includes(o.state)&&Q.jsx(\"p\",{className:\"font-mono text-[10px] text-amber-600 dark:text-amber-400\",children:\"已使用节点的服务器、端点、版本、模式、HTTP 混淆、权限组和代码只读。修改计费策略或 Shadow-TLS 需单独维护并等待节点确认。\"})]})"
     },
     {
       "target": "public/assets/admin/assets/index-CEIYH7i8.js",

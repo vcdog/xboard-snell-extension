@@ -19,7 +19,7 @@ const nodes=[
     {node_id:55,name:'historical-retired',native_machine_id:null,scope_id:8,host:'retired.example.invalid',port:43313,version:6,mode:'unshaped',rate:'1.00',group_ids:[3],state:'retired',network_mode:false,published:false,publication_enabled:false,revision:3,last_snapshot_at:0,traffic_upload:'0',traffic_download:'0',usage_baseline_upload:'0',usage_baseline_download:'0',transfer_enable:'0',runtime:null}
 ];
 machines[0].last_seen_at=null;machines[0].load_status=null;
-Object.assign(nodes[0],{native_machine_active:true,machine_admission_enabled:true,snell_runtime_status:'online'});
+Object.assign(nodes[0],{native_machine_active:true,machine_admission_enabled:true,snell_runtime_status:'online',obfs:'',shadowtls_available:true,shadowtls_remote_sni:'tls.example.com',shadowtls:{enabled:false}});
 const state={machine_id:14,machine_active:true,native_last_seen_at:0,snell_enabled:true,admission_available:true,credential_available:true,credential_storage_ready:true,scope_id:3,snell_last_seen_at:now,snell_runtime_status:'online',communication:{watch_enabled:true,connected_nodes:1,eligible_nodes:1,last_watch_at:now,https_last_seen_at:now,refresh_seconds:15,report_seconds:60},maintenance:null,nodes:[{id:53,name:nodes[0].name}]};
 const syntheticSnellToken='c'.repeat(64);
 const catalog=[
@@ -355,7 +355,8 @@ async function main(){
         },{rowText,label});
         const nameCell=actionRow.getByText('sg-snell-02',{exact:true}).locator('xpath=ancestor::td[1]');
         assert.equal(await nameCell.locator('[data-xse-snell-version-label]').innerText(),'Snell v6','protocol badge must remain beside the node name');
-        assert.equal(await nameCell.locator('[data-xse-stls-label]').count(),0,'STLS badge belongs in the resource card');
+        assert.equal(await nameCell.locator('[data-xse-stls-label]').count(),0,'availability alone must not imply an active wrapper');
+        assert.equal(await nameCell.locator('[data-xse-transport-label]').innerText(),'无混淆');
         assert.equal(await nameCell.getByText(/运行状态/).count(),0,'runtime text belongs in the resource card');
         const nameLayout=await nameCell.locator('[data-xse-node-name]').evaluate(e=>{
             const [dot,name]=[...e.children].map(child=>child.getBoundingClientRect());
@@ -409,6 +410,7 @@ async function main(){
         await resourceCard.getByText('20%',{exact:true}).waitFor();
         await resourceCard.getByText('连接数：2',{exact:true}).waitFor();
         await resourceCard.getByText('Snell v6',{exact:true}).waitFor();
+        await resourceCard.getByText('无混淆',{exact:true}).waitFor();
         await resourceCard.getByText('已上报运行状态',{exact:true}).waitFor();
         assert.equal(resourceReads(),readsBeforeHover+1,'monitor status is loaded only on hover');
         await leaveResource();
@@ -479,6 +481,16 @@ async function main(){
         const meta=page.locator('[data-xse-native-node-dialog="true"]');
         await meta.locator('[data-xse-snell-protocol-fields]').waitFor();
         assert.equal(await meta.locator('[name="host"]').isDisabled(),true);
+        const usedTls=meta.locator('[data-xse-shadow-switch]');
+        assert.equal(await usedTls.isEnabled(),true,'used V6 can prepare transport maintenance');
+        await usedTls.click();
+        await meta.getByText('远端 TLS 握手端口',{exact:true}).waitFor();
+        for(const [name,value] of [['handshake_port','443'],['sni','tls.example.com']]){
+            const input=meta.locator('[name="'+name+'"]');
+            assert.equal(await input.inputValue(),value);
+            assert.equal(await input.isEditable(),false);
+        }
+        await usedTls.click();
         await meta.locator('[name="name"]').fill('sg-snell-renamed');
         await meta.locator('[data-xse-node-submit]').click();
         await nodeHost.getByText('sg-snell-renamed',{exact:true}).waitFor();
@@ -498,6 +510,7 @@ async function main(){
         await chooseNodeAction(copiedRow,'编辑');
         const copiedEditor=page.locator('[data-xse-native-node-dialog="true"]');
         await copiedEditor.locator('[data-xse-snell-protocol-fields="true"]').waitFor({state:'visible'});
+        assert.equal(await copiedEditor.locator('[data-xse-shadow-switch]').isEnabled(),true,'eligible draft can edit transport');
         await copiedEditor.locator('[name="name"]').fill('sg-snell-copy-edited');
         await copiedEditor.locator('[data-xse-node-submit="true"]').click();
         await nodeHost.getByText('sg-snell-copy-edited',{exact:true}).waitFor();
@@ -706,7 +719,34 @@ async function main(){
         await v4Option.click();
         assert.equal(await versionSelect.innerText(),'V4');
         await nodeForm.getByText('HTTP 混淆',{exact:true}).waitFor({state:'visible',timeout:5000});
+        assert.equal(await nodeForm.locator('[data-xse-shadow-switch]').isDisabled(),true);
+        await nodeForm.getByText(/Snell V4 不支持 Shadow-TLS v3/).waitFor();
         console.log('PASS enabled Snell V4 selection and HTTP obfs in add-node form');
+        const badgeRows=[
+            [62,40681,4,'http',false,'HTTP 混淆'],[60,41682,4,'',false,'无混淆'],
+            [58,41681,6,'',false,'无混淆'],[66,42681,5,'',true,'STLS v3']
+        ];
+        const originalNode={...node53,state:'enabled',deleted:false,deleted_at:null,network_mode:true};
+        nodes.splice(0,nodes.length,...badgeRows.map(([node_id,port,version,obfs,tls])=>({...originalNode,node_id,port,public_port:String(port),version,obfs,
+            name:'测试节点 '+port,shadowtls_available:false,shadowtls:{enabled:tls}})));
+        await page.goto(origin+'/admin?transport=1#/server/snell');
+        await page.locator('[data-xse-tab="nodes"]').click();
+        for(const [,port,version,,,label] of badgeRows){
+            const cell=nodeHost.getByRole('row').filter({hasText:'测试节点 '+port}).locator('[data-xse-node-name]');
+            await cell.waitFor({timeout:10000});
+            assert.equal(await cell.locator('[data-xse-snell-version-label]').innerText(),'Snell v'+version);
+            assert.equal(await cell.locator('[data-xse-snell-version-label] + [data-xse-transport-label]').innerText(),label);
+            assert.equal(await cell.locator('[data-xse-stls-label]').count(),Number(label==='STLS v3'));
+            assert.ok(await cell.evaluate(e=>{
+                const bounds=e.closest('td').getBoundingClientRect(),badge=e.lastElementChild.getBoundingClientRect();
+                return badge.width>0&&badge.right<=bounds.right&&badge.left>=bounds.left;
+            }),'transport label must stay inside the node column');
+        }
+        if(process.env.XSE_UI_SCREENSHOT_DIR)await nodeHost.screenshot({path:path.join(process.env.XSE_UI_SCREENSHOT_DIR,'snell-transport.png'),animations:'disabled'});
+        await chooseNodeAction(nodeHost.getByRole('row').filter({hasText:'测试节点 41681'}),'编辑');
+        await meta.getByText(/当前托管网络未开放 Shadow-TLS v3/).waitFor({timeout:6000});
+        assert.equal(await meta.locator('[data-xse-shadow-switch]').isDisabled(),true);
+        console.log('PASS transport badges, editable draft and used node, disabled capability and V4 guards');
         const writesBeforeRc1=writes.length;
         enabled=false;await page.setViewportSize({width:1440,height:1000});
         await page.goto(origin+'/admin?rc1=1#/server/machine');

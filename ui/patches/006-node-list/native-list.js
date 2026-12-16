@@ -66,6 +66,17 @@ function XseRc2NodeCounts(rows){
     return counts;
 }
 function XseRc2NodeStateOptions(){return [{value:"draft",label:"草稿"},{value:"enabled",label:"启用"},{value:"stopped",label:"停止"},{value:"retired",label:"已删除"}]}
+function XseRc2SnellTransportBadge(node){
+    const version=Number(node?.version),obfs=node?.obfs,tls=node?.shadowtls?.enabled;
+    let label="未知",kind="unknown",title="传输状态未知";
+    if([4,5,6].includes(version)&&(node.shadowtls==null||typeof tls==="boolean")){
+        if(obfs==="http"&&version!==6&&!tls){label="HTTP 混淆";kind="http";title="HTTP 混淆"}
+        else if(obfs===""&&!tls){label="无混淆";kind="none";title="未启用混淆"}
+        else if((obfs===""||obfs==null)&&tls&&version!==4){label="STLS v3";kind="stls";title="Shadow-TLS v3"}
+    }
+    const tone=kind==="stls"?"border-teal-600/50 text-teal-700 dark:text-teal-300":kind==="http"?"border-primary/40 text-primary":"text-muted-foreground";
+    return Q.jsx(nKt,{variant:"outline",title,className:"shrink-0 whitespace-nowrap px-1.5 py-0 text-[10px] font-medium "+tone,"data-xse-transport-label":kind,"data-xse-stls-label":kind==="stls"?"true":undefined,children:label});
+}
 function XseRc2DeploymentStatus(node,failed){
     if(failed)return "unknown";
     if(node.native_machine_active===false||node.machine_admission_enabled===false||
@@ -87,7 +98,7 @@ function XseRc2NodeColumns(refetch,t,machines,inventoryFailed=false){
         const key=column.id??column.accessorKey;
         if(key==="machine")return {...column,cell:({row})=>Q.jsx(XseRc2Deployment,{node:row.original,t,failed:inventoryFailed})};
         if(key==="show")return {...column,cell:({row})=>Q.jsx(XseRc2NodeVisibility,{node:row.original,refetch,inventoryFailed}),size:50};
-        if(key==="name")return {...column,cell:({row})=>Q.jsxs("div",{className:"flex items-center gap-2.5 outline-none","data-xse-node-name":"true",children:[Q.jsx(XseRc2NodeResourceIndicator,{node:row.original,inventoryFailed}),Q.jsx("span",{className:"cursor-default whitespace-nowrap text-left font-medium transition-colors hover:text-primary",children:row.original.name}),Q.jsx(nKt,{variant:"outline",className:"shrink-0 px-1.5 py-0 text-[10px] font-medium",style:{borderColor:sqt.snell,color:sqt.snell},"data-xse-snell-version-label":"true",children:"Snell v"+row.original.version})]})};
+        if(key==="name")return {...column,size:280,cell:({row})=>Q.jsxs("div",{className:"flex items-center min-w-0 gap-1.5 outline-none","data-xse-node-name":"true",children:[Q.jsx(XseRc2NodeResourceIndicator,{node:row.original,inventoryFailed}),Q.jsx("span",{title:row.original.name,className:"min-w-0 truncate cursor-default whitespace-nowrap text-left font-medium transition-colors hover:text-primary",children:row.original.name}),Q.jsx(nKt,{variant:"outline",className:"shrink-0 px-1.5 py-0 text-[10px] font-medium",style:{borderColor:sqt.snell,color:sqt.snell},"data-xse-snell-version-label":"true",children:"Snell v"+row.original.version}),XseRc2SnellTransportBadge(row.original)]})};
         if(key==="online")return {...column,cell:({row})=>Q.jsx("span",{className:"font-mono",children:row.original.online})};
         if(key==="type")return {...column,cell:({row})=>Q.jsxs("span",{className:"font-mono text-xs",children:["Snell V",row.original.version," · ",row.original.mode]})};
         if(key==="traffic")return {...column,cell:({row})=>{const x=XseRc2BigTraffic(row.original);return Q.jsxs("div",{className:"font-mono text-xs leading-5",children:[Q.jsx("div",{children:x.conflict?"统计基线冲突":XseRc2FormatBytes(x.observed)}),Q.jsxs("div",{className:x.conflict?"text-[10px] text-destructive":"text-[10px] text-muted-foreground",children:["累计 "+XseRc2FormatBytes(x.lifetime),x.limit!=="0"?" · 上限 "+XseRc2FormatBytes(x.limit):""]})]})}};
@@ -155,7 +166,7 @@ function XseRc2NodeResourceIndicator({node,inventoryFailed}){
         Q.jsx(Xot,{asChild:true,children:Q.jsx("button",{type:"button",className:"inline-flex size-2.5 shrink-0 cursor-pointer items-center justify-center rounded-full transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring","aria-label":"节点资源状态","data-xse-node-resource":"true",children:Q.jsx("span",{className:"size-2.5 rounded-full "+dot})})}),
         Q.jsx(Qot,{side:"top",align:"center",sideOffset:10,className:"w-[260px] p-3",children:Q.jsxs("div",{"data-xse-resource-card":"true",className:"space-y-3",children:[
             Q.jsxs("div",{className:"space-y-1",children:[
-                Q.jsxs("div",{className:"flex items-center gap-1.5",children:[Q.jsx(nKt,{variant:"outline",className:"px-1.5 py-0 text-[10px] font-medium",style:{borderColor:sqt.snell,color:sqt.snell},"data-xse-snell-version-label":"true",children:"Snell v"+node.version}),node.shadowtls?.enabled===true&&Q.jsx(nKt,{variant:"outline",className:"px-1.5 py-0 text-[10px] border-teal-600/50 text-teal-700 dark:text-teal-300","data-xse-stls-label":"true",children:"STLS"})]}),
+                Q.jsxs("div",{className:"flex items-center gap-1.5",children:[Q.jsx(nKt,{variant:"outline",className:"px-1.5 py-0 text-[10px] font-medium",style:{borderColor:sqt.snell,color:sqt.snell},"data-xse-snell-version-label":"true",children:"Snell v"+node.version}),XseRc2SnellTransportBadge(node)]}),
                 Q.jsx("p",{className:"text-[10px] opacity-80",children:node.runtime_observed?"已上报运行状态":"运行状态未知"})
             ]}),
             Q.jsx("p",{className:"font-medium",children:"所属服务器资源"}),

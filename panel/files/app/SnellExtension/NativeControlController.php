@@ -268,6 +268,7 @@ final class NativeControlController
                 // This is admission inventory only; the settlement credential
                 // stays valid when the original Machine is disabled/deleted.
                 $nodes=NativeProductMachine::inventory($s,$nodes,$lab,$network,$networkShadow);
+                if($network&&NativeShadowTLS::networkEnabled())NativeShadowTLS::rememberBackend((int)$s->id,$networkShadow);
             }
             // Machine mode polls inventory even before child nodes exist.
             $copy=NativeMachineAdmin::recoverCredential($s,$r->bearerToken());

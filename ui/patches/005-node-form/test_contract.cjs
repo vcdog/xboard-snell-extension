@@ -47,3 +47,14 @@ function runContractTests(C){
     return passed;
 }
 test('005 request planning: all bounded cases',()=>assert.equal(runContractTests(contract()),22));
+test('443 follows the authenticated Machine target, never a free-form destination',()=>{
+    const C=contract(),key={scope_id:13,node_id:53,revision:4};
+    const row={...key,network_mode:true,native_machine_id:7,state:'draft',version:6,port:41681,
+        shadowtls_available:true,shadowtls_remote_sni:'tls.example.com'};
+    const v={version:'6',shadowtls_enabled:true,handshake_port:'443',sni:row.shadowtls_remote_sni};
+    assert.equal(C.transport(v,row,key).data.handshake_port,443);
+    assert.equal(C.usedTransport(v,{...row,state:'enabled'},key).sni,v.sni);
+    for(const change of [{sni:'other.example.com'},{handshake_port:'444'},{handshake_port:'10443'}])
+        assert.throws(()=>C.transport({...v,...change},row,key));
+    assert.throws(()=>C.transport(v,{...row,shadowtls_remote_sni:null},key));
+});
