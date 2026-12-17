@@ -21,6 +21,7 @@
         "replacement": "            'mode' => ['type' => 'string', 'default' => 'default'],\n            'xse_traffic_reset_sequence' => ['type' => 'integer', 'default' => 0],\n            'obfs' => ['type' => 'string', 'default' => ''],\n            'obfs_host' => ['type' => 'string', 'default' => ''],\n            'shadow_tls'"
       }]
     },
+    "app/SnellExtension/NativeRuntimeTelemetry.php": {"kind":"copy","before_sha256":"e05ddf6fde28a5539448654088eaf5fd6c616849a98e93c5b15039c5bc17d003"},
     "app/SnellExtension/NativeControlController.php": {"kind":"copy","before_sha256":"1f4906e0d01aab8044df64773fdb013891d05a7ba05191ec1d0cf19798aba3f2"},
     "app/SnellExtension/NativeShadowTLS.php": {"kind":"copy","before_sha256":"056fa394722257318f21f79f5b7324d70a44898065278c6489dd3814623c22a7"},
     "app/SnellExtension/NativeProductController.php": {"kind":"copy","before_sha256":"3ed186a4bfd8732b03a2504493932fef35a742174dd16a22a2887ebf341d0af3"},

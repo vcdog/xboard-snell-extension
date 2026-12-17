@@ -1,5 +1,6 @@
     function clearReadOnly(){
-        for(const k of ['monitor-rows','pending-rows','candidate','maintenance-result'])$(k).replaceChildren();
+        clearTimeout(monitorExpiry);
+        for(const k of ['quality','monitor-rows','pending-rows','candidate','maintenance-result'])$(k).replaceChildren();
         for(const k of ['monthly-result','pending-result','context-note'])$(k).textContent='';
         for(const k of ['monthly','pending','maintenance'])$(k).reset();
         $('pending').elements.scope_id.replaceChildren();$('maintenance').elements.machine_id.replaceChildren();

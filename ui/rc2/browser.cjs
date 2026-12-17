@@ -577,6 +577,34 @@ async function main(){
         await nodeHost.getByRole('alert').waitFor({state:'detached'});
         await page.locator('[data-xse-tab="monitor"]').click();
         await page.locator('#xse-product-monitor-rows').getByText('已上报运行').waitFor();
+        const quality=page.locator('#xse-product-quality');
+        const refreshQuality=()=>page.locator('[data-xse-panel="monitor"] [data-xse-refresh]').click();
+        assert.equal(await quality.locator('article').count(),0,'ordinary Snell must not show Shadow-TLS data');
+        const monitored={...nodes[0],node_id:303,state:'enabled',runtime:structuredClone(nodes[0].runtime)};
+        nodes.push(monitored);
+        monitored.shadowtls={enabled:true,generation:2};
+        const outer={active:1,pending:1,accepted_total:6,handshake_completed_total:3,handshake_failed_total:1,
+            handshake_canceled_total:1,admission_rejected_total:1,quality:{handshake_us_total:380100,
+            outer_timeout:1,outer_disconnect:0,outer_unverified:0,inner_timeout:0,inner_disconnect:1,inner_rejected:0,
+            tcp_sampled:5,tcp_retransmitted:1}};
+        const obs=monitored.runtime.metrics.applied_transport={mode:'shadowtls-v3',generation:2,outer};
+        await refreshQuality();
+        await quality.getByText('75.0%',{exact:true}).waitFor();
+        await quality.getByText('126.7 ms',{exact:true}).waitFor();
+        await quality.getByText('20.0%',{exact:true}).waitFor();
+        await quality.getByText(/外层验证失败 · 超时 1/).waitFor();
+        await quality.getByText(/Snell 认证前失败 · 超时 0 · 断开 1/).waitFor();
+        delete outer.quality;
+        await refreshQuality();
+        await quality.getByText('当前节点仅上报基础握手计数').waitFor();
+        assert.equal(await quality.getByText('暂无数据',{exact:true}).count(),2);
+        obs.generation=1;
+        await refreshQuality();
+        await quality.getByText('等待当前配置的运行采样').waitFor();
+        assert.equal(await quality.locator('dd').count(),0,'mismatched generations must hide rates');
+        assert.equal(nodes.pop(),monitored);
+        await refreshQuality();
+        await quality.locator('article').waitFor({state:'detached'});
         await page.locator('[data-xse-tab="billing"]').click();
         await page.locator('#xse-product-monthly [name="id"]').fill('53');
         await page.locator('#xse-product-monthly [name="month"]').fill('2026-12');

@@ -2,7 +2,8 @@
   "id": "008",
   "fragments": [
     "panel.html",
-    "render.js"
+    "render.js",
+    "quality.js"
   ],
   "operations": []
 }

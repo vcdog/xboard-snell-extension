@@ -385,7 +385,8 @@ final class NativeControlController
             'metrics.applied_transport'=>'sometimes|array:mode,generation,outer',
             'metrics.applied_transport.mode'=>'required_with:metrics.applied_transport|in:snell,shadowtls-v3',
             'metrics.applied_transport.generation'=>'required_with:metrics.applied_transport|integer|min:0',
-            'metrics.applied_transport.outer'=>'sometimes|array:active,pending,accepted_total,handshake_completed_total,handshake_failed_total,handshake_canceled_total,admission_rejected_total',
+            'metrics.applied_transport.outer'=>'sometimes|array:active,pending,accepted_total,handshake_completed_total,handshake_failed_total,handshake_canceled_total,admission_rejected_total,quality',
+            'metrics.applied_transport.outer.quality'=>'sometimes|array',
             'metrics.applied_transport.outer.active'=>'required_with:metrics.applied_transport.outer|integer|between:0,1000000',
             'metrics.applied_transport.outer.pending'=>'required_with:metrics.applied_transport.outer|integer|between:0,1000000',
             'metrics.applied_transport.outer.accepted_total'=>'required_with:metrics.applied_transport.outer|integer|between:0,9007199254740991',
@@ -402,7 +403,13 @@ final class NativeControlController
                 'total_users'=>(int)$m['total_users'],'kernel_status'=>(bool)$m['kernel_status']];
             if(isset($m['applied_transport'])){
                 $metrics['applied_transport']=['mode'=>$m['applied_transport']['mode'],'generation'=>(int)$m['applied_transport']['generation']];
-                if(isset($m['applied_transport']['outer']))$metrics['applied_transport']['outer']=array_map('intval',$m['applied_transport']['outer']);
+                if(isset($m['applied_transport']['outer'])){
+                    $o=$m['applied_transport']['outer'];
+                    $outer=array_map('intval',array_diff_key($o,['quality'=>true]));
+                    // Preserve types for strict quality validation in acceptLocked().
+                    if(array_key_exists('quality',$o))$outer['quality']=$o['quality'];
+                    $metrics['applied_transport']['outer']=$outer;
+                }
             }
             abort_if($metrics['active_users']>$users||$metrics['active_connections']!==$connections||
                 (!$metrics['kernel_status']&&($connections!==0||$metrics['total_users']!==0)),422,'Inconsistent runtime metrics');

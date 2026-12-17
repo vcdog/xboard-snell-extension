@@ -135,7 +135,7 @@ function XseRc2ResourceView(node,status,now){
     }
     const found=Array.isArray(status.nodes)?status.nodes.filter(x=>Number(x.id)===Number(node.node_id)&&Number(x.revision)===Number(node.revision)):[],r=found.length===1&&found[0].activated===true?found[0].runtime:null;
     if(node.state==="enabled"&&XseRc2MetricFresh(r,now)&&metric(r.online_users)&&r.online_users<=2000&&metric(r.connections)&&r.connections>=r.online_users&&r.connections<=1000000){
-        runtime={online:r.online_users,connections:r.connections,kernel:typeof r.metrics?.kernel_status==="boolean"?r.metrics.kernel_status:null,observed_at:r.observed_at};
+        runtime={quality:XseShadowQuality(node,r,now),online:r.online_users,connections:r.connections,kernel:typeof r.metrics?.kernel_status==="boolean"?r.metrics.kernel_status:null,observed_at:r.observed_at};
     }
     return {host,runtime};
 }
@@ -181,6 +181,7 @@ function XseRc2NodeResourceIndicator({node,inventoryFailed}){
                 Q.jsx("p",{children:"运行状态："+(runtime?.kernel===true?"正常":runtime?.kernel===false?"异常":"未知")}),
                 Q.jsx("p",{children:"在线用户："+(runtime?runtime.online:"—")}),
                 Q.jsx("p",{children:"连接数："+(runtime?runtime.connections:"—")}),
+                runtime?.quality?.stats&&Q.jsx("p",{className:"leading-relaxed",children:"Shadow-TLS v3 · "+runtime.quality.stats.map(([k,v])=>k+" "+v).join(" · ")}),
                 Q.jsx("p",{className:"text-[10px] opacity-80",children:runtime?"节点上报："+new Date(runtime.observed_at*1000).toLocaleString():"未上报或版本/采样已过期"})
             ]})
         ]})})

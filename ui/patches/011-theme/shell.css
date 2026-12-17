@@ -26,3 +26,10 @@
 .xse2-page [hidden],.xse2-card [hidden]{display:none!important}
 .xse2-page .xse-form input[type=checkbox]{width:auto;align-self:start}
 @media(max-width:640px){.xse2-page [data-xse-panel],.xse2-card{padding:12px}.xse2-page .xse-form{grid-template-columns:1fr}.xse2-page .xse2-tabs button{padding:9px 10px}}
+
+.xse2-page #xse-product-quality:not(:empty){margin-top:1.5rem}
+.xse2-page .xse-quality-card{margin-top:1rem;padding:1rem;border:1px solid hsl(var(--border));border-radius:var(--radius,.5rem);overflow-wrap:anywhere}
+.xse2-page .xse-quality-card small{display:block;margin-top:.25rem;color:hsl(var(--muted-foreground))}
+.xse2-page .xse-quality-card dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:.75rem;margin:1rem 0;font-variant-numeric:tabular-nums}
+.xse2-page .xse-quality-card dt{font-size:.8125rem;color:hsl(var(--muted-foreground))}
+.xse2-page .xse-quality-card dd{font-size:1.25rem;font-weight:600;margin:0}

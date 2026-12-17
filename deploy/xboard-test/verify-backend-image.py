@@ -9,7 +9,8 @@ import sys
 
 journal=json.loads(Path(sys.argv[1]).read_text());revision,cid,work=sys.argv[2:]
 assert journal['schema']==1 and journal['profile']=='rc2-node-actions-v1' and journal['state']=='applied'
-assert journal['source_revision']==revision and len(journal['files'])==18
+assert journal['source_revision']==revision and len(journal['files'])==19
+assert 'app/SnellExtension/NativeRuntimeTelemetry.php' in journal['files']
 assert 'app/SnellExtension/NativeSubscriptionLabels.php' in journal['files']
 assert 'app/SnellExtension/NativeWatchSettings.php' in journal['files']
 assert {'app/SnellExtension/NativeWatchPresence.php','app/SnellExtension/NativeWatchWorker.php',

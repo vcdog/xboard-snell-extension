@@ -82,11 +82,26 @@ final class NativeRuntimeTelemetry
         if($v['mode']!=='shadowtls-v3'||!is_array($v['outer']))return false;
         $o=$v['outer'];$keys=['active','pending','accepted_total','handshake_completed_total',
             'handshake_failed_total','handshake_canceled_total','admission_rejected_total'];
-        if(count($o)!==count($keys))return false;
+        $extended=array_key_exists('quality',$o);
+        if(count($o)!==count($keys)+(int)$extended)return false;
         foreach($keys as $k)if(!is_int($o[$k]??null)||$o[$k]<0||$o[$k]>9007199254740991)return false;
+        if($extended&&!self::validQuality($o))return false;
         return $o['active']<=1000000&&$o['pending']<=$o['active']&&
             $o['accepted_total']===$o['handshake_completed_total']+$o['handshake_failed_total']+$o['handshake_canceled_total']+$o['pending']&&
             $o['active']-$o['pending']<=$o['handshake_completed_total'];
+    }
+    /** Same closed schema for HTTPS, Watch and cache. Counts are per listener. */
+    private static function validQuality(array $o): bool
+    {
+        $q=$o['quality'];
+        $keys=['handshake_us_total','outer_timeout','outer_disconnect','outer_unverified',
+            'inner_timeout','inner_disconnect','inner_rejected','tcp_sampled','tcp_retransmitted'];
+        if(!is_array($q)||count($q)!==count($keys))return false;
+        foreach($keys as $k)if(!is_int($q[$k]??null)||$q[$k]<0||$q[$k]>9007199254740991)return false;
+        return ($o['handshake_completed_total']>0||$q['handshake_us_total']===0)&&
+            $q['outer_timeout']+$q['outer_disconnect']+$q['outer_unverified']===$o['handshake_failed_total']&&
+            $q['inner_timeout']+$q['inner_disconnect']+$q['inner_rejected']<=$o['handshake_completed_total']&&
+            $q['tcp_retransmitted']<=$q['tcp_sampled']&&$q['tcp_sampled']<=$o['accepted_total']-$o['active'];
     }
     /** Only negotiated node.status frames, no control/traffic/user commands. */
     public static function watchReport(string $hash,int $node,array $watch,mixed $v): void
