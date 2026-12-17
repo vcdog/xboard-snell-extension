@@ -19,6 +19,15 @@ line=b"        path=str(file.relative_to(BASE/'files'))\n"
 assert before.count(line)==1
 assert git('show',revision+':'+installer)==before.replace(line,b"        path=file.relative_to(BASE/'files').as_posix()\n",1)
 allowed.add(installer)
+subscription=adapter.replace('servers.py','subscription.py')
+allowed.add(subscription)
+old=git('show',base+':'+subscription)
+label="                    $item['name'] = \\\\App\\\\SnellExtension\\\\NativeSubscriptionLabels::name($item, $item['name']) ?? $item['name'];\n".encode()
+for method in (b'$line = ', b'$entry = '):
+    anchor=b'                    '+method+br'\\App\\SnellExtension\\Format::'
+    assert old.count(anchor)==1
+    old=old.replace(anchor,label+anchor,1)
+assert git('show',revision+':'+subscription)==old,'unexpected subscription adapter change'
 changed=set(git('diff','--name-only',base,revision,'--','panel','deploy/xboard-test/Dockerfile').decode().splitlines())
 assert all(path in allowed or path.startswith('panel/tests/') for path in changed),'unreviewed runtime panel change'
 old=git('show',base+':'+adapter)

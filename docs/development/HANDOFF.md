@@ -10,6 +10,12 @@
 
 ## 当前交接
 
+### 2026-12-17 · Snell 订阅节点标识（Xboard_test 试用）
+
+在「系统设置 → 订阅设置」中，原生协议显示选项下方有独立开关。仅提供关闭和精简模式。未配置时默认精简，明确关闭的设置保持关闭。版本使用 ⁴、⁵、⁶，HTTP 混淆追加 ᴴ，Shadow-TLS v3 追加 ˢ。示例为奥地利①⁶ˢ、奥地利⑫⁴ᴴ。仅修改已授权的托管 Snell 订阅名称，保留面板原名和连接参数。切换后刷新订阅，核对节点与策略组成员同名。旧的手选策略可能需要重新选择一次。
+
+标准适配器使用 `NativeSubscriptionLabels::name`。测试面板另有只读挂载的 Surge 和 ClashMeta 紧凑命名适配器，需在序号规范化后、重名处理前应用相同逻辑。使用 `python3 deploy/xboard-test/subscription-labels-compat.py SOURCE_DIR NEW_OUTPUT_DIR` 从未修改的兼容文件生成新副本。脚本校验原文件指纹，不覆盖输入。回退前先关闭开关，核对旧名称。回归入口为 `php panel/tests/subscription_labels_test.php` 和 `ui/rc2/browser.cjs`。
+
 ### 2026-12-16 · Surge 的 Shadow-TLS v3 节点参数
 
 `Format::surge` 对通过现有校验并启用 Shadow-TLS v3 的条目下发 `reuse=true, tfo=true` 和 `test-url=http://www.gstatic.com/generate_204, test-timeout=10`。托管节点保留 `udp-relay=false`。普通 Snell、HTTP 混淆、Mihomo 和全局测速配置保持原样。无需变更节点二进制或数据库。

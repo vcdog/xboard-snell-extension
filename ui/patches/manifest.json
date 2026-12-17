@@ -134,6 +134,13 @@
       "requires": ["013"],
       "state": "active",
       "file": "014-watch-settings/patch.json"
+    },
+    {
+      "id": "015",
+      "name": "subscription-labels",
+      "requires": ["014"],
+      "state": "active",
+      "file": "015-subscription-labels/patch.json"
     }
   ]
 }

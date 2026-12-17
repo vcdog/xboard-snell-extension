@@ -5,6 +5,7 @@ test:
 	go vet ./...
 	find panel/files -name '*.php' -print0 | xargs -0 -n1 php -l
 	php panel/tests/format_test.php
+	php panel/tests/subscription_labels_test.php
 	php panel/tests/r5_subscription_test.php
 	php panel/tests/node_traffic_period_test.php
 	php panel/tests/watch_presence_test.php

@@ -123,6 +123,6 @@ final class NativeNetworkSubscription
                 if($entry!==null)$out[]=$entry;
             }catch(\DomainException|\InvalidArgumentException|\JsonException|\Illuminate\Contracts\Encryption\DecryptException $e){continue;}
         }
-        return $out;
+        return NativeSubscriptionLabels::mark($out);
     }
 }

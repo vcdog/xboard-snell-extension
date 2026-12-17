@@ -30,6 +30,7 @@ def apply(patch):
         ('        foreach ($servers as $item) {', '''        foreach ($servers as $item) {
             if (($item['type'] ?? '') === 'snell') {
                 if ((request()->query('snell') === '1' || ($item['protocol_settings']['backend'] ?? '') === 'native_network') && !empty($item['protocol_settings']['surge'])) {
+                    $item['name'] = \\App\\SnellExtension\\NativeSubscriptionLabels::name($item, $item['name']) ?? $item['name'];
                     $line = \\App\\SnellExtension\\Format::surge($item);
                     if ($line !== null) {
                         $proxies .= $line;
@@ -43,6 +44,7 @@ def apply(patch):
         ('        foreach ($servers as $item) {', '''        foreach ($servers as $item) {
             if (($item['type'] ?? '') === 'snell') {
                 if ((request()->query('snell') === '1' || ($item['protocol_settings']['backend'] ?? '') === 'native_network') && !empty($item['protocol_settings']['mihomo'])) {
+                    $item['name'] = \\App\\SnellExtension\\NativeSubscriptionLabels::name($item, $item['name']) ?? $item['name'];
                     $entry = \\App\\SnellExtension\\Format::mihomo($item);
                     if ($entry !== null) {
                         $proxy[] = $entry;

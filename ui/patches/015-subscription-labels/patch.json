@@ -1,0 +1,15 @@
+{
+  "id": "015",
+  "fragments": [
+    "settings.js",
+    "bridge.js"
+  ],
+  "operations": [
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "Independent Snell subscription labels control after native protocol label row",
+      "anchor": "Q.jsx(Xy,{children:e(\"subscribe.show_protocol_to_server.description\")})]}),Q.jsx(Yy,{children:Q.jsx(oZt,{checked:t.value||!1,onCheckedChange:e=>{t.onChange(e),l(r.getValues())}})})]})})",
+      "after": ",Q.jsx(XseSubscriptionLabels,{})"
+    }
+  ]
+}

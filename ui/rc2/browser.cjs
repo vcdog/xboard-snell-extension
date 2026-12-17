@@ -49,6 +49,7 @@ const manifest=JSON.parse(fs.readFileSync(path.join(root,'public/assets/admin/ma
 const locales=fs.readdirSync(path.join(root,'public/assets/admin/locales')).filter(x=>x.endsWith('.js'));
 let enabled=true;
 let watchEnabled=false,workerReady=true;
+let labelsEnabled=false,labelsDelay=false,labelsReject=false,releaseLabels=null;
 function html(){
     const view=fs.readFileSync(path.join(root,'resources/views/snell-extension',enabled?'rc2.blade.php':'product.blade.php'),'utf8')
         .replace(/\{\{--[\s\S]*?--\}\}/g,'')
@@ -102,6 +103,17 @@ async function main(){
                     writes.push({p,body});watchEnabled=body.enabled;
                 }
                 return json({available:true,enabled:watchEnabled,worker_ready:workerReady,connected_nodes:workerReady?0:null});
+            }
+            if(p===admin+'/snell/product/subscription-labels'){
+                if(req.method()==='POST'){
+                    const body=req.postDataJSON();
+                    assert.equal(typeof body.enabled,'boolean');
+                    writes.push({p,body});
+                    if(labelsReject)return route.fulfill({status:503,json:{message:'synthetic save failure'}});
+                    if(labelsDelay)await new Promise(resolve=>{releaseLabels=resolve});
+                    labelsEnabled=body.enabled;
+                }
+                return json({enabled:labelsEnabled});
             }
             if(req.method()!=='GET'){
                 const body=req.postDataJSON();
@@ -704,6 +716,57 @@ async function main(){
         assert.equal(await watch.isDisabled(),true);
         assert.deepEqual(writes.slice(beforeWatch).map(w=>w.p),Array(2).fill(admin+'/snell/product/watch'));
         console.log('PASS isolated Snell WSS toggle, persistence and unavailable worker');
+        await page.goto(origin+'/admin#/config/system/subscribe');
+        const labels=page.getByRole('switch',{name:'Snell 订阅节点标识'});
+        const labelStatus=page.locator('#xse-subscription-labels-status').locator('..');
+        await labelStatus.getByText('关闭',{exact:true}).waitFor({timeout:8000});
+        const help=page.locator('#xse-subscription-labels-help');
+        assert.ok((await help.innerText()).includes('奥地利①⁶ˢ'));
+        assert.ok((await help.innerText()).includes('奥地利⑫⁴ᴴ'));
+        for(const width of [1440,390]){
+            await page.setViewportSize({width,height:900});
+            await page.waitForFunction(desktop=>{
+                const w=document.getElementById('xse-subscription-labels-help')?.clientWidth;
+                return desktop?w>600:w>=300&&w<=390;
+            },width>600);
+            const [box,description]=await page.evaluate(()=>['switch','help'].map(part=>{
+                const {x,y,height}=document.getElementById('xse-subscription-labels-'+part).getBoundingClientRect();
+                return {x,y,height};
+            }));
+            assert.ok(box.y>=description.y+description.height&&Math.abs(box.x-description.x)<2,'switch below help at its left edge');
+            const lines=await help.evaluate(el=>el.offsetHeight/parseFloat(getComputedStyle(el).lineHeight));
+            assert.ok(lines>=2&&lines<=3,'two or three help lines');
+        }
+        assert.equal(await labels.getAttribute('aria-describedby'),'xse-subscription-labels-help xse-subscription-labels-status');
+        assert.equal(await labels.isChecked(),false);
+        const nativeSubscribe=page.locator('button[role="switch"]:not(#xse-subscription-labels-switch)');
+        assert.ok(await nativeSubscribe.count()>0);
+        const nativeSubscribeState=await nativeSubscribe.evaluateAll(items=>items.map(item=>item.getAttribute('aria-checked')));
+        const beforeLabels=writes.length;
+        labelsDelay=true;
+        await labels.click();
+        await page.getByText('正在保存…',{exact:true}).waitFor();
+        assert.equal(await labels.isDisabled(),true);
+        await new Promise(resolve=>{const poll=()=>releaseLabels?resolve():setImmediate(poll);poll()});
+        assert.equal(writes.length,beforeLabels+1,'a pending save must issue exactly one request');
+        labelsDelay=false;releaseLabels();releaseLabels=null;
+        await labelStatus.getByText('精简模式',{exact:true}).waitFor({timeout:5000});
+        assert.deepEqual(await nativeSubscribe.evaluateAll(items=>items.map(item=>item.getAttribute('aria-checked'))),nativeSubscribeState);
+        await page.reload();
+        await labelStatus.getByText('精简模式',{exact:true}).waitFor({timeout:5000});
+        assert.equal(await labels.isChecked(),true);
+        labelsReject=true;await labels.click();
+        await page.getByRole('alert').filter({hasText:'保存未确认，请重新读取。'}).waitFor({timeout:5000});
+        assert.equal(await labels.isChecked(),false);
+        assert.equal(await labels.isDisabled(),true);
+        await page.getByRole('button',{name:'重试',exact:true}).click();
+        await labelStatus.getByText('精简模式',{exact:true}).waitFor({timeout:5000});
+        labelsReject=false;await labels.click();
+        await labelStatus.getByText('关闭',{exact:true}).waitFor({timeout:5000});
+        assert.deepEqual(writes.slice(beforeLabels).map(w=>w.p),Array(3).fill(admin+'/snell/product/subscription-labels'));
+        assert.deepEqual(writes.slice(beforeLabels).map(w=>w.body),[{enabled:true},{enabled:false},{enabled:false}]);
+        assert.deepEqual(await nativeSubscribe.evaluateAll(items=>items.map(item=>item.getAttribute('aria-checked'))),nativeSubscribeState);
+        console.log('PASS isolated Snell subscription labels toggle, fail-closed retry and race guard');
         // Check the actual add-node selector with the managed-network gate on.
         v45Enabled=true;
         await page.setViewportSize({width:1440,height:1000});

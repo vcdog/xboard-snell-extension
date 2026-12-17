@@ -85,8 +85,9 @@ class BackendOverlay(unittest.TestCase):
         self.assertEqual((self.root/self.files[0]).read_bytes(),self.old)
     def test_checked_in_manifest_is_restricted_and_fingerprints_well_formed(self):
         actual=m.manifest(ROOT/'deploy/xboard-test/node-actions-overlay.lock.json')
-        self.assertEqual(len(actual['files']),17)
-        self.assertEqual(sum(e['before_sha256'] is None for e in actual['files'].values()),5)
+        self.assertEqual(len(actual['files']),18)
+        self.assertEqual(sum(e['before_sha256'] is None for e in actual['files'].values()),6)
+        self.assertIsNone(actual['files']['app/SnellExtension/NativeSubscriptionLabels.php']['before_sha256'])
         self.assertIsNone(actual['files']['app/SnellExtension/NativeWatchSettings.php']['before_sha256'])
         self.assertIsNone(actual['files']['app/SnellExtension/NativeWatchPresence.php']['before_sha256'])
         self.assertEqual(actual['files']['app/SnellExtension/NativeWatchWorker.php']['before_sha256'],
@@ -95,6 +96,7 @@ class BackendOverlay(unittest.TestCase):
         edit,=actual['files']['app/Http/Routes/V2/AdminRoute.php']['edits']
         self.assertEqual(edit['replacement'].count('/machine/credential'),1)
         self.assertEqual(edit['replacement'].count('/snell/product/watch'),2)
+        self.assertEqual(edit['replacement'].count('/snell/product/subscription-labels'),2)
         self.assertTrue(edit['replacement'].startswith(edit['anchor']))
 
 if __name__=='__main__':unittest.main()
