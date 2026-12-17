@@ -193,6 +193,7 @@ final class NativeBilling
         $old=DB::table('xse_native_receipts')->where('scope_id',$scope)->where('report_id',$reportId)->first();
         if($old){
             if((int)$old->node_id!==$nodeId||!hash_equals($old->digest,$digest))throw new \DomainException('Report identity conflict');
+            if(!hash_equals(NativeLedger::verifiedPayload($old),$payload))throw new \DomainException('Receipt payload conflict');
             NativeLedger::effects($old); // verify immutable transformed evidence on replay, never rerun filters
             if(($old->isolated_user_ids??null)!==null){
                 if(!$isolate||$old->charged)throw new \DomainException('Isolated report requires isolation contract');

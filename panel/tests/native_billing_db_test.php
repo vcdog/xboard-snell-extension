@@ -239,19 +239,24 @@ check($view['status']==='balanced'&&$view['nodes'][0]['receipt_upload']===10&&$v
     $view['pending_reports'][0]['status']==='committed_charged'&&$view['nodes'][0]['receipt_counts']['total']===1,'R2.4 native receipt exactly once and pending ACK identity');
 check($audit([array_replace($ref,['digest'=>str_repeat('0',64)])])['pending_reports'][0]['status']==='identity_conflict','R2.4 conflicting pending digest');
 check($audit([array_replace($ref,['report_id'=>str_repeat('0',32)])])['status']==='incomplete','R2.4 absent pending receipt is incomplete');
-try{DB::transaction(function()use($audit,$ref,$report){
+try{DB::transaction(function()use($audit,$ref,$report,$a,$b,$g){
     $row=DB::table('xse_native_receipts')->where('scope_id',1)->where('report_id',$report)->first();$archived=time();
+    DB::table('xse_native_receipts')->where('id',$row->id)->update(['payload'=>'[]']);
+    reject(fn()=>settle(1,11,$report,[$a,$b],$g),'lost ACK with corrupt hot receipt');
     DB::table('xse_native_receipt_archive')->insert(['receipt_id'=>$row->id,'payload'=>$row->payload,'archived_at'=>$archived]);
     DB::table('xse_native_receipts')->where('id',$row->id)->update(['payload'=>'','archived_at'=>$archived]);
+    check(settle(1,11,$report,[$a,$b],$g)['status']==='duplicate'&&totals(1)===[6,18]&&totals(2)===[14,38],'archived lost ACK replay leaves debits unchanged');
     $v=$audit([$ref]);
     check($v['status']==='balanced'&&$v['nodes'][0]['receipt_counts']['archived']===1&&$v['pending_reports'][0]['archived'],'R2.4 archived receipt still reconciles');
     DB::table('v2_stat_server')->where('server_id',11)->increment('u',1);
     $v=$audit();
     check($v['status']==='mismatch'&&$v['nodes'][0]['difference_upload']===1,'R2.4 native counter mismatch detected');
     DB::table('xse_native_receipt_archive')->where('receipt_id',$row->id)->update(['payload'=>'[]']);
+    reject(fn()=>settle(1,11,$report,[$a,$b],$g),'lost ACK with corrupt archived receipt');
     $v=$audit([$ref]);
     check($v['status']==='incomplete'&&!$v['nodes'][0]['evidence_complete']&&$v['pending_reports'][0]['status']==='evidence_incomplete','R2.4 corrupt archive fails closed');
     DB::table('xse_native_receipt_archive')->where('receipt_id',$row->id)->delete();
+    reject(fn()=>settle(1,11,$report,[$a,$b],$g),'lost ACK with missing archived receipt');
     check($audit()['status']==='incomplete','R2.4 missing archive fails closed');
     throw new RuntimeException('audit fixture rollback');
 });}catch(RuntimeException $e){if($e->getMessage()!=='audit fixture rollback')throw $e;}

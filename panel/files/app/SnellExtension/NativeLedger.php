@@ -65,19 +65,25 @@ final class NativeLedger
         return $total;
     }
 
+    /** Caller holds the scope lock. An ACK must also match the stored raw evidence. */
+    public static function verifiedPayload(object $r): string {
+        $payload=$r->payload;
+        if((int)$r->archived_at>0){
+            $a=DB::table('xse_native_receipt_archive')->where('receipt_id',$r->id)->first();
+            if(!$a)throw new \DomainException('Archived payload missing');
+            $payload=$a->payload;
+        }
+        if(!is_string($payload)||!hash_equals((string)$r->digest,hash('sha256',$payload)))throw new \DomainException('Receipt payload digest mismatch');
+        return $payload;
+    }
+
     public static function detail(int $scope,string $report): array {
         if($scope<1||!preg_match('/^[a-f0-9]{32}$/D',$report))throw new \InvalidArgumentException('Invalid receipt identity');
         return DB::transaction(function()use($scope,$report){
             if(!DB::table('xse_native_scopes')->where('id',$scope)->lockForUpdate()->first())throw new \DomainException('Unknown scope');
             $r=DB::table('xse_native_receipts')->where('scope_id',$scope)->where('report_id',$report)->first();
             if(!$r)throw new \DomainException('Unknown receipt');
-            $payload=$r->payload;
-            if((int)$r->archived_at>0){
-                $a=DB::table('xse_native_receipt_archive')->where('receipt_id',$r->id)->first();
-                if(!$a)throw new \DomainException('Archived payload missing');
-                $payload=$a->payload;
-            }
-            if(!is_string($payload)||!hash_equals((string)$r->digest,hash('sha256',$payload)))throw new \DomainException('Receipt payload digest mismatch');
+            $payload=self::verifiedPayload($r);
             return ['scope_id'=>$scope,'node_id'=>(int)$r->node_id,'report_id'=>$report,'digest'=>$r->digest,
                 'charged'=>(bool)$r->charged,'isolated_users'=>isset($r->isolated_user_ids)?NativeReconciliation::isolatedUsersLocked($scope,(int)$r->node_id,$report,$r->digest,$payload):null,'received_at'=>(int)$r->received_at,'archived_at'=>(int)$r->archived_at,
                 'rows'=>json_decode($payload,true,512,JSON_THROW_ON_ERROR),'settlement_effects'=>self::effects($r)];
