@@ -29,7 +29,7 @@ def source(root,rel):
     if rel in LOCK and blob(data)!=LOCK[rel]:raise ValueError(f'RC1 fingerprint mismatch: {rel}')
     return data.decode('utf-8')
 def native_bundle(text):
-    return text+'\n'+REGISTRY.fragment('008','quality.js')+'\n'+REGISTRY.fragment('014','settings.js')+'\n'+REGISTRY.fragment('015','settings.js')+'\n'+REGISTRY.fragment('012','page.js')+REGISTRY.fragment('013','native-card.js')+'\n'+REGISTRY.fragment('003','native-form.js')+'\n'+REGISTRY.fragment('004','native-list.js')+'\n'+REGISTRY.fragment('005','contract.js')+REGISTRY.fragment('005','node-form.js')+'\n'+REGISTRY.fragment('006','native-list.js')+'\n'+REGISTRY.fragment('007','contract.js')+REGISTRY.fragment('007','actions.js')+'\n'
+    return text+'\n'+REGISTRY.fragment('008','quality.js')+'\n'+REGISTRY.fragment('014','settings.js')+'\n'+REGISTRY.fragment('015','settings.js')+'\n'+REGISTRY.fragment('012','page.js')+REGISTRY.fragment('013','native-card.js')+'\n'+REGISTRY.fragment('013','associated.js')+'\n'+REGISTRY.fragment('003','native-form.js')+'\n'+REGISTRY.fragment('004','native-list.js')+'\n'+REGISTRY.fragment('005','contract.js')+REGISTRY.fragment('005','node-form.js')+'\n'+REGISTRY.fragment('006','native-list.js')+'\n'+REGISTRY.fragment('007','contract.js')+REGISTRY.fragment('007','actions.js')+'\n'
 def module_panels():
     return ''.join(REGISTRY.fragment(pid,'panel.html') for pid in ('008','009','010'))
 def controller():

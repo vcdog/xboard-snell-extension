@@ -3,14 +3,15 @@
   "fragments": [
     "native-card.js",
     "machine-entries.js",
-    "card.js"
+    "card.js",
+    "associated.js"
   ],
   "operations": [
     {
       "target": "public/assets/admin/assets/index-CEIYH7i8.js",
       "label": "A3t detail",
       "anchor": "Q.jsx(I3t,{machineId:e.id,t:i}),Q.jsx(R3t,{machineId:e.id,open:t,t:i}),Q.jsx(M3t,{machineId:e.id,machineName:e.name,open:t,t:i,onNavigate:d})",
-      "replace": "Q.jsx(I3t,{machineId:e.id,t:i}),Q.jsx(R3t,{machineId:e.id,open:t,t:i}),Q.jsx(XseRc2MachineCard,{machineId:e.id,open:t,onNavigate:r,nativeLoad:\"xseNativeLoad\" in e?e.xseNativeLoad:e.load_status??null},e.id),Q.jsx(M3t,{machineId:e.id,machineName:e.name,open:t,t:i,onNavigate:d})"
+      "replace": "Q.jsx(I3t,{machineId:e.id,t:i}),Q.jsx(R3t,{machineId:e.id,open:t,t:i}),Q.jsx(XseRc2MachineCard,{machineId:e.id,open:t,machineName:e.name,t:i,onNavigate:d,nativeLoad:\"xseNativeLoad\" in e?e.xseNativeLoad:e.load_status??null},e.id)"
     },
     {
       "target": "public/assets/admin/assets/index-CEIYH7i8.js",
@@ -23,6 +24,54 @@
       "label": "show load source without inventing a zero sample",
       "anchor": "Q.jsx(a3t,{status:\"danger\"===g?\"offline\":\"warn\"===g?\"never\":\"online\"}),Q.jsxs(\"span\",{className:\"font-mono text-xs text-muted-foreground\",children:[\"CPU \",h.toFixed(0),\"%\"]})",
       "replace": "e.load_status&&Q.jsx(a3t,{status:\"danger\"===g?\"offline\":\"warn\"===g?\"never\":\"online\"}),Q.jsx(\"span\",{className:\"font-mono text-xs text-muted-foreground\",children:e.load_status?\"CPU \"+h.toFixed(0)+\"% · 负载与趋势来自 \"+(e.xseLoadSource||\"xboard-node\"):\"暂无负载采样\"})"
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "exclude managed Snell from native bind dialog",
+      "anchor": "p=H.useMemo(()=>h?h.filter(e=>null==e.machine_id||0===e.machine_id):[],[h])",
+      "replace": "p=H.useMemo(()=>h?h.filter(e=>String(e.type).toLowerCase()!==\"snell\"&&(null==e.machine_id||0===e.machine_id)):[],[h])"
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "machine status shared with native detail",
+      "anchor": "function M3t({machineId:e,machineName:t,open:n,t:i,onNavigate:r})",
+      "replace": "function M3t({machineId:e,machineName:t,open:n,t:i,onNavigate:r,detail,refreshDetail})"
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "identify incomplete native inventory",
+      "anchor": "{data:d,isLoading:u}=pC({queryKey:[\"machineNodes\",e]",
+      "replace": "{data:d,isLoading:u,isError:nativeError}=pC({queryKey:[\"machineNodes\",e]"
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "combine associated inventory and activation counts",
+      "anchor": "h=d??[],g=h.filter(e=>e.enabled).length;return Q.jsxs(s8e,{children:[Q.jsx(o8e,{className:\"pb-3\",children:Q.jsxs(\"div\",{className:\"flex items-center justify-between gap-3\",children:[Q.jsx(a8e,{className:\"text-sm\",children:i(\"detail.associatedNodes\")}),Q.jsxs(\"div\",{className:\"flex items-center gap-2\"",
+      "replace": "inventory=XseRc2AssociatedInventory(e,d,detail,nativeError),h=inventory.rows,g=h.filter(e=>e.enabled).length;return Q.jsxs(s8e,{\"data-xse-associated\":true,children:[Q.jsx(o8e,{className:\"pb-3\",children:Q.jsxs(\"div\",{className:\"flex flex-wrap items-center justify-between gap-3\",children:[Q.jsx(a8e,{className:\"text-sm\",children:i(\"detail.associatedNodes\")}),Q.jsxs(\"div\",{className:\"flex flex-wrap items-center gap-2\""
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "route management by protocol",
+      "anchor": "Q.jsxs(Lf,{variant:\"ghost\",size:\"sm\",className:\"h-8 gap-1 text-xs\",onClick:()=>r(`/server/manage?machine_id=${e}`),\"aria-label\":i(\"detail.openNodeManage\"),children:[i(\"detail.openNodeManage\"),Q.jsx(gat,{className:\"size-3.5\"})]})",
+      "replace": "Q.jsx(XseRc2AssociatedManage,{machineId:e,inventory,onNavigate:r,label:i(\"detail.openNodeManage\")})"
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "keep partial inventory visible",
+      "anchor": "Q.jsx(c8e,{children:u?Q.jsxs(\"div\",{className:\"space-y-2\"",
+      "replace": "inventory.warning&&Q.jsx(\"p\",{role:\"status\",className:\"px-6 pb-2 text-xs text-muted-foreground\",children:inventory.warning}),Q.jsx(c8e,{children:u&&!h.length?Q.jsxs(\"div\",{className:\"space-y-2\""
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "isolate Snell row controls",
+      "anchor": "Q.jsx(\"tbody\",{children:h.map(t=>Q.jsxs(\"tr\",",
+      "replace": "Q.jsx(\"tbody\",{children:h.map(t=>t.type===\"snell\"?Q.jsx(XseRc2AssociatedSnell,{node:t,detail,onNavigate:r,refresh:refreshDetail},\"snell-\"+t.scope_id+\"-\"+t.id+\"-\"+t.revision):Q.jsxs(\"tr\","
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "do not show empty server actions on an incomplete inventory",
+      "anchor": "Q.jsx(Tlt,{className:\"size-3.5\"})})})]},t.id))})]})}):Q.jsxs(\"div\",{className:\"flex flex-col items-center gap-3 py-8\"",
+      "replace": "Q.jsx(Tlt,{className:\"size-3.5\"})})})]},t.id))})]})}):inventory.warning?null:Q.jsxs(\"div\",{className:\"flex flex-col items-center gap-3 py-8\""
     }
   ]
 }

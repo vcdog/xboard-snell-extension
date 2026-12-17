@@ -1,14 +1,15 @@
-function XseRc2MachineCard({machineId,open,onNavigate,nativeLoad}){
+function XseRc2MachineCard({machineId,machineName,open,onNavigate,nativeLoad,t}){
     const host=H.useRef(null),navigate=H.useRef(onNavigate);navigate.current=onNavigate;
     const [revision,refresh]=H.useReducer(n=>n+1,0);
-    const [detail,setDetail]=H.useState(null);
+    const [detail,setDetail]=H.useState();
     XseRc2Attach(()=>{
-        if(!open){setDetail(null);return}
+        if(!open){setDetail(undefined);return}
         if(host.current)return window.xseRc2MountMachine(host.current,machineId,path=>navigate.current(path),setDetail,nativeLoad);
     },[machineId,open,nativeLoad?.updated_at,revision]);
     return Q.jsxs(Q.Fragment,{children:[
         open&&detail?.scope_id&&detail.machine_id===Number(machineId)?Q.jsx(XseRc2SnellInstall,{detail,refresh},detail.scope_id):null,
-        Q.jsx("div",{ref:host})
+        Q.jsx("div",{ref:host}),
+        Q.jsx(M3t,{machineId,machineName,open,t,onNavigate,detail,refreshDetail:()=>{setDetail(undefined);refresh()}})
     ]});
 }
 function XseRc2SnellInstall({detail,refresh}){

@@ -32,7 +32,7 @@
         async function load(manual=false){
             if(ctrl.signal.aborted||refreshButton.disabled)return;
             refreshButton.disabled=true;
-            if(manual){update(null);dl.replaceChildren();message.textContent='正在读取组件状态…';}
+            if(manual){update(undefined);dl.replaceChildren();message.textContent='正在读取组件状态…';}
             try{
                 const d=await xseMachineRequest('/machine/status?machine_id='+id,undefined,ctrl.signal);
                 if(ctrl.signal.aborted)return;if(d.machine_id!==id)throw Error('服务器身份不匹配');
