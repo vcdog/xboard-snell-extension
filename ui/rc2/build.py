@@ -76,7 +76,7 @@ def product_view(text,assets):
 def build_plan(selected=None):
     order=REGISTRY.plan(selected)
     if set(order)!=REQUIRED:
-        raise ValueError('RC2 runnable profile requires all wired patches; use registry --check --patch for partial validation')
+        raise ValueError('RC2 runnable profile requires exactly the full set of wired patches; use registry --check --patch for partial validation')
     return order
 def recipe_sha256(order):
     recipe={'input_lock':REGISTRY.lock,'patches':{pid:REGISTRY.patches[pid] for pid in order},

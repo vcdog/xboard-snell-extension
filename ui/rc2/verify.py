@@ -53,7 +53,8 @@ def main():
     menu='{id:"route-management",title:"nav:routeManagement",label:"",href:"/server/route",icon:Q.jsx(mf,{size:18})}'
     route='{path:"machine",lazy:async()=>({Component:(await xp(async()=>{const{default:e}=await Promise.resolve().then(()=>B3t);return{default:e}},void 0,import.meta.url)).default})}'
     expected=raw.replace(menu,menu+',{id:"snell-extension",title:"",rawTitle:"Snell 扩展",label:"",href:"/server/snell",icon:Q.jsx(_f,{size:18})}',1).replace(route,route+',{path:"snell",Component:XseRc2Page}',1)
-    assert REGISTRY.plan()==['001','002','012','003','013','004','005','006','007','008','009','010','011','014','015']
+    assert REGISTRY.plan()==['001','002','012','003','013','004','005','006','007','008','009','010','011','014','015','016']
+    assert REGISTRY.plan(['016'])==['001','012','003','013','016']
     assert REGISTRY.plan(['014'])==['001','012','003','013','014']
     assert REGISTRY.plan(['015'])==['001','012','003','013','014','015']
     assert raw.count('name:"server_ws_enable"')==1
@@ -81,6 +82,7 @@ def main():
     assert 'id="xse-product-open"' not in REGISTRY.transform(inputs,['012'])[VIEW]
     assert 'Q.jsx(XseRc2MachineCard,' not in REGISTRY.transform(inputs,['012'])[BUNDLE]
     assert REGISTRY.transform(inputs)['public/assets/admin/assets/index-CEIYH7i8.js'].count('Q.jsx(XseRc2MachineCard,')==1
+    assert REGISTRY.transform(inputs)[BUNDLE].count('Q.jsx(XseNativeKernel,')==2
     for pid in REGISTRY.plan():
         report=REGISTRY.verify_selection(inputs,[pid])
         assert pid in report['patches'] and report['mode']=='read-only-validation'
