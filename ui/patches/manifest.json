@@ -141,6 +141,13 @@
       "requires": ["014"],
       "state": "active",
       "file": "015-subscription-labels/patch.json"
+    },
+    {
+      "id": "016",
+      "name": "node-kernels",
+      "requires": ["013"],
+      "state": "active",
+      "file": "016-node-kernels/patch.json"
     }
   ]
 }

@@ -24,6 +24,7 @@
         "app/Services/ServerService.php",
         "app/Http/Controllers/V2/Admin/Server/MachineController.php",
         "app/Http/Controllers/V2/Admin/Server/ManageController.php",
+        "app/Http/Controllers/V2/Server/MachineController.php",
         "resources/views/admin.blade.php",
         "app/Http/Routes/V2/AdminRoute.php",
         "app/Http/Routes/V2/ServerRoute.php",

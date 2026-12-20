@@ -3,12 +3,27 @@
   "profile": "rc2-node-actions-v1",
   "base_panel_commit": "a178e38aee27ba7d95ee69fb25383dff8aa75222",
   "files": {
+    "app/SnellExtension/NativeNodeKernel.php": {"kind":"copy","before_sha256":null},
+    "app/Http/Controllers/V2/Server/MachineController.php": {
+      "kind": "replace",
+      "before_sha256": "f9c08df98dd4d6fe59eb6f5993cd58b09e5a6463fd17017ba7ec05904633c474",
+      "edits": [
+        {
+          "anchor": "$nodes = ServerService::getMachineNodes($machine)\n            ->map(fn($node) => [\n                'id' => $node->id,\n                'type' => $node->type,\n                'name' => $node->name,\n            ])->values();",
+          "replacement": "$nodes = \\App\\SnellExtension\\NativeNodeKernel::discovery(ServerService::getMachineNodes($machine));"
+        },
+        {
+          "anchor": "        ServerMachineLoadHistory::create($historyData);",
+          "replacement": "        ServerMachineLoadHistory::create($historyData);\n        try {\n            \\App\\SnellExtension\\NativeNodeKernel::observe((int)$machine->id, $request->input('node_kernels'));\n        } catch (\\Throwable $e) {\n            // An unavailable telemetry cache must not break the native heartbeat.\n            logger()->warning('Native node kernel telemetry unavailable');\n        }"
+        }
+      ]
+    },
     "app/Http/Routes/V2/AdminRoute.php": {
       "kind": "replace",
       "before_sha256": "afafa4bae39286ff2ba8db1d2f1e72898f2108ddea34a671ffcc7e4f2c0fe645",
       "edits": [{
         "anchor": "            $router->post('/snell/product/machine/bootstrap-token', [\\App\\SnellExtension\\NativeMachineAdmin::class, 'rotateBootstrapToken']);\n",
-        "replacement": "            $router->post('/snell/product/machine/bootstrap-token', [\\App\\SnellExtension\\NativeMachineAdmin::class, 'rotateBootstrapToken']);\n            $router->post('/snell/product/machine/credential', [\\App\\SnellExtension\\NativeMachineAdmin::class, 'credential']);\n            $router->get('/snell/product/watch', [\\App\\SnellExtension\\NativeWatchSettings::class, 'settings']);\n            $router->post('/snell/product/watch', [\\App\\SnellExtension\\NativeWatchSettings::class, 'settings']);\n            $router->get('/snell/product/subscription-labels', [\\App\\SnellExtension\\NativeSubscriptionLabels::class, 'settings']);\n            $router->post('/snell/product/subscription-labels', [\\App\\SnellExtension\\NativeSubscriptionLabels::class, 'settings']);\n"
+        "replacement": "            $router->post('/snell/product/machine/bootstrap-token', [\\App\\SnellExtension\\NativeMachineAdmin::class, 'rotateBootstrapToken']);\n            $router->post('/snell/product/machine/credential', [\\App\\SnellExtension\\NativeMachineAdmin::class, 'credential']);\n            $router->get('/snell/product/watch', [\\App\\SnellExtension\\NativeWatchSettings::class, 'settings']);\n            $router->post('/snell/product/watch', [\\App\\SnellExtension\\NativeWatchSettings::class, 'settings']);\n            $router->get('/snell/product/node-kernels', [\\App\\SnellExtension\\NativeNodeKernel::class, 'admin']);\n            $router->post('/snell/product/node-kernels', [\\App\\SnellExtension\\NativeNodeKernel::class, 'admin']);\n            $router->get('/snell/product/subscription-labels', [\\App\\SnellExtension\\NativeSubscriptionLabels::class, 'settings']);\n            $router->post('/snell/product/subscription-labels', [\\App\\SnellExtension\\NativeSubscriptionLabels::class, 'settings']);\n"
       }]
     },
     "database/migrations/2026_12_14_000030_add_xse_machine_token.php": {"kind":"copy","before_sha256":null},

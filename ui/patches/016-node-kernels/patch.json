@@ -1,0 +1,21 @@
+{
+  "id": "016",
+  "fragments": [
+    "kernels.js",
+    "bridge.js"
+  ],
+  "operations": [
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "native node policy and runtime",
+      "anchor": "Q.jsx(\"div\",{className:\"flex items-center gap-1.5 px-1\",children:Q.jsx(G5t,{node:e.original,machine:i,t:t})})",
+      "replace": "Q.jsxs(\"div\",{className:\"flex flex-col items-start gap-1 px-1\",children:[Q.jsx(G5t,{node:e.original,machine:i,t:t}),Q.jsx(XseNativeKernel,{node:e.original},e.original.id)]})"
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "associated native kernel badge",
+      "anchor": "Q.jsx(nKt,{variant:\"outline\",className:\"font-mono text-[10px]\",children:t.type})",
+      "replace": "Q.jsxs(\"div\",{className:\"flex flex-wrap items-start gap-1\",children:[Q.jsx(nKt,{variant:\"outline\",className:\"font-mono text-[10px]\",children:t.type}),Q.jsx(XseNativeKernel,{node:{...t,machine_id:e},detail:true},t.id)]})"
+    }
+  ]
+}

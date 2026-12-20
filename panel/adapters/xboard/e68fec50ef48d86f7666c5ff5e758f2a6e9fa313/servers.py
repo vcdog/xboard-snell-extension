@@ -57,3 +57,13 @@ def apply(patch):
       @include('snell-extension.node')
     @endif
   @endif''')])
+    patch('app/Http/Controllers/V2/Server/MachineController.php', [
+        ("$nodes = ServerService::getMachineNodes($machine)\n            ->map(fn($node) => [\n                'id' => $node->id,\n                'type' => $node->type,\n                'name' => $node->name,\n            ])->values();",
+         '$nodes = \\App\\SnellExtension\\NativeNodeKernel::discovery(ServerService::getMachineNodes($machine));'),
+        ('        ServerMachineLoadHistory::create($historyData);', r'''        ServerMachineLoadHistory::create($historyData);
+        try {
+            \App\SnellExtension\NativeNodeKernel::observe((int)$machine->id, $request->input('node_kernels'));
+        } catch (\Throwable $e) {
+            // An unavailable telemetry cache must not break the native heartbeat.
+            logger()->warning('Native node kernel telemetry unavailable');
+        }''')])

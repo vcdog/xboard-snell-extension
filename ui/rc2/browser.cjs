@@ -70,6 +70,7 @@ function html(){
         '<script type="module" src="/assets/admin/'+(enabled?'assets/'+patched:entry.file)+'"></script></head><body><div id="root"></div>'+view+'</body></html>';
 }
 const calls=[];
+let kernelMode='auto';
 let credentialMode='valid',releaseCredential;
 async function main(){
     const browser=await chromium.launch({headless:true});
@@ -106,6 +107,20 @@ async function main(){
                     writes.push({p,body});watchEnabled=body.enabled;
                 }
                 return json({available:true,enabled:watchEnabled,worker_ready:workerReady,connected_nodes:workerReady?0:null});
+            }
+            if(p===admin+'/snell/product/node-kernels'){
+                if(req.method()==='POST'){
+                    const body=req.postDataJSON();
+                    assert.deepEqual(body,{node_id:101,revision:'revision-101',mode:'xray'});
+                    kernelMode=body.mode;
+                    writes.push({p,body});
+                    return json({mode:kernelMode});
+                }
+                return json({nodes:[
+                    {node_id:101,machine_id:14,mode:kernelMode,revision:'revision-101',allowed:['auto','xray'],
+                        state:kernelMode==='auto'?'running':'pending',kernel:kernelMode==='auto'?'xray':null},
+                    {node_id:141,machine_id:14,mode:'auto',state:'running',kernel:'singbox',allowed:['auto','singbox']}
+                ]});
             }
             if(p===admin+'/snell/product/subscription-labels'){
                 if(req.method()==='POST'){
@@ -251,6 +266,20 @@ async function main(){
         // UI-07: the native node form keeps ordinary qL creation unchanged and
         // routes an explicitly selected Snell node to the product endpoint.
         await page.goto(origin+'/admin#/server/manage');
+        const kernelCell=page.locator('[data-xse-kernel="101"]').first();
+        await kernelCell.getByText('Xray',{exact:true}).waitFor({timeout:10000});
+        const kernelSelect=kernelCell.getByRole('combobox');
+        assert.equal(await kernelSelect.inputValue(),'auto');
+        assert.equal(await kernelSelect.locator('option[value=singbox]').isDisabled(),true);
+        await kernelSelect.selectOption('xray');
+        await kernelCell.getByRole('button',{name:'取消'}).click();
+        assert.equal(await kernelSelect.inputValue(),'auto');
+        await kernelSelect.selectOption('xray');
+        await kernelCell.getByRole('button',{name:'确认'}).click();
+        await kernelCell.getByText('等待切换',{exact:true}).waitFor({timeout:5000});
+        assert.equal(await kernelCell.getByText('Xray',{exact:true}).count(),0);
+        assert.equal(writes.filter(w=>w.p===admin+'/snell/product/node-kernels').length,1);
+        console.log('PASS native kernel observed, incompatible disabled, cancel, force and pending state');
         const contextReadsBeforeNative=calls.filter(c=>c.p===admin+'/snell/product/context').length;
         await page.getByRole('button',{name:/add node|新增节点|添加节点/i}).first().click();
         let nodeForm=page.locator('[data-xse-native-node-dialog="true"]');
@@ -633,6 +662,8 @@ async function main(){
         // rows in one table, while Snell actions retain their scoped revision.
         const associated=page.locator('[data-xse-associated]');
         await associated.waitFor({state:'visible',timeout:15000});
+        await associated.locator('[data-xse-kernel="141"]').getByText('sing-box',{exact:true}).waitFor({timeout:8000});
+        assert.equal(await associated.locator('[data-xse-associated-snell] [data-xse-kernel]').count(),0);
         const associatedSnell=associated.locator('tr[data-xse-associated-snell]');
         const associatedSwitch=associatedSnell.getByRole('switch',{name:'启用 Snell 节点 snell-associated-ci',exact:true});
         const reloadDetail=()=>page.locator('.xse2-card').getByRole('button',{name:'刷新',exact:true}).click();

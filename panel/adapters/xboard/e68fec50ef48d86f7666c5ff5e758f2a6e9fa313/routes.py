@@ -13,6 +13,8 @@ def apply(patch):
             $router->post('/snell/product/machine/credential', [\\App\\SnellExtension\\NativeMachineAdmin::class, 'credential']);
             $router->get('/snell/product/watch', [\\App\\SnellExtension\\NativeWatchSettings::class, 'settings']);
             $router->post('/snell/product/watch', [\\App\\SnellExtension\\NativeWatchSettings::class, 'settings']);
+            $router->get('/snell/product/node-kernels', [\\App\\SnellExtension\\NativeNodeKernel::class, 'admin']);
+            $router->post('/snell/product/node-kernels', [\\App\\SnellExtension\\NativeNodeKernel::class, 'admin']);
             $router->get('/snell/product/subscription-labels', [\\App\\SnellExtension\\NativeSubscriptionLabels::class, 'settings']);
             $router->post('/snell/product/subscription-labels', [\\App\\SnellExtension\\NativeSubscriptionLabels::class, 'settings']);
             $router->post('/snell/product/maintenance/begin', [\\App\\SnellExtension\\NativeMaintenance::class, 'begin']);
