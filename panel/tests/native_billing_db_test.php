@@ -10,6 +10,7 @@ use App\SnellExtension\NativeBilling;
 use App\SnellExtension\NativeBillingMode;
 use App\SnellExtension\NativeReceipt;
 use App\SnellExtension\NativeLedger;
+use App\SnellExtension\NativeProductMachine;
 use App\SnellExtension\NativeQuotaBridge;
 use App\SnellExtension\NativeReconciliation;
 use App\SnellExtension\NativeHistoricalReview;
@@ -879,5 +880,52 @@ DB::table('xse_native_nodes')->where('node_id',11)->update(['product_network'=>f
 $networkMigration->down();$networkMigration->up();
 check(!DB::table('xse_native_nodes')->where('product_network',true)->exists()&&$evidence()===$beforeTransport,
     'C2 unused migration rollback preserves ledger');
+// Disposable Machine fixture. A retired row owns its port until a matching
+// supervisor proof arrives. Replaying that proof cannot release a successor.
+foreach(['2026_12_02_000017_add_xse_product_lifecycle.php','2026_12_02_000019_add_xse_product_ingress.php'] as $file){
+    (require $argv[1].'/database/migrations/'.$file)->up();
+}
+$config->set('app.key',bin2hex(random_bytes(32)));
+DB::beginTransaction();
+try{
+    $s=DB::table('xse_native_scopes')->where('id',1)->lockForUpdate()->first();
+    $s->enabled=true;$s->runtime_generation=1;
+    $node=DB::table('v2_server')->where('id',11);
+    $node->update(['host'=>'fixture.invalid','server_port'=>41682,'type'=>'snell','machine_id'=>null,
+        'parent_id'=>null,'enabled'=>false,'show'=>false]);
+    $binding=DB::table('xse_native_nodes')->where('node_id',11);
+    $hash=hash('sha256','fixture.invalid:41682');
+    $binding->update(['endpoint_hash'=>$hash,'enabled'=>false,'product_managed'=>true,'product_revision'=>6,
+        'product_retired_at'=>0,'product_publish'=>false]);
+    $reserved=fn()=>NativeProductMachine::listenerReserved(1,[41682]);
+    $poll=fn($acks)=>NativeProductMachine::reconcileListeners($s,$acks);
+    check($reserved()&&$poll([])===[],'inactive draft still owns listener');
+    $binding->update(['product_retired_at'=>time()-3600]);
+    $probes=$poll([]);
+    check($reserved()&&count($probes)===1&&$probes[0]['node_id']===11,'retirement alone never frees a listener');
+    $proof=$probes[0];
+    foreach(['node_id'=>12,'port'=>41683,'revision'=>5,'challenge'=>str_repeat('f',64)] as $key=>$bad){
+        $poll([array_replace($proof,[$key=>$bad])]);
+        check($reserved(),"reject wrong listener proof $key");
+    }
+    $s->runtime_generation++;
+    $poll([$proof]);check($reserved(),'reject stale supervisor generation');
+    $proof=$poll([])[0];
+    $before=$evidence();
+    check($poll([$proof])===[]&&!$reserved()&&!NativeProductMachine::endpointReserved('fixture.invalid',41682),
+        'confirmed stop releases local listener and global endpoint');
+    $after=$evidence();
+    foreach($before['xse_native_nodes'] as $i=>$row)if($row['node_id']==11){
+        check(str_starts_with($after['xse_native_nodes'][$i]['endpoint_hash'],'released:'),'unique retired reservation key');
+        $after['xse_native_nodes'][$i]['endpoint_hash']=$row['endpoint_hash'];
+    }
+    check($before===$after,'release preserves historical billing, grants, receipts and user counters');
+    $copy=(array)$node->first();unset($copy['id']);$id=DB::table('v2_server')->insertGetId($copy);
+    DB::table('xse_native_nodes')->insert(['node_id'=>$id,'scope_id'=>1,'endpoint_hash'=>$hash,
+        'derivation_key_enc'=>'fixture','product_managed'=>true,'product_revision'=>1]);
+    $poll([$proof]);
+    check($reserved()&&NativeProductMachine::endpointReserved('fixture.invalid',41682)&&
+        !NativeProductMachine::listenerReserved(1,[41682],$id),'old proof cannot release replacement');
+}finally{DB::rollBack();}
 echo "PASS $driver transactional billing suite\n";
 if($driver==='mysql'){echo "PASS actual database version $version\n";}

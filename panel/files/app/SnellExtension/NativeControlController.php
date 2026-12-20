@@ -219,7 +219,7 @@ final class NativeControlController
             $capacity=$s->kind==='node'?1:NativeProductMachine::MAX_NODES;
             abort_if($count>=$capacity,409,'Scope node capacity reached');
             $host=strtolower($v['host']);
-            abort_if(Server::whereRaw('LOWER(host) = ?',[$host])->where('server_port',(int)$v['port'])->exists(),409,'Endpoint already registered');
+            abort_if(NativeProductMachine::endpointReserved($host,(int)$v['port']),409,'Endpoint already registered');
             $n=new Server();
             $n->type='snell';$n->name=$v['name'];$n->host=$host;$n->port=(string)$v['port'];$n->server_port=(int)$v['port'];
             $n->machine_id=null;$n->parent_id=null;$n->group_ids=array_map('strval',$v['group_ids']);$n->rate=$v['rate'];
@@ -270,10 +270,14 @@ final class NativeControlController
                 $nodes=NativeProductMachine::inventory($s,$nodes,$lab,$network,$networkShadow);
                 if($network&&NativeShadowTLS::networkEnabled())NativeShadowTLS::rememberBackend((int)$s->id,$networkShadow);
             }
+            $extra=[];
+            if($r->input('listener_probe')===1&&NativeProductMachine::id($s)!==null){
+                $extra['retired_listeners']=NativeProductMachine::reconcileListeners($s,$r->input('stopped_listeners',[]));
+            }
             // Machine mode polls inventory even before child nodes exist.
             $copy=NativeMachineAdmin::recoverCredential($s,$r->bearerToken());
             DB::table('xse_native_scopes')->where('id',$s->id)->update(['last_seen'=>time()]+$copy);
-            return self::reply(['scope_id'=>(int)$s->id,'kind'=>$s->kind,'nodes'=>$nodes]+
+            return self::reply(['scope_id'=>(int)$s->id,'kind'=>$s->kind,'nodes'=>$nodes]+$extra+
                 (NativeProductMachine::id($s)!==null?['native_machine_id'=>NativeProductMachine::id($s)]:[])+($lab!==null?['transport_contract'=>1]:($networkShadow!==null?['transport_contract'=>2]:[]))+($network?['network_contract'=>1]:[]));
         });
     }

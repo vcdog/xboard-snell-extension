@@ -100,8 +100,7 @@ final class NativeShadowTLS
     private static function portsAvailable(object $s,int $node,int $listen,int $a,int $b): bool {
         if($a<1024||$a>65535||$b<1024||$b>65535||$a===$b||$listen===$a||$listen===$b)return false;
         if(DB::table('v2_server')->where('machine_id',NativeProductMachine::id($s))->whereIn('server_port',[$a,$b])->exists())return false;
-        if(DB::table('xse_native_nodes as b')->join('v2_server as n','n.id','=','b.node_id')
-            ->where('b.scope_id',$s->id)->whereIn('n.server_port',[$a,$b])->exists())return false;
+        if(NativeProductMachine::listenerReserved((int)$s->id,[$a,$b]))return false;
         // A Machine may share the exact same pair of operator-owned fixtures.
         // Different pairs, or swapping handshake and echo, are forbidden.
         return !self::liveRows((int)$s->id)->where('t.node_id','!=',$node)
@@ -110,8 +109,7 @@ final class NativeShadowTLS
     private static function networkPortsAvailable(object $s,int $node,int $listen,int $a,string $sni): bool {
         if(!self::networkPort($a)||$listen===$a||!self::validSNI($sni))return false;
         if($a!==443&&DB::table('v2_server')->where('machine_id',NativeProductMachine::id($s))->where('server_port',$a)->exists())return false;
-        if($a!==443&&DB::table('xse_native_nodes as b')->join('v2_server as n','n.id','=','b.node_id')
-            ->where('b.scope_id',$s->id)->where('n.server_port',$a)->exists())return false;
+        if($a!==443&&NativeProductMachine::listenerReserved((int)$s->id,[$a]))return false;
         return !self::liveRows((int)$s->id)->where('t.node_id','!=',$node)
             ->where(fn($q)=>$q->where('t.handshake_port','!=',$a)->orWhereNotNull('t.target_port')->orWhere('t.sni','!=',$sni))->exists();
     }

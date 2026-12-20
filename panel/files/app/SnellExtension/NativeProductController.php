@@ -229,7 +229,7 @@ final class NativeProductController
             $host=strtolower($v['host']??$n->host);$port=(int)($v['port']??$n->server_port);
             abort_if(($b->product_network??false)&&!NativeNetworkMode::validHost($host),422,'Invalid managed network endpoint');
             abort_if(($b->product_ingress??false)&&!NativeProductIngress::privateIPv4($host),422,'Invalid private ingress endpoint');
-            abort_if(Server::whereRaw('LOWER(host) = ?',[$host])->where('server_port',$port)->where('id','!=',$n->id)->exists(),409,'Endpoint already registered');
+            abort_if(NativeProductMachine::endpointReserved($host,$port,(int)$n->id),409,'Endpoint already registered');
             if(NativeProductMachine::id($s)!==null)NativeProductMachine::assertPort($s,$port,(int)$n->id);
             $n->host=$host;$n->port=(string)$port;$n->server_port=$port;
             $n->name=$v['name'];$n->group_ids=array_map('strval',$v['group_ids']);$n->rate=$v['rate'];

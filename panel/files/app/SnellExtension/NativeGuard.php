@@ -71,7 +71,6 @@ final class NativeGuard
     {
         $port=filter_var($value,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>65535]]);
         abort_unless($port!==false,422,'Invalid local listener port');
-        abort_if(DB::table('xse_native_nodes as b')->join('v2_server as n','n.id','=','b.node_id')
-            ->where('b.scope_id',$scope)->where('n.server_port',$port)->exists(),409,'Snell listener port reserved');
+        abort_if(NativeProductMachine::listenerReserved($scope,[$port]),409,'Snell listener port reserved');
     }
 }

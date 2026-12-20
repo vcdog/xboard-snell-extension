@@ -243,8 +243,7 @@ final class NativeMachineAdmin
                 $port=filter_var($n->server_port,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>65535]]);
                 abort_unless($port!==false,422,'Invalid local listener port');
                 abort_if(DB::table('v2_server')->where('machine_id',$mid)->where('server_port',$port)->exists(),409,'Native listener port occupied');
-                if($scope)abort_if(DB::table('xse_native_nodes as b')->join('v2_server as n','n.id','=','b.node_id')
-                    ->where('b.scope_id',$scope->id)->where('n.server_port',$port)->exists(),409,'Snell listener port reserved');
+                if($scope)abort_if(NativeProductMachine::listenerReserved((int)$scope->id,[$port]),409,'Snell listener port reserved');
                 if($scope)abort_if(NativeShadowTLS::portReserved((int)$scope->id,$port),409,'ShadowTLS fixture port reserved');
                 $n->machine_id=$mid;
             }else{
