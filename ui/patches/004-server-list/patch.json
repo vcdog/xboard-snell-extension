@@ -43,9 +43,15 @@
     },
     {
       "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "stack Snell card actions below the machine identity on mobile",
+      "anchor": "className:\"flex items-center justify-between\",children:[Q.jsx(\"div\",{className:\"min-w-0 flex-1\",children:kGt(d.column.columnDef.cell,d.getContext())}),(l.length>0||s)&&Q.jsxs(\"div\",{className:\"ml-2 flex items-center\"",
+      "replace": "className:e.original?.xseScopeId?\"space-y-2\":\"flex items-center justify-between\",children:[Q.jsx(\"div\",{className:\"min-w-0 flex-1\",children:kGt(d.column.columnDef.cell,d.getContext())}),(l.length>0||s)&&Q.jsxs(\"div\",{className:e.original?.xseScopeId?\"flex items-center justify-end\":\"ml-2 flex items-center\""
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
       "label": "native summary and failure state",
       "anchor": "Q.jsx(j3t,{machines:v,t:e}),Q.jsx(HGt,{table:y,toolbar:e=>Q.jsx(r3t,{table:e,refetch:f,machines:v}),isLoading:_,mobilePrimaryField:\"name\",mobileGridFields:[\"load\",\"relation\",\"last_seen\"]})",
-      "replace": "xseOnly&&_?Q.jsx(\"p\",{role:\"status\",children:\"正在读取 Snell 服务器目录…\"}):xseOnly&&xseFailed?Q.jsxs(\"div\",{role:\"alert\",className:\"rounded-lg border p-4 text-sm\",children:[\"Snell 服务器状态读取失败，当前数据不可确认。\",Q.jsx(Lf,{variant:\"outline\",onClick:()=>f(),children:\"重试\"})]}):Q.jsxs(Q.Fragment,{children:[Q.jsx(j3t,{machines:v,t:e}),Q.jsx(HGt,{table:y,toolbar:e=>Q.jsx(r3t,{table:e,refetch:f,machines:v,snellOnly:xseOnly,available:xseOnly?(m?.available??[]):[]}),isLoading:_,mobilePrimaryField:\"name\",mobileGridFields:[\"load\",\"relation\",\"last_seen\"]})]})"
+      "replace": "xseOnly&&_?Q.jsx(\"p\",{role:\"status\",children:\"正在读取 Snell 服务器目录…\"}):xseOnly&&xseFailed?Q.jsxs(\"div\",{role:\"alert\",className:\"rounded-lg border p-4 text-sm\",children:[\"Snell 服务器状态读取失败，当前数据不可确认。\",Q.jsx(Lf,{variant:\"outline\",onClick:()=>f(),children:\"重试\"})]}):Q.jsxs(Q.Fragment,{children:[Q.jsx(j3t,{machines:v,t:e}),Q.jsx(HGt,{table:y,toolbar:e=>Q.jsx(r3t,{table:e,refetch:f,machines:v,snellOnly:xseOnly,available:xseOnly?(m?.available??[]):[]}),isLoading:_,mobilePrimaryField:\"name\",mobileGridFields:xseOnly?[\"load\"]:[\"load\",\"relation\",\"last_seen\"]})]})"
     },
     {
       "target": "public/assets/admin/assets/index-CEIYH7i8.js",

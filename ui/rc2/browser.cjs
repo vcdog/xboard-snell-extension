@@ -161,6 +161,11 @@ async function main(){
                 }
                 if(req.method()==='POST'&&p===admin+'/snell/product/machine/capability'&&body.machine_id===15&&body.snell_enabled===true)
                     return json(enableFixture(15));
+                if(req.method()==='POST'&&p===admin+'/snell/product/machine/capability'&&body.machine_id===16&&body.snell_enabled===false){
+                    const item=catalog.find(x=>x.machine_id===16);
+                    item.snell_enabled=false;
+                    return json({machine_id:16,snell_enabled:false});
+                }
                 if(req.method()==='POST'&&p===admin+'/snell/product/metadata'){
                     const node=nodes.find(n=>n.node_id===body.node_id&&n.scope_id===body.scope_id);
                     if(!node||node.revision!==body.revision)return route.fulfill({status:409,json:{message:'stale metadata'}});
@@ -340,7 +345,47 @@ async function main(){
         await serverHost.getByRole('row').filter({hasText:'snell-zero-fixture'}).getByText('0',{exact:true}).first().waitFor();
         assert.equal(await serverHost.getByText('ordinary-only-fixture',{exact:true}).count(),0);
         assert.equal(await serverHost.getByText('plain-native-ci',{exact:true}).count(),0);
-        assert.equal(await serverHost.locator('button.text-destructive').count(),0);
+        const actions=serverHost.locator('[data-xse-machine-actions="14"]:visible').first();
+        const checkActions=async()=>{
+            await actions.waitFor({state:'visible',timeout:8000});
+            const buttons=actions.getByRole('button');
+            assert.deepEqual(await buttons.evaluateAll(es=>es.map(e=>e.getAttribute('aria-label'))),
+                ['服务器详情','Snell 节点','编辑服务器','停用 Snell 接入']);
+            const rects=await buttons.evaluateAll(es=>es.map(e=>{
+                const r=e.getBoundingClientRect();
+                return [r.x,r.y,r.width,r.height,e.querySelectorAll('svg').length,getComputedStyle(e).color];
+            }));
+            assert.ok(rects.every(([x,y,w,h,n],i)=>Math.abs(y-rects[0][1])<1&&w>=32&&h>=32&&n===1&&(!i||x>=rects[i-1][0]+32)));
+            assert.notEqual(rects[3][5],rects[0][5]);
+            assert.equal(await actions.locator('button.text-destructive[data-xse-disable-snell]').count(),1);
+        };
+        await checkActions();
+        assert.equal(await serverHost.locator('button.text-destructive:not([data-xse-disable-snell])').count(),0);
+        const beforeIcons=writes.length;
+        await actions.getByRole('button',{name:'编辑服务器'}).click();
+        const editMachine=page.locator('[data-xse-native-machine-form="true"]');
+        await editMachine.waitFor({state:'visible'});
+        assert.equal(await editMachine.locator('input[name="name"]').inputValue(),'SG-server-01');
+        await page.getByRole('button',{name:'取消',exact:true}).click();
+        await editMachine.waitFor({state:'hidden',timeout:5000});
+        const power=actions.getByRole('button',{name:'停用 Snell 接入'});
+        await power.hover();
+        await page.getByRole('tooltip',{name:'停用 Snell 接入'}).waitFor({timeout:5000});
+        await power.click();
+        await page.getByText(/SG-server-01.*SID: 14.*原生协议不受影响/).waitFor({timeout:5000});
+        await page.getByRole('button',{name:'取消',exact:true}).click();
+        await page.getByRole('button',{name:'确认停用'}).waitFor({state:'hidden'});
+        assert.equal(writes.length,beforeIcons,'opening, editing and cancelling must not change a server');
+        await page.setViewportSize({width:390,height:844});
+        await snellRow.waitFor({state:'hidden',timeout:5000});
+        await checkActions();
+        const identityBox=await serverHost.getByText('Native fixture',{exact:true}).boundingBox();
+        const actionBox=await actions.boundingBox();
+        assert.ok(identityBox && actionBox && actionBox.y>=identityBox.y+identityBox.height &&
+            actionBox.x>=0 && actionBox.x+actionBox.width<=390,'mobile actions must fit below the machine identity');
+        await page.setViewportSize({width:1440,height:1000});
+        await snellRow.waitFor({state:'visible',timeout:5000});
+        await checkActions();
         assert.equal(await page.locator('[data-xse-legacy-server-dom]').isVisible(),false);
         await serverHost.locator('[data-xse-native-machine-add="true"]').click();
         nativeForm=page.locator('[data-xse-native-machine-form="true"]');
@@ -374,6 +419,16 @@ async function main(){
         assert.deepEqual(machineWrites.find(x=>x.p===admin+'/snell/product/machine/capability').body,{machine_id:15,snell_enabled:true});
         assert.equal(machines.filter(m=>m.id===15).length,1);
         assert.equal(await page.locator('body').getByText(syntheticSnellToken,{exact:true}).count(),0);
+        const stopEmpty=serverHost.locator('[data-xse-machine-actions="16"]:visible').first();
+        const beforeStop=writes.length;
+        await stopEmpty.getByRole('button',{name:'停用 Snell 接入'}).click();
+        await page.getByText(/snell-zero-fixture.*SID: 16/).waitFor({timeout:5000});
+        assert.equal(writes.length,beforeStop);
+        await page.getByRole('button',{name:'确认停用',exact:true}).click();
+        await stopEmpty.waitFor({state:'hidden',timeout:10000});
+        assert.deepEqual(writes.slice(beforeStop),[{p:admin+'/snell/product/machine/capability',body:{machine_id:16,snell_enabled:false}}]);
+        assert.equal(writes.some(w=>w.p===admin+'/server/machine/drop'),false);
+        console.log('PASS horizontal Machine action icons, native edit, tooltip, cancel and confirmed Snell-only disable');
         const nativeNodeReadsBefore=calls.filter(c=>c.p===admin+'/server/manage/getNodes').length;
         await page.locator('[data-xse-tab="nodes"]').click();
         const nodeHost=page.locator('#xse-rc2-native-node-host');

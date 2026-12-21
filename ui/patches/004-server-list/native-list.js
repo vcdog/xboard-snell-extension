@@ -57,7 +57,7 @@ async function XseRc2ServerInventory(only=true){
 }
 function XseRc2ServerColumns(refetch,t,detail,navigate){
     return h3t(refetch,t,detail).map(column=>column.id!=="actions"?column:{
-        ...column,cell:({row})=>Q.jsx(XseRc2ServerActions,{machine:row.original,refetch,detail,navigate})
+        ...column,size:164,cell:({row})=>Q.jsx(XseRc2ServerActions,{machine:row.original,refetch,detail,navigate})
     });
 }
 function XseRc2ServerActions({machine,refetch,detail,navigate}){
@@ -72,11 +72,32 @@ function XseRc2ServerActions({machine,refetch,detail,navigate}){
             refetch();window.xseRc2RefreshMachineResources?.();
         }catch(_){gE.error("停用失败，请刷新状态")}finally{lock.current=false;setBusy(false)}
     }
-    return Q.jsxs("div",{className:"flex flex-wrap items-center gap-1",children:[
-        Q.jsx(Lf,{size:"sm",variant:"outline",onClick:()=>detail(machine),children:"服务器详情"}),
-        Q.jsx(Lf,{size:"sm",variant:"outline",onClick:()=>navigate("/server/snell?tab=nodes&machine="+machine.id),children:"Snell 节点"}),
-        Q.jsx(hQt,{title:"停用 Snell 接入？",description:"停止此 Scope 的 Snell 接入，可能中断 Snell 节点服务；不删除 Machine、节点或结算记录，不修改原生协议。",onConfirm:disable,children:Q.jsx(Lf,{size:"sm",variant:"ghost",disabled:busy,children:"停用 Snell 接入"})})
+    // Use the native Machine table's buttons, tooltips and edit dialog.
+    // The last control only toggles Snell capability. It never calls Machine deletion.
+    const icon=(label,Icon,props={})=>Q.jsx(Lf,{type:"button",variant:"ghost",size:"icon",
+        className:"h-8 w-8 shrink-0","aria-label":label,...props,
+        children:Q.jsx(Icon,{className:"h-4 w-4","aria-hidden":true})});
+    const tip=(label,trigger)=>Q.jsxs(Yot,{children:[
+        Q.jsx(Xot,{asChild:true,children:trigger}),
+        Q.jsx(Qot,{side:"bottom",children:label})
     ]});
+    const editLabel="编辑服务器",stopLabel="停用 Snell 接入";
+    return Q.jsx(Zot,{delayDuration:300,children:Q.jsxs("div",{
+        "data-xse-machine-actions":machine.id,className:"flex items-center justify-end gap-1",
+        children:[
+            tip("服务器详情",icon("服务器详情",Bat,{onClick:()=>detail(machine)})),
+            tip("Snell 节点",icon("Snell 节点",ilt,{onClick:()=>navigate("/server/snell?tab=nodes&machine="+machine.id)})),
+            tip(editLabel,Q.jsx("span",{children:Q.jsx(n3t,{type:"edit",defaultValues:machine,refetch,
+                dialogTrigger:icon(editLabel,tet)})})),
+            tip(stopLabel,Q.jsx("span",{children:Q.jsx(hQt,{
+                title:"停用 Snell 接入？",
+                description:"将停用「"+machine.name+"」（SID: "+machine.id+"）的 Snell 接入，可能中断该服务器上的 Snell 节点服务。原生协议不受影响，服务器、节点和结算记录均会保留。",
+                variant:"destructive",cancelText:"取消",confirmText:"确认停用",onConfirm:disable,
+                children:icon(stopLabel,clt,{disabled:busy,"data-xse-disable-snell":true,
+                    className:"h-8 w-8 shrink-0 text-destructive hover:text-destructive"})
+            })}))
+        ]
+    })});
 }
 function XseRc2ExistingMachine({machines,refetch}){
     const [open,setOpen]=H.useState(false),[selected,setSelected]=H.useState(""),[options,setOptions]=H.useState(XseRc2DefaultInstallOptions),[busy,setBusy]=H.useState(false),[credential,setCredential]=H.useState(null);
