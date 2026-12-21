@@ -107,6 +107,7 @@ final class NativeProductController
                 'scope_enabled'=>(bool)$row->scope_enabled,'last_snapshot_at'=>(int)$row->last_seen,
                 'snell_runtime_status'=>NativeMachineAdmin::heartbeat((bool)$row->scope_enabled,(int)$row->last_seen),
                 'native_machine_active'=>(bool)$row->native_machine_active,
+                'settlement_fault'=>NativeLedger::fault((int)$row->scope_id,(int)$row->node_id),
                 'runtime'=>NativeRuntimeTelemetry::read((int)$row->scope_id,(int)$row->node_id,(int)$row->product_revision,(int)$row->runtime_generation,
                     (bool)$row->enabled&&!(bool)$row->product_retired_at&&(bool)$row->scope_enabled&&(bool)$row->machine_admission_enabled&&(bool)$row->native_machine_active&&!$capped),
                 'native_machine_id'=>$row->native_machine_id===null?null:(int)$row->native_machine_id,

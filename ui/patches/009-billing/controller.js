@@ -29,7 +29,7 @@
     }
     function clearTraffic(){
         trafficSeq++;trafficNodes=[];resetReview();
-        for(const key of ['totals','trend','day-preview','traffic-rows','audit-rows'])$(key).replaceChildren();
+        for(const key of ['totals','trend','day-preview','traffic-rows','audit-rows','capacity'])$(key).replaceChildren();
         $('report').hidden=true;filters.scope_id.replaceChildren();filters.node_id.replaceChildren();
     }
     function auditLabel(code){
@@ -45,6 +45,16 @@
         if(data.dashboard!==1||!Array.isArray(nodes)||!s||!period)throw Error('统计数据格式无效');
         filters.from.value=period.from;filters.to.value=period.to;
         $('zone').textContent=data.timezone+' · 只读';
+        const capacity=$('capacity');
+        capacity.replaceChildren();
+        for(const c of data.capacity||[]){
+            const tier=({normal:'正常',notice:'提醒',warning:'预警',critical:'紧急',full:'已满'})[c.level]||'未知';
+            row(capacity,[c.name+' #'+c.scope_id,c.hot+' / '+c.limit,(100*c.hot/c.limit).toFixed(2)+'% · '+tier,
+                c.eligible,c.archived,c.latest?stamp(c.latest):'—',c.automatic?'已启用':'未启用']);
+            const cell=capacity.lastElementChild.cells[2];
+            cell.dataset.audit=c.level==='normal'?'balanced':c.level==='notice'?'incomplete':'mismatch';
+        }
+        empty(capacity,7,'暂无容量数据');
         const user=data.filters?.user_id;
         const msg=user?'UID '+user+' · 仅 Snell 流量':'全部用户 · 仅 Snell 流量';
         $('monthly-result').textContent=msg+' · '+period.from+' 至 '+period.to+' · '+nodes.length+' 个节点'+

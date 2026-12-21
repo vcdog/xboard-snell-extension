@@ -224,7 +224,7 @@ async function main(){
                 const status=uid===43?'incomplete':uid===44?'mismatch':'balanced';
                 const stats={raw_upload:123,raw_download:456,weighted_upload:246,weighted_download:912,status,
                     all_protocol_upload:1024,all_protocol_download:1024,pending_reconciliation:0};
-                return json({dashboard:1,period:{from:'2026-12-01',to:'2026-12-07'},filters:{user_id:uid},timezone:'Asia/Shanghai',
+                return json({dashboard:1,capacity:[{scope_id:4,name:'测试服务器',hot:9000,limit:10000,level:'critical',eligible:123,archived:8000,latest:0,automatic:true}],period:{from:'2026-12-01',to:'2026-12-07'},filters:{user_id:uid},timezone:'Asia/Shanghai',
                     summary:stats,nodes:[{...stats,node_id:53,rates:[{rate:'2.00'}],days:[{...stats,date:'2026-12-01',native_upload:123,native_download:456,
                         difference_upload:0,difference_download:0,audit_status:'balanced'}]}]});
             }
@@ -730,6 +730,7 @@ async function main(){
         }
         await monthly.locator('button[type=reset]').click();
         await trafficRow.getByText('一致').waitFor({timeout:6000});
+        await billing.getByText('90.00% · 紧急',{exact:true}).waitFor();
         await billing.locator('summary').click();
         assert.match(await page.locator('#xse-product-audit-rows').innerText(),/2026-12-01.*一致/s);
         console.log('PASS Snell dashboard, scoped user, rate, native daily check');

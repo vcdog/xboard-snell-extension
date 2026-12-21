@@ -29,3 +29,8 @@ check(strpos($report,"array_chunk(\$receiptIds,500)")!==false&&strpos($report,"M
     'receipt payload materialization is bounded and chunked');
 check(strpos($report,"all_protocol_upload")!==false&&strpos($report,"'today'=>date('Y-m-d')")!==false,
     'filtered comparison and today response fields');
+
+require $root.'/NativeLedger.php';
+foreach([0=>'normal',6999=>'normal',7000=>'notice',8499=>'notice',8500=>'warning',8999=>'warning',
+    9000=>'critical',9999=>'critical',10000=>'full'] as $hot=>$level)
+    check(App\SnellExtension\NativeLedger::level($hot)===$level,"capacity threshold $hot");

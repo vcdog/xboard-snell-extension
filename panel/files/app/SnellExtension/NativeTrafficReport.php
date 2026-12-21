@@ -233,6 +233,7 @@ final class NativeTrafficReport
         }
         $result=self::finish($input,$uid,$from,$to,$start,$end,$days,$state,count($receiptIds),count($decisions),
             $receiptTruncated,$decisionTruncated,$nativeTruncated);
+        $result['capacity']=NativeLedger::capacity(array_keys($scopeNodes));
         if($uid!==null){
             $all=DB::table('v2_stat_user')->where('user_id',$uid)->where('record_type','d')
                 ->where('record_at','>=',$start)->where('record_at','<',$end)

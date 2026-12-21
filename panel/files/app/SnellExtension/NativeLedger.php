@@ -26,6 +26,63 @@ final class NativeLedger
         return json_decode($body,true,512,JSON_THROW_ON_ERROR);
     }
 
+    public static function level(int $hot): string {
+        $n=$hot*100;$max=NativeReceipt::MAX_RECEIPTS;
+        return match(true){
+            $n>=100*$max=>'full',$n>=90*$max=>'critical',$n>=85*$max=>'warning',
+            $n>=70*$max=>'notice',default=>'normal',
+        };
+    }
+
+    private static function automatic(): bool {
+        return filter_var(config('snell-extension.native_capacity_archive',true),FILTER_VALIDATE_BOOLEAN);
+    }
+
+    // Called after authenticated Machine inventory commits, including when
+    // all children are stopped. Never make admission depend on cache or maintenance.
+    public static function heartbeat(int $scope,array $nodes,mixed $faults): void {
+        try {
+            $cache=\Illuminate\Support\Facades\Cache::class;
+            $now=time();$values=[];
+            if(is_array($faults)&&count($faults)<=1000)foreach($faults as $fault){
+                $id=$fault['node_id']??null;$code=$fault['reason']??null;
+                if(is_int($id)&&in_array($id,$nodes,true)&&in_array($code,
+                    ['capacity_507','retry','retry_limit','unsafe_checkpoint','settlement_rejected','isolated'],true))
+                    $values[$id]=['reason'=>$code,'observed_at'=>$now];
+            }
+            $cache::put("xse:machine-faults:$scope",$values,75);
+            if(!self::automatic()||!$cache::add("xse:capacity-check:$scope",1,60))return;
+            $hot=DB::table('xse_native_receipts')->where('scope_id',$scope)->where('archived_at',0)->count();
+            if(in_array(self::level($hot),['warning','critical','full'],true))
+                self::archive($scope,$now-86400,200);
+        }catch(\Throwable $e){
+            error_log("Snell capacity maintenance failed scope=$scope");
+        }
+    }
+
+    public static function fault(int $scope,int $node): ?array {
+        try {
+            return \Illuminate\Support\Facades\Cache::get("xse:machine-faults:$scope",[])[$node]??null;
+        }catch(\Throwable $e){return null;}
+    }
+
+    public static function capacity(array $scopes): array {
+        if(!$scopes)return [];
+        $out=[];
+        $stats=DB::table('xse_native_receipts')->whereIn('scope_id',$scopes)->groupBy('scope_id')
+            ->selectRaw('scope_id, COUNT(*) AS total, SUM(CASE WHEN archived_at=0 THEN 1 ELSE 0 END) AS hot,
+                SUM(CASE WHEN archived_at=0 AND received_at<=? THEN 1 ELSE 0 END) AS eligible,
+                MAX(archived_at) AS latest',[time()-86400])->get()->keyBy('scope_id');
+        foreach(DB::table('xse_native_scopes')->whereIn('id',$scopes)->get(['id','name','native_machine_id','last_seen']) as $s){
+            $r=$stats->get($s->id);$hot=(int)($r->hot??0);
+            $out[]=['scope_id'=>(int)$s->id,'name'=>$s->name,'hot'=>$hot,'limit'=>NativeReceipt::MAX_RECEIPTS,
+                'level'=>self::level($hot),'eligible'=>(int)($r->eligible??0),'archived'=>(int)($r->total??0)-$hot,
+                'latest'=>(int)($r->latest??0),'automatic'=>self::automatic()&&$s->native_machine_id>0,
+                'last_seen'=>(int)$s->last_seen];
+        }
+        return $out;
+    }
+
     // Same lock as receipt writers. Keep the original unique identity
     // and digest forever; only move the payload to the archive.
     public static function archive(int $scope,int $cutoff,int $limit=200): int {

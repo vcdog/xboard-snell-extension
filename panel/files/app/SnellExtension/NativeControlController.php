@@ -261,7 +261,8 @@ final class NativeControlController
     }
     public function inventory(Request $r)
     {
-        return DB::transaction(function()use($r){
+        $probe=null;
+        $response=DB::transaction(function()use($r,&$probe){
             $s=self::scope($r,'inventory',120);$lab=NativeShadowTLS::lab($r,$s);$network=NativeNetworkMode::requested($r,$s,$lab);$networkShadow=NativeShadowTLS::networkPolicy($r,$s,$network);
             $nodes=DB::table('xse_native_nodes')->where('scope_id',$s->id)->where('enabled',true)->orderBy('node_id')->pluck('node_id')->map(fn($id)=>(int)$id)->all();
             if(NativeProductMachine::id($s)!==null){
@@ -272,6 +273,7 @@ final class NativeControlController
             }
             $extra=[];
             if($r->input('listener_probe')===1&&NativeProductMachine::id($s)!==null){
+                $probe=[(int)$s->id,$nodes,$r->input('settlement_faults',[])];
                 $extra['retired_listeners']=NativeProductMachine::reconcileListeners($s,$r->input('stopped_listeners',[]));
             }
             // Machine mode polls inventory even before child nodes exist.
@@ -280,6 +282,8 @@ final class NativeControlController
             return self::reply(['scope_id'=>(int)$s->id,'kind'=>$s->kind,'nodes'=>$nodes]+$extra+
                 (NativeProductMachine::id($s)!==null?['native_machine_id'=>NativeProductMachine::id($s)]:[])+($lab!==null?['transport_contract'=>1]:($networkShadow!==null?['transport_contract'=>2]:[]))+($network?['network_contract'=>1]:[]));
         });
+        if($probe!==null)NativeLedger::heartbeat(...$probe);
+        return $response;
     }
     /** Read-only, scope-bound native statistics; no grants, user data or receipt mutation. */
     public function billingSummary(Request $r)

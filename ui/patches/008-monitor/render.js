@@ -7,7 +7,11 @@
                 const sample=n.runtime,age=now-sample?.observed_at;
                 const r=age>=0&&age<sample?.cache_ttl&&sample.cache_ttl<=1800?sample:null,m=r?.metrics;
                 if(r)next=Math.min(next,r.cache_ttl-age);
-                row(body,[n.node_id+' · '+n.name,'V'+n.version+' / '+n.mode,n.state,n.network_mode?(n.network_ready?'就绪':'未就绪'):'不适用',m?.kernel_status===true?'已上报运行':m?.kernel_status===false?'已上报停止':'未知',r?.online_users,r?.connections,stamp(r?.observed_at)]);
+                const fault=n.settlement_fault,elapsed=now-fault?.observed_at;
+                const reason=elapsed>=0&&elapsed<75?({capacity_507:'回执已满，等待重试',retry:'计费重试中',retry_limit:'重试已达上限',
+                    unsafe_checkpoint:'检查点异常',settlement_rejected:'计费上报被拒',isolated:'需人工核查'})[fault.reason]:null;
+                if(reason)next=Math.min(next,75-elapsed);
+                row(body,[n.node_id+' · '+n.name,'V'+n.version+' / '+n.mode,n.state,n.network_mode?(n.network_ready?'就绪':'未就绪'):'不适用',reason?'已隔离 · 监听停止 · '+reason:m?.kernel_status===true?'已上报运行':m?.kernel_status===false?'已上报停止':'未知',reason?'—':r?.online_users,reason?'—':r?.connections,stamp(reason?fault.observed_at:r?.observed_at)]);
                 const q=XseShadowQuality(n,r,now);
                 if(!q)continue;
                 if(!cards.childElementCount){
