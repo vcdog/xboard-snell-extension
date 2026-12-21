@@ -6,6 +6,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(process.argv[2]);
 const origin='https://cloud-test.ijeko.com',admin='/api/v2/xse-ci-admin';
+let buildMode='match';
 const token='Bearer synthetic-ui-admin',now=Math.floor(Date.now()/1000);
 const machines=[{id:14,name:'SG-server-01',notes:'Native fixture',is_active:true,last_seen_at:now,servers_count:3,load_status:{cpu:1,mem:{used:100,total:1000},disk:{used:200,total:1000},net:{in_speed:0,out_speed:0},updated_at:now}}];
 machines.push(
@@ -213,7 +214,7 @@ async function main(){
             if(p===admin+'/server/machine/nodes')return ok(u.searchParams.get('machine_id')==='14'&&associatedMode!=='snell'?[associatedNativeNode]:[]);
             if(p===admin+'/server/group/fetch')return ok([{id:3,name:'UAT'}]);
             if(p===admin+'/snell/product/machine/status'&&associatedMode==='error')return route.fulfill({status:503,json:{}});
-            if(p===admin+'/snell/product/machine/status')return json({...state,snell_load:catalog[0].snell_load,nodes:(associatedMode==='native'?[]:associatedMode?[associatedFixture]:nodes).filter(n=>n.scope_id===3&&n.state!=='retired').map(n=>({id:n.node_id,name:n.name,type:'snell',host:n.host,port:n.port,version:n.version,obfs:n.obfs||'',shadowtls:n.shadowtls||{enabled:false},activated:n.state==='enabled',state:n.state,revision:n.revision,runtime:n.runtime}))});
+            if(p===admin+'/snell/product/machine/status')return json({...state,build_versions:{actual:buildMode==='unknown'?null:{tag:'m6.9-uat-r5-rc3',node:'a'.repeat(40),core:'b'.repeat(40)},observed_at:now,comparison:{status:buildMode,fields:buildMode==='different'?['node']:[]}},snell_load:catalog[0].snell_load,nodes:(associatedMode==='native'?[]:associatedMode?[associatedFixture]:nodes).filter(n=>n.scope_id===3&&n.state!=='retired').map(n=>({id:n.node_id,name:n.name,type:'snell',host:n.host,port:n.port,version:n.version,obfs:n.obfs||'',shadowtls:n.shadowtls||{enabled:false},activated:n.state==='enabled',state:n.state,revision:n.revision,runtime:n.runtime}))});
             if(p===admin+'/snell/product/machine/catalog')return json({items:catalog,next_after:null});
             if(p===admin+'/snell/product/machine/history')return json({machine_id:14,range_hours:Number(u.searchParams.get('range_hours')),samples:[{...catalog[0].snell_load,recorded_at:now}]});
             if(p===admin+'/snell/native/monthly'){
@@ -741,6 +742,17 @@ async function main(){
         await page.locator('#xse-product-maintenance [name="machine_id"]').selectOption('14');
         await page.locator('#xse-product-maintenance button[type=submit]').click();
         await page.locator('#xse-product-maintenance-result').getByText('无待处理维护').waitFor();
+        const versionResult=page.locator('#xse-product-maintenance-result');
+        await versionResult.getByText('与批准安装版本一致',{exact:true}).waitFor();
+        buildMode='different';
+        await page.locator('#xse-product-maintenance button[type=submit]').click();
+        await versionResult.getByText('与批准版本不同 · Node SHA',{exact:true}).waitFor();
+        buildMode='unknown';
+        await page.locator('#xse-product-maintenance button[type=submit]').click();
+        await versionResult.getByText('未知 · 等待节点上报',{exact:true}).waitFor();
+        buildMode='match';
+        console.log('PASS approved versus actual build match, field difference and missing report');
+
         await page.locator('a[href="#/server/machine"]').click();
         await page.locator('#xse-product-dialog').waitFor({state:'hidden'});
         assert.equal(await page.locator('body > #xse-product-dialog').count(),1,'retained extension shell must survive route unmount');

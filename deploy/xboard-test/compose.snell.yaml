@@ -1,16 +1,16 @@
-# R5 RC1 only. Merge with the existing xboard_test Compose project after
+# R5 RC3 test candidate only. Merge with the existing xboard_test Compose project after
 # verifying its schema/account, Redis volume, backups and native service.
 # Never use this override in production. No database/Redis/volume/port changes.
 services:
   xboard:
-    image: local/xboard-test-snell-uat:m6.9-uat-r5-rc1
+    image: local/xboard-test-snell-uat:m6.9-uat-r5-rc3
     pull_policy: never
     environment:
       APP_DEBUG: "false"
       XSE_PRODUCT_ADMIN_ORIGIN: "https://cloud-test.ijeko.com"
-      XSE_PRODUCT_CANDIDATE_TAG: "m6.9-uat-r5-rc1"
-      XSE_PRODUCT_CANDIDATE_NODE: "a474cfbcdd7fd87aecbd96eedbe9322fc56b6dd5"
-      XSE_PRODUCT_CANDIDATE_CORE: "2195fa289c26ed3c6fd2fe9a6a7a600aeca3b9c0"
+      XSE_PRODUCT_CANDIDATE_TAG: "m6.9-uat-r5-rc3"
+      XSE_PRODUCT_CANDIDATE_NODE: "e2540d6ee715d4ff1c62c5bca05a5dfe6719eff0"
+      XSE_PRODUCT_CANDIDATE_CORE: "c912a5b0f1ec67ac455d1b4e7bd766c0b18a02b8"
       XSE_BILLING_MODE: native_compatible
       XSE_NATIVE_PREVIEW: "true"
       XSE_NATIVE_PRODUCT_ADMIN: "true"

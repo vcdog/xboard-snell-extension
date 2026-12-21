@@ -27,7 +27,14 @@
         };
         const seconds=v=>Number.isInteger(v)&&v>0?v+' 秒':'未知';
         const lastHttps=communication.https_last_seen_at??d.snell_last_seen_at;
-        return [['xboard-node 心跳',nativeStatus],['最近原生心跳',stamp(d.native_last_seen_at)],
+        const versions=d.build_versions,actual=versions?.actual;
+        const labels={tag:'Tag',node:'Node SHA',core:'Core SHA'};
+        const difference=versions?.comparison;
+        const result=difference?.status==='match'?'与批准安装版本一致':difference?.status==='different'?
+            '与批准版本不同 · '+difference.fields.map(k=>labels[k]||k).join('、'):
+            difference?.status==='unconfigured'?'批准安装版本未配置':'未知 · 等待节点上报';
+        return [[ '运行版本核对',result],['实际运行 Tag',actual?.tag||'未知'],['实际 Node SHA',actual?.node||'未知'],
+            ['实际 Core SHA',actual?.core||'未知'],['运行版本采样时间',stamp(versions?.observed_at)],['xboard-node 心跳',nativeStatus],['最近原生心跳',stamp(d.native_last_seen_at)],
             ...(nativeLoad!==undefined?[['原生主机负载 · xboard-node',nativeLoad?'CPU '+nativeLoad.cpu+'% · '+stamp(nativeLoad.updated_at):'暂无采样']]:[]),
             ['xboard-node 进程采样',native==null?'未知':native.processes>0?'已观察到 '+native.processes+' 个进程':'未观察到进程'],
             ['xboard-node CPU / RSS',cpu(native?.cpu_basis_points)+' / '+rss(native?.rss_bytes)],

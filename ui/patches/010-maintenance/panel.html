@@ -1,5 +1,6 @@
 <section data-xse-panel="maintenance" hidden>
-    <h3>扩展配置及维护</h3><p>批准的安装包版本，不代表远端已安装版本。此批次仅查询维护状态，不轮换凭证或强制清算。</p>
+    <h3>扩展配置及维护</h3><p>批准安装版本用于生成安装命令。选择服务器查询节点上报的实际运行版本及差异，查询不会执行升级。</p>
+    <h4>批准安装版本</h4>
     <dl id="xse-product-candidate" class="xse2-definition"></dl>
     <form id="xse-product-maintenance" class="xse-form"><label>原生服务器<select name="machine_id" required></select></label><button type="submit">查询维护状态</button></form>
     <div id="xse-product-maintenance-result" aria-live="polite"></div>

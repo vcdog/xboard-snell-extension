@@ -328,6 +328,7 @@ final class NativeMachineAdmin
                 (int)$scope->last_seen===0&&!DB::table('xse_native_nodes')->where('scope_id',$scope->id)->exists();
             $op=$scope?NativeMaintenance::pending((int)$scope->id):null;
             $result['maintenance']=$op?NativeMaintenance::view($op):null;
+            $result['build_versions']=NativeBuildVersion::view($scope?(int)$scope->id:null);
             $result['credential_storage_ready']=$scope&&property_exists($scope,'machine_token_enc');
             $result['credential_available']=$result['admission_available']&&!$op&&isset($scope->machine_token_enc);
             if($op)$result['bootstrap_rotation_available']=false;

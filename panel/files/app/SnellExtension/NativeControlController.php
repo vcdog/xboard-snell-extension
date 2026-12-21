@@ -273,7 +273,7 @@ final class NativeControlController
             }
             $extra=[];
             if($r->input('listener_probe')===1&&NativeProductMachine::id($s)!==null){
-                $probe=[(int)$s->id,$nodes,$r->input('settlement_faults',[])];
+                $probe=[(int)$s->id,$nodes,$r->input('settlement_faults',[]),$r->input('runtime_build')];
                 $extra['retired_listeners']=NativeProductMachine::reconcileListeners($s,$r->input('stopped_listeners',[]));
             }
             // Machine mode polls inventory even before child nodes exist.
@@ -282,7 +282,10 @@ final class NativeControlController
             return self::reply(['scope_id'=>(int)$s->id,'kind'=>$s->kind,'nodes'=>$nodes]+$extra+
                 (NativeProductMachine::id($s)!==null?['native_machine_id'=>NativeProductMachine::id($s)]:[])+($lab!==null?['transport_contract'=>1]:($networkShadow!==null?['transport_contract'=>2]:[]))+($network?['network_contract'=>1]:[]));
         });
-        if($probe!==null)NativeLedger::heartbeat(...$probe);
+        if($probe!==null){
+            NativeLedger::heartbeat($probe[0],$probe[1],$probe[2]);
+            NativeBuildVersion::observe($probe[0],$probe[3]);
+        }
         return $response;
     }
     /** Read-only, scope-bound native statistics; no grants, user data or receipt mutation. */
