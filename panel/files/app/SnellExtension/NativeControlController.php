@@ -696,6 +696,20 @@ final class NativeControlController
     public function monthly(Request $r)
     {
         self::gate();
+        if((string)$r->query('dashboard')==='1'){
+            $v=$r->validate(['dashboard'=>'required|integer|in:1',
+                'from'=>['sometimes','required','date_format:Y-m-d','regex:/^20[0-9]{2}-(0[1-9]|1[0-2])-([0-2][0-9]|3[01])$/D'],
+                'to'=>['sometimes','required','date_format:Y-m-d','regex:/^20[0-9]{2}-(0[1-9]|1[0-2])-([0-2][0-9]|3[01])$/D'],
+                'scope_id'=>'sometimes|required|integer|min:1','node_id'=>'sometimes|required|integer|min:1',
+                'uid'=>'sometimes|required|integer|min:1']);
+            $header=$r->header('X-Snell-User-Email');
+            abort_if(is_array($header)||(is_string($header)&&strlen($header)>768),422,'Invalid user email');
+            if(is_string($header)&&$header!=='')$v['email']=rawurldecode($header);
+            $v['from']=$v['from']??date('Y-m-01');$v['to']=$v['to']??date('Y-m-d');
+            try{return DB::transaction(fn()=>self::reply(NativeTrafficReport::inspect($v)),1);}
+            catch(\InvalidArgumentException $e){abort(422,$e->getMessage());}
+            catch(\DomainException $e){abort(409,'Traffic evidence unavailable');}
+        }
         $v=$r->validate(['kind'=>'required|in:user,server','id'=>'required|integer|min:1','month'=>'required|date_format:Y-m']);
         return self::reply(NativeBilling::monthly($v['kind'],(int)$v['id'],strtotime($v['month'].'-01')));
     }

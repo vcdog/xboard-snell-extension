@@ -8,6 +8,7 @@ test:
 	php panel/tests/subscription_labels_test.php
 	php panel/tests/r5_subscription_test.php
 	php panel/tests/node_traffic_period_test.php
+	php panel/tests/traffic_report_test.php
 	php panel/tests/watch_presence_test.php
 	php panel/tests/watch_settings_test.php
 	php panel/tests/shadowtls_quality_test.php

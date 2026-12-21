@@ -1,5 +1,5 @@
     function clearReadOnly(){
-        clearTimeout(monitorExpiry);
+        clearTimeout(monitorExpiry);clearTraffic();
         for(const k of ['quality','monitor-rows','pending-rows','candidate','maintenance-result'])$(k).replaceChildren();
         for(const k of ['monthly-result','pending-result','context-note'])$(k).textContent='';
         for(const k of ['monthly','pending','maintenance'])$(k).reset();

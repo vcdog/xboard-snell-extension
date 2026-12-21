@@ -1,14 +1,30 @@
 <section data-xse-panel="billing" hidden>
-    <h3>流量统计与账单对账</h3>
-    <p>只读原生日账本：节点维度为 Snell，用户维度包含原生全协议。</p>
-    <form id="xse-product-monthly" class="xse-form">
-        <label>维度<select name="kind"><option value="server">Snell 节点</option><option value="user">原生用户（全协议）</option></select></label>
-        <label>资源 ID<input name="id" type="number" min="1" required></label>
-        <label>月份（面板时区）<input name="month" type="month" required></label>
-        <button type="submit">查询日账本</button>
-    </form><p id="xse-product-monthly-result" role="status"></p>
-    <h3>待人工对账</h3><p>最多返回 100 条。没有待审核记录不代表全量账本已平衡。</p>
-    <form id="xse-product-pending" class="xse-form"><label>Scope<select name="scope_id" required></select></label><button type="submit">查询</button></form>
+    <div class="xbt-heading"><h3>Snell 流量概览</h3><span id="xse-product-zone">面板时区 · 只读</span></div>
+    <form id="xse-product-monthly" class="xbt-filters">
+        <label>服务器<select name="scope_id"></select></label>
+        <label>Snell 节点<select name="node_id"></select></label>
+        <label>用户<input name="account" type="search" placeholder="UID 或完整邮箱" autocomplete="off" maxlength="254"></label>
+        <label>开始日期<input name="from" type="date"></label>
+        <label>结束日期<input name="to" type="date"></label>
+        <button type="submit">查询</button><button type="reset">重置</button>
+    </form>
+    <p id="xse-product-monthly-result" role="status"></p>
+    <div id="xse-product-report" hidden>
+        <div id="xse-product-totals" class="xbt-totals"></div>
+        <div class="xbt-heading"><h3>每日流量</h3><span><b class="xbt-key">实际流量</b>　<b class="xbt-key">计费流量</b>　按入账日期统计</span></div>
+        <div id="xse-product-trend" class="xbt-trend"></div><p id="xse-product-day-preview" role="status"></p>
+        <div class="xbt-heading"><h3>节点明细</h3><span>实际流量按上传与下载合计，计费流量按入账倍率折算</span></div>
+        <div class="xse-table-wrap"><table><thead><tr><th>节点</th><th>上传</th><th>下载</th><th>实际流量</th><th>计费流量</th><th>入账倍率</th><th>待审核</th><th>账本核查</th></tr></thead><tbody id="xse-product-traffic-rows"></tbody></table></div>
+        <details><summary>每日账本核查明细</summary>
+            <p>按节点逐日比对回执与历史补记合计和原生日账本。用户筛选只统计 Snell，顶部核查结果仍按节点全部用户计算。差额为日账本减去核验金额。</p>
+            <div class="xse-table-wrap"><table><thead><tr><th>日期</th><th>节点</th><th>实际流量</th><th>计费流量</th><th>节点日账本</th><th>上传差额</th><th>下载差额</th><th>核查结果</th></tr></thead><tbody id="xse-product-audit-rows"></tbody></table></div>
+        </details>
+    </div>
+    <div class="xbt-heading"><h3>计费异常与待审核</h3><span>独立查询服务器全部待审核报告，不受日期和用户筛选影响</span></div>
+    <form id="xse-product-pending" class="xbt-filters">
+        <label>所属服务器<select name="scope_id" required></select></label><button type="submit">查询待审核</button>
+    </form>
     <p id="xse-product-pending-result" role="status"></p>
-    <div class="xse-table-wrap"><table><thead><tr><th>节点</th><th>报告 ID</th><th>原因</th><th>状态</th><th>时间</th></tr></thead><tbody id="xse-product-pending-rows"></tbody></table></div>
+    <div class="xse-table-wrap"><table><thead><tr><th>节点</th><th>上报编号</th><th>原因</th><th>状态</th><th>时间</th></tr></thead><tbody id="xse-product-pending-rows"></tbody></table></div>
+    <button type="button" id="xse-product-more-reviews" hidden>加载更多</button>
 </section>

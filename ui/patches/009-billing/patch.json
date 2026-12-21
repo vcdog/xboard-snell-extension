@@ -10,13 +10,19 @@
       "target": "public/snell-extension/product.js",
       "label": "request signature",
       "anchor": "async function request(path,data){",
-      "replace": "async function request(path,data,kind=\"product\"){"
+      "replace": "async function request(path,data,kind=\"product\",email=\"\"){"
     },
     {
       "target": "public/snell-extension/product.js",
       "label": "readonly allowlist",
       "anchor": "const response=await fetch(xseProductBase(dialog.dataset.apiBase)+path,{",
       "replace": "const base=xseProductBase(dialog.dataset.apiBase);\n        if(kind!=='product'&&(kind!=='native'||data!==undefined||!/^\\/(monthly|reconciliation\\/pending)\\?/.test(path)))throw Error('无效只读接口');\n        const response=await fetch((kind==='native'?base.replace(/\\/product$/,'/native'):base)+path,{"
+    },
+    {
+      "target": "public/snell-extension/product.js",
+      "label": "Private exact user lookup for read-only billing",
+      "anchor": "headers:{Authorization:token,Accept:'application/json','Content-Type':'application/json'},",
+      "replace": "headers:{Authorization:token,Accept:'application/json','Content-Type':'application/json',\n                ...(kind==='native'&&path.startsWith('/monthly?dashboard=1&')&&email?{'X-Snell-User-Email':encodeURIComponent(email)}:{})},"
     }
   ]
 }

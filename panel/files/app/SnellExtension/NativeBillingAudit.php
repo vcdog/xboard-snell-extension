@@ -14,6 +14,13 @@ final class NativeBillingAudit
     private const MAX_BYTES=33554432;
     private int $records=0;
     private int $bytes=0;
+    private int $maxRecords;
+    private int $maxBytes;
+
+    public function __construct(int $maxRecords=self::MAX_RECORDS,int $maxBytes=self::MAX_BYTES) {
+        if($maxRecords<1||$maxBytes<1)throw new \InvalidArgumentException('Invalid billing audit budget');
+        $this->maxRecords=$maxRecords;$this->maxBytes=$maxBytes;
+    }
 
     private static function require(bool $ok): void {
         if(!$ok)throw new \DomainException('Invalid or missing billing evidence');
@@ -35,7 +42,7 @@ final class NativeBillingAudit
     private function chargeBudget(string $body=''): void {
         $this->records++;
         $this->bytes+=strlen($body);
-        if($this->records>self::MAX_RECORDS||$this->bytes>self::MAX_BYTES)
+        if($this->records>$this->maxRecords||$this->bytes>$this->maxBytes)
             throw new \OverflowException('Billing audit scan budget exhausted');
     }
     private function scan($q): \Generator {
@@ -49,15 +56,19 @@ final class NativeBillingAudit
     private static function receipt(int $scope,string $id): ?object {
         return DB::table('xse_native_receipts')->where('scope_id',$scope)->where('report_id',$id)->first();
     }
-    private function evidence(object $r): array {
+    private function evidence(object $r,?array $grantCache=null,?array $archivePayloads=null): array {
         $scope=self::number($r->scope_id);$node=self::number($r->node_id);
         self::require($scope>0&&$node>0&&self::number($r->received_at)>0&&
             preg_match('/^[a-f0-9]{32}$/D',$r->report_id)===1&&preg_match('/^[a-f0-9]{64}$/D',$r->digest)===1);
         $archived=self::number($r->archived_at);$payload=$r->payload;
         if($archived>0){
-            $a=DB::table('xse_native_receipt_archive')->where('receipt_id',$r->id)->first();
-            self::require($a!==null&&$payload===''&&self::number($a->archived_at)===$archived);
-            $payload=$a->payload;
+            if($archivePayloads===null){
+                $a=DB::table('xse_native_receipt_archive')->where('receipt_id',$r->id)->first();
+                self::require($a!==null&&self::number($a->archived_at)===$archived);$payload=$a->payload;
+            }else{
+                self::require(isset($archivePayloads[(int)$r->id]));$payload=$archivePayloads[(int)$r->id];
+            }
+            self::require($r->payload==='');
         }
         self::require(is_string($payload)&&hash_equals($r->digest,hash('sha256',$payload)));
         $this->chargeBudget($payload);
@@ -101,13 +112,18 @@ final class NativeBillingAudit
         $paid=($charged||$isolated)?array_diff_key($byUser,array_fill_keys($isolated,true)):[];
         $policyByGrant=[];
         if($paid){
-            foreach(array_chunk(array_column($paid,'grant_id'),200) as $ids){
-                foreach(DB::table('xse_native_billing_grants')->where('scope_id',$scope)->where('node_id',$node)
-                    ->whereIn('grant_id',$ids)->get(['grant_id','user_id','settlement_policy_hash']) as $g)
-                    $policyByGrant[$g->grant_id]=$g;
+            if($grantCache!==null){
+                foreach($paid as $row)if(isset($grantCache[$row['grant_id']]))$policyByGrant[$row['grant_id']]=$grantCache[$row['grant_id']];
+            }else{
+                foreach(array_chunk(array_column($paid,'grant_id'),200) as $ids){
+                    foreach(DB::table('xse_native_billing_grants')->where('scope_id',$scope)->where('node_id',$node)
+                        ->whereIn('grant_id',$ids)->get(['grant_id','scope_id','node_id','user_id','rate_units','settlement_policy_hash']) as $g)
+                        $policyByGrant[$g->grant_id]=$g;
+                }
             }
         }
         $effects=NativeLedger::effects($r);
+        $traffic=[];
         if($effects!==null){
             $this->chargeBudget((string)$r->settlement_effects);
             self::require($kind!=='observational'&&is_array($effects['rows']??null)&&array_is_list($effects['rows'])&&
@@ -122,37 +138,68 @@ final class NativeBillingAudit
                 $uid=$e['user_id']??null;
                 self::require(is_int($uid)&&isset($remaining[$uid])&&($e['grant_id']??null)===$remaining[$uid]['grant_id']);
                 $g=$policyByGrant[$e['grant_id']]??null;
-                self::require($g!==null&&(int)$g->user_id===$uid&&$g->settlement_policy_hash===$effects['policy_hash']);
+                self::require($g!==null&&(int)$g->scope_id===$scope&&(int)$g->node_id===$node&&
+                    (int)$g->user_id===$uid&&$g->settlement_policy_hash===$effects['policy_hash']);
                 $up=self::delta($e['upload']??null);$down=self::delta($e['download']??null);
-                foreach([['up',$up,'weighted_upload'],['down',$down,'weighted_download']] as [$side,$v,$weighted]){
+                $weighted=[];
+                foreach([['up',$up,'weighted_upload'],['down',$down,'weighted_download']] as [$side,$v,$name]){
                     $before=$e[$side.'_remainder_before']??null;$after=$e[$side.'_remainder_after']??null;
-                    self::require(is_int($before)&&is_int($after)&&is_int($e[$weighted]??null)&&
-                        NativeBilling::weighted($v,$effective,$before)===[$e[$weighted],$after]);
+                    self::require(is_int($before)&&is_int($after)&&is_int($e[$name]??null)&&
+                        NativeBilling::weighted($v,$effective,$before)===[$e[$name],$after]);
+                    $weighted[$name]=$e[$name];
                 }
+                $traffic[$uid]=['user_id'=>$uid,'raw_upload'=>$up,'raw_download'=>$down,
+                    'weighted_upload'=>$weighted['weighted_upload'],'weighted_download'=>$weighted['weighted_download'],
+                    'rate_units'=>$effective,'weighted_known'=>true,'source'=>'effects'];
                 $u=self::add($u,$up);$d=self::add($d,$down);unset($remaining[$uid]);
             }
         }else{
             $u=0;$d=0;
             foreach($paid as $uid=>$row){
                 $g=$policyByGrant[$row['grant_id']]??null;
-                self::require($g!==null&&(int)$g->user_id===$uid&&$g->settlement_policy_hash===null);
+                self::require($g!==null&&(int)$g->scope_id===$scope&&(int)$g->node_id===$node&&
+                    (int)$g->user_id===$uid&&$g->settlement_policy_hash===null);
+                $units=self::number($g->rate_units);self::require($units>=1&&$units<=10000);
+                $exact=$units%100===0;
+                $traffic[$uid]=['user_id'=>$uid,'raw_upload'=>$row['upload'],'raw_download'=>$row['download'],
+                    'weighted_upload'=>$exact?NativeBilling::weighted($row['upload'],$units,0)[0]:null,
+                    'weighted_download'=>$exact?NativeBilling::weighted($row['download'],$units,0)[0]:null,
+                    'rate_units'=>$units,'weighted_known'=>$exact,'source'=>'legacy'];
                 $u=self::add($u,$row['upload']);$d=self::add($d,$row['download']);
             }
         }
-        return ['kind'=>$kind,'upload'=>$u,'download'=>$d,'isolated'=>$isolated,'rows'=>$byUser,'archived'=>$archived>0];
+        return ['kind'=>$kind,'upload'=>$u,'download'=>$d,'isolated'=>$isolated,'rows'=>$byUser,
+            'traffic_rows'=>$traffic,'archived'=>$archived>0];
     }
 
-    private function review(object $v): array {
-        $r=self::receipt((int)$v->scope_id,$v->report_id);
+    /** Reporting callers prefetch immutable archive/grant rows to avoid receipt N+1 reads. */
+    public function reportingReceipt(object $receipt,array $grantCache,array $archivePayloads): array {
+        return $this->evidence($receipt,$grantCache,$archivePayloads);
+    }
+
+    /** Reuse the full historical evidence verifier, then expose only posted traffic fields. */
+    public function reportingReview(object $decision,array $receiptCache,array $grantCache,array $archivePayloads): array {
+        [$rawUp,$rawDown,$waived]=$this->review($decision,$receiptCache,$grantCache,$archivePayloads);
+        return ['user_id'=>self::number($decision->user_id),'raw_upload'=>$rawUp,'raw_download'=>$rawDown,
+            'weighted_upload'=>$waived?0:self::number($decision->weighted_upload),
+            'weighted_download'=>$waived?0:self::number($decision->weighted_download),
+            'rate_units'=>self::number($decision->rate_units),'weighted_known'=>true,'waived'=>$waived,
+            'source'=>'historical'];
+    }
+
+    private function review(object $v,?array $receiptCache=null,?array $grantCache=null,?array $archivePayloads=null): array {
+        $key=(int)$v->scope_id.':'.$v->report_id;
+        $r=$receiptCache===null?self::receipt((int)$v->scope_id,$v->report_id):($receiptCache[$key]??null);
         self::require($r!==null&&(int)$r->node_id===(int)$v->node_id&&hash_equals($r->digest,$v->digest));
-        $e=$this->evidence($r);$uid=self::number($v->user_id);
+        $e=$this->evidence($r,$grantCache,$archivePayloads);$uid=self::number($v->user_id);
         self::require(in_array($uid,$e['isolated'],true));
         $row=$e['rows'][$uid];
         self::require($row['grant_id']===$v->grant_id&&$row['upload']===self::number($v->raw_upload)&&
             $row['download']===self::number($v->raw_download)&&self::number($v->operator_id)>0&&self::number($v->decided_at)>0);
-        $g=DB::table('xse_native_billing_grants')->where('scope_id',$v->scope_id)->where('node_id',$v->node_id)
-            ->where('grant_id',$v->grant_id)->where('user_id',$uid)->first();
-        self::require($g!==null);
+        $g=$grantCache===null?DB::table('xse_native_billing_grants')->where('scope_id',$v->scope_id)->where('node_id',$v->node_id)
+            ->where('grant_id',$v->grant_id)->where('user_id',$uid)->first():($grantCache[$v->grant_id]??null);
+        self::require($g!==null&&(int)$g->scope_id===(int)$v->scope_id&&(int)$g->node_id===(int)$v->node_id&&
+            (int)$g->user_id===$uid);
         if($v->action==='waive'){
             self::require($v->record_day===null&&self::number($v->weighted_upload)===0&&self::number($v->weighted_download)===0&&
                 $v->review_effects===null&&$v->review_effects_digest===null);

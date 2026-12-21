@@ -216,7 +216,18 @@ async function main(){
             if(p===admin+'/snell/product/machine/status')return json({...state,snell_load:catalog[0].snell_load,nodes:(associatedMode==='native'?[]:associatedMode?[associatedFixture]:nodes).filter(n=>n.scope_id===3&&n.state!=='retired').map(n=>({id:n.node_id,name:n.name,type:'snell',host:n.host,port:n.port,version:n.version,obfs:n.obfs||'',shadowtls:n.shadowtls||{enabled:false},activated:n.state==='enabled',state:n.state,revision:n.revision,runtime:n.runtime}))});
             if(p===admin+'/snell/product/machine/catalog')return json({items:catalog,next_after:null});
             if(p===admin+'/snell/product/machine/history')return json({machine_id:14,range_hours:Number(u.searchParams.get('range_hours')),samples:[{...catalog[0].snell_load,recorded_at:now}]});
-            if(p===admin+'/snell/native/monthly')return json({upload:123,download:456});
+            if(p===admin+'/snell/native/monthly'){
+                assert.equal(req.method(),'GET');
+                assert.equal(u.searchParams.get('dashboard'),'1');
+                assert.ok(!u.search.includes('fixture.test'));
+                const uid=req.headers()['x-snell-user-email']==='demo%40fixture.test'?42:Number(u.searchParams.get('uid'))||null;
+                const status=uid===43?'incomplete':uid===44?'mismatch':'balanced';
+                const stats={raw_upload:123,raw_download:456,weighted_upload:246,weighted_download:912,status,
+                    all_protocol_upload:1024,all_protocol_download:1024,pending_reconciliation:0};
+                return json({dashboard:1,period:{from:'2026-12-01',to:'2026-12-07'},filters:{user_id:uid},timezone:'Asia/Shanghai',
+                    summary:stats,nodes:[{...stats,node_id:53,rates:[{rate:'2.00'}],days:[{...stats,date:'2026-12-01',native_upload:123,native_download:456,
+                        difference_upload:0,difference_download:0,audit_status:'balanced'}]}]});
+            }
             if(p===admin+'/snell/native/reconciliation/pending')return json([]);
             if(p===admin+'/server/machine/fetch')return ok(machines);
             if(p===admin+'/server/machine/installCommand')return ok({command:'synthetic native install'});
@@ -379,6 +390,7 @@ async function main(){
         await page.setViewportSize({width:390,height:844});
         await snellRow.waitFor({state:'hidden',timeout:5000});
         await checkActions();
+        await actions.scrollIntoViewIfNeeded();
         const identityBox=await serverHost.getByText('Native fixture',{exact:true}).boundingBox();
         const actionBox=await actions.boundingBox();
         assert.ok(identityBox && actionBox && actionBox.y>=identityBox.y+identityBox.height &&
@@ -700,10 +712,27 @@ async function main(){
         await refreshQuality();
         await quality.locator('article').waitFor({state:'detached'});
         await page.locator('[data-xse-tab="billing"]').click();
-        await page.locator('#xse-product-monthly [name="id"]').fill('53');
-        await page.locator('#xse-product-monthly [name="month"]').fill('2026-12');
-        await page.locator('#xse-product-monthly button[type=submit]').click();
-        await page.locator('#xse-product-monthly-result').getByText(/上传 123 字节/).waitFor();
+        const billing=page.locator('#xse2-panel-billing'),monthly=page.locator('#xse-product-monthly');
+        await billing.getByText('579 B',{exact:true}).first().waitFor({timeout:6000});
+        await monthly.locator('[name="node_id"]').selectOption('53');
+        await monthly.locator('[name="account"]').fill('demo@fixture.test');
+        await monthly.locator('button[type=submit]').click();
+        await page.locator('#xse-product-monthly-result').getByText(/UID 42/).waitFor({timeout:6000});
+        const trafficRow=page.locator('#xse-product-traffic-rows');
+        assert.match(await trafficRow.innerText(),/sg-snell-renamed #53.*123 B.*456 B.*1\.13 KB.*2\.00×.*仅统计/s);
+        assert.ok(calls.some(c=>c.query.includes('node_id=53')&&c.query.includes('dashboard=1')));
+        assert.match(await page.locator('#xse-product-monthly-result').innerText(),/全协议.*2 KB/);
+        for(const [uid,label] of [['43','证据不足'],['44','有差异']]){
+            await monthly.locator('[name="account"]').fill(uid);
+            await monthly.locator('button[type=submit]').click();
+            await page.locator('#xse-product-totals').getByText(label,{exact:true}).waitFor({timeout:6000});
+            if(uid==='43')assert.ok(!(await trafficRow.innerText()).includes('579 B'));
+        }
+        await monthly.locator('button[type=reset]').click();
+        await trafficRow.getByText('一致').waitFor({timeout:6000});
+        await billing.locator('summary').click();
+        assert.match(await page.locator('#xse-product-audit-rows').innerText(),/2026-12-01.*一致/s);
+        console.log('PASS Snell dashboard, scoped user, rate, native daily check');
         await page.locator('#xse-product-pending [name="scope_id"]').selectOption('3');
         await page.locator('#xse-product-pending button[type=submit]').click();
         await page.locator('#xse-product-pending-rows').getByText('此查询未返回待审核记录').waitFor();
