@@ -89,13 +89,21 @@ function XseRc2ServerActions({machine,refetch,detail,navigate}){
             tip("Snell 节点",icon("Snell 节点",ilt,{onClick:()=>navigate("/server/snell?tab=nodes&machine="+machine.id)})),
             tip(editLabel,Q.jsx("span",{children:Q.jsx(n3t,{type:"edit",defaultValues:machine,refetch,
                 dialogTrigger:icon(editLabel,tet)})})),
-            tip(stopLabel,Q.jsx("span",{children:Q.jsx(hQt,{
-                title:"停用 Snell 接入？",
-                description:"将停用「"+machine.name+"」（SID: "+machine.id+"）的 Snell 接入，可能中断该服务器上的 Snell 节点服务。原生协议不受影响，服务器、节点和结算记录均会保留。",
-                variant:"destructive",cancelText:"取消",confirmText:"确认停用",onConfirm:disable,
-                children:icon(stopLabel,clt,{disabled:busy,"data-xse-disable-snell":true,
-                    className:"h-8 w-8 shrink-0 text-destructive hover:text-destructive"})
-            })}))
+            // The native responsive footer supplies its own buttons on mobile.
+            tip(stopLabel,Q.jsx("span",{children:Q.jsxs(iQt,{children:[
+                Q.jsx(rQt,{asChild:true,children:icon(stopLabel,clt,{disabled:busy,"data-xse-disable-snell":true,
+                    className:"h-8 w-8 shrink-0 text-destructive hover:text-destructive"})}),
+                Q.jsxs(sQt,{className:"sm:max-w-[425px]",children:[
+                    Q.jsxs(oQt,{children:[
+                        Q.jsx(lQt,{children:"停用 Snell 接入？"}),
+                        Q.jsx(cQt,{children:"将停用「"+machine.name+"」（SID: "+machine.id+"）的 Snell 接入，可能中断该服务器上的 Snell 节点服务。原生协议不受影响，服务器、节点和结算记录均会保留。"})
+                    ]}),
+                    Q.jsxs(aQt,{children:[
+                        Q.jsx(uQt,{children:"取消"}),
+                        Q.jsx(dQt,{className:ytt({variant:"destructive"}),onClick:disable,children:"确认停用"})
+                    ]})
+                ]})
+            ]})}))
         ]
     })});
 }

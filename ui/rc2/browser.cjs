@@ -383,6 +383,11 @@ async function main(){
         const actionBox=await actions.boundingBox();
         assert.ok(identityBox && actionBox && actionBox.y>=identityBox.y+identityBox.height &&
             actionBox.x>=0 && actionBox.x+actionBox.width<=390,'mobile actions must fit below the machine identity');
+        await power.click();
+        await page.getByRole('button',{name:'确认停用',exact:true}).waitFor({timeout:5000});
+        await page.getByRole('button',{name:'取消',exact:true}).click();
+        await page.getByRole('button',{name:'确认停用',exact:true}).waitFor({state:'hidden',timeout:5000});
+        assert.equal(writes.length,beforeIcons,'mobile cancel must not change a server');
         await page.setViewportSize({width:1440,height:1000});
         await snellRow.waitFor({state:'visible',timeout:5000});
         await checkActions();
