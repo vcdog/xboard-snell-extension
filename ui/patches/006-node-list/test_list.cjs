@@ -3,6 +3,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const nativeList=fs.readFileSync(path.join(__dirname,'native-list.js'),'utf8');
 const context=vm.createContext({});
+vm.runInContext(fs.readFileSync(path.join(__dirname,'../008-monitor/quality.js'),'utf8'),context);
 vm.runInContext(nativeList,context);
 test('deployment status uses only the bound Snell heartbeat, including missing and disabled states',()=>{
     const status=context.XseRc2DeploymentStatus;

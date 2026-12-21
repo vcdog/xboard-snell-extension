@@ -143,6 +143,21 @@ class ServerService {
     }
 }
 ''',
+'app/Http/Controllers/V2/Server/MachineController.php':'''<?php
+class MachineController {
+    function nodes($machine) {
+        $nodes = ServerService::getMachineNodes($machine)
+            ->map(fn($node) => [
+                'id' => $node->id,
+                'type' => $node->type,
+                'name' => $node->name,
+            ])->values();
+    }
+    function heartbeat($machine, $request, $historyData) {
+        ServerMachineLoadHistory::create($historyData);
+    }
+}
+''',
 'app/Http/Controllers/V2/Admin/Server/MachineController.php':'''<?php
 class MachineController {
     public function save(Request $request)
@@ -230,6 +245,9 @@ class TestPatch(unittest.TestCase):
         self.assertTrue((self.root/'public/snell-extension/machine.js').is_file())
         self.assertIn("@include('snell-extension.node')",(self.root/'resources/views/admin.blade.php').read_text())
         self.assertTrue((self.root/'public/snell-extension/node.js').is_file())
+        machine=(self.root/'app/Http/Controllers/V2/Server/MachineController.php').read_text()
+        self.assertIn('NativeNodeKernel::discovery',machine)
+        self.assertIn('NativeNodeKernel::observe',machine)
         self.assertIn('NativeMachineAdmin::save',(self.root/'app/Http/Controllers/V2/Admin/Server/MachineController.php').read_text())
         self.assertIn('/snell/product/machine/status',(self.root/'app/Http/Routes/V2/AdminRoute.php').read_text())
         reset=(self.root/'app/Services/TrafficResetService.php').read_text()
