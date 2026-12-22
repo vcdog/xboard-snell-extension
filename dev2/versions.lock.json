@@ -1271,5 +1271,36 @@
       "run_id": 47650868027,
       "sha256": "556285eaea84da71bfe98365406b68c7cd122c58bb5c7b91df30dc3ead819648"
     }
+  },
+  "approved_candidate": {
+    "node": "e2540d6ee715d4ff1c62c5bca05a5dfe6719eff0",
+    "core": "c912a5b0f1ec67ac455d1b4e7bd766c0b18a02b8",
+    "panel_source": "50013908ea0472186738ca57ac6ddc8575eea557",
+    "release_published": true,
+    "production_ready": false,
+    "live_uat_verified": false,
+    "arm64_runtime_verified": false,
+    "release": {
+      "repository": "vcdog/Xboard-Node",
+      "tag": "m6.9-uat-r5-rc3",
+      "id": 490946694,
+      "prerelease": true,
+      "draft": false,
+      "target": "e2540d6ee715d4ff1c62c5bca05a5dfe6719eff0",
+      "workflow_run": 50766705527,
+      "published_at": "2026-12-21T09:11:19Z",
+      "assets": {
+        "xboard-node-snell-linux-amd64.zip": {
+          "id": 914965742,
+          "sha256": "babe1ee17ffcd81c6191b47e0faf99e0013da03339017a4118059e86f9140dc5",
+          "size": 13540706
+        },
+        "xboard-node-snell-linux-arm64.zip": {
+          "id": 914965744,
+          "sha256": "6eb1f532313dd4ff2ae984b05dc8c393dd258bd508bbcd1349b917f99eeb84ef",
+          "size": 12144048
+        }
+      }
+    }
   }
 }

@@ -10,7 +10,7 @@ import unittest
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 OVERLAY=ROOT/"deploy/xboard-test/compose.snell.yaml"
-LOCK=json.loads((ROOT/"dev2/versions.lock.json").read_text())["r5_consolidation"]
+LOCK=json.loads((ROOT/"dev2/versions.lock.json").read_text())["approved_candidate"]
 TRUE_FLAGS={"XSE_NATIVE_PREVIEW","XSE_NATIVE_PRODUCT_ADMIN","XSE_NATIVE_MACHINE_INTEGRATION","XSE_NATIVE_NETWORK",
     "XSE_NATIVE_NETWORK_GROUP_AUTH","XSE_NATIVE_NETWORK_SUBSCRIPTION","XSE_NATIVE_BILLING_PREVIEW","XSE_NATIVE_BILLING_ISOLATION",
     "XSE_NATIVE_WATCH","XSE_NATIVE_WATCH_EVENTS","XSE_NATIVE_DEVICES","XSE_NATIVE_TIME_RATE"}
@@ -37,6 +37,13 @@ class RC1Deployment(unittest.TestCase):
         self.assertTrue(LOCK["release_published"] and r["prerelease"] and not r["draft"])
         self.assertFalse(LOCK["production_ready"] or LOCK["live_uat_verified"])
         self.assertEqual(r["target"],LOCK["node"])
+        self.assertFalse(LOCK["arm64_runtime_verified"])
+        self.assertGreater(r["workflow_run"],0)
+        self.assertEqual(set(r["assets"]),{"xboard-node-snell-linux-amd64.zip","xboard-node-snell-linux-arm64.zip"})
+        for asset in r["assets"].values():
+            self.assertRegex(asset["sha256"],r"^[a-f0-9]{64}$")
+            self.assertGreater(asset["size"],0)
+
         self.assertEqual(e["XSE_PRODUCT_CANDIDATE_TAG"],r["tag"])
         self.assertEqual(e["XSE_PRODUCT_CANDIDATE_NODE"],LOCK["node"])
         self.assertEqual(e["XSE_PRODUCT_CANDIDATE_CORE"],LOCK["core"])
