@@ -287,7 +287,7 @@ final class NativeMachineAdmin
                     ->selectRaw('scope_id, COUNT(*) as node_count')->pluck('node_count','scope_id')->all();
                 $counts=DB::table('xse_native_nodes as b')->join('v2_server as n','n.id','=','b.node_id')
                     ->whereIn('b.scope_id',$ids)->where('b.product_managed',true)->where('b.product_retired_at',0)
-                    ->where('n.type','snell')->groupBy('b.scope_id')
+                    ->where('n.type','snell')->whereNotIn('b.node_id',NativeNodeDetach::ready()?DB::table('xse_native_node_detach')->where('state','detached')->select('node_id'):[])->groupBy('b.scope_id')
                     ->selectRaw('b.scope_id, COUNT(*) as node_count')->pluck('node_count','scope_id')->all();
             }
             $items=$rows->map(function($row)use($counts,$allCounts){
@@ -333,19 +333,21 @@ final class NativeMachineAdmin
             $result['credential_available']=$result['admission_available']&&!$op&&isset($scope->machine_token_enc);
             if($op)$result['bootstrap_rotation_available']=false;
             $result['nodes']=[];
+            $detach=$scope?NativeNodeDetach::catalog(DB::table('xse_native_nodes')->where('scope_id',$scope->id)->pluck('node_id')->all()):[];
             if($scope){
                 $result['nodes']=DB::table('xse_native_nodes as b')
                     ->join('v2_server as n','n.id','=','b.node_id')
                     ->where('b.scope_id',$scope->id)->where('b.product_managed',true)
                     ->where('b.product_retired_at',0)->where('n.type','snell')
+                    ->whereNotIn('b.node_id',array_keys(array_filter($detach,fn($op)=>$op->state==='detached')))
                     ->orderBy('b.node_id')->limit(NativeProductMachine::MAX_NODES)
                     ->get(['b.node_id','n.name','n.host','n.server_port','b.enabled','b.product_activated_at','b.product_revision','n.u','n.d','n.transfer_enable','n.protocol_settings'])
-                    ->map(function($n)use($scope,$result){
+                    ->map(function($n)use($scope,$result,$detach){
                         $settings=json_decode($n->protocol_settings,true,512,JSON_THROW_ON_ERROR);
                         return [
                             'version'=>(int)$settings['version'],'obfs'=>(string)($settings['obfs']??''),
                             'state'=>$n->enabled?'enabled':($n->product_activated_at?'stopped':'draft'),
-                            'id'=>(int)$n->node_id,'name'=>$n->name,'type'=>'snell',
+                            'id'=>(int)$n->node_id,'name'=>$n->name,'type'=>'snell','association_state'=>$detach[$n->node_id]->state??'attached',
                             'host'=>$n->host,'port'=>(int)$n->server_port,
                             'activated'=>(bool)$n->enabled,'revision'=>(int)$n->product_revision,
                             'shadowtls'=>NativeShadowTLS::publicView((int)$n->node_id),

@@ -75,8 +75,10 @@ final class NativeProductController
                 'm.is_active as native_machine_active','ur.sequence as usage_sequence','ur.baseline_upload','ur.baseline_download','ur.recorded_at as usage_reset_at']);
         $more=$rows->count()>$limit;
         $rows=$rows->take($limit);
+        $detach=NativeNodeDetach::catalog($rows->pluck("node_id")->all());
         $periods=NativeNodeTrafficPeriod::forRows($rows);
-        $rows=$rows->map(function($row)use($periods){
+        $rows=$rows->map(function($row)use($periods,$detach){
+            $op=$detach[$row->node_id]??null;
             $period=$periods[(int)$row->node_id];
             $capped=NativeProductPolicy::capped($row,$period);
             $settings=json_decode($row->protocol_settings,true,512,JSON_THROW_ON_ERROR);
@@ -110,7 +112,8 @@ final class NativeProductController
                 'settlement_fault'=>NativeLedger::fault((int)$row->scope_id,(int)$row->node_id),
                 'runtime'=>NativeRuntimeTelemetry::read((int)$row->scope_id,(int)$row->node_id,(int)$row->product_revision,(int)$row->runtime_generation,
                     (bool)$row->enabled&&!(bool)$row->product_retired_at&&(bool)$row->scope_enabled&&(bool)$row->machine_admission_enabled&&(bool)$row->native_machine_active&&!$capped),
-                'native_machine_id'=>$row->native_machine_id===null?null:(int)$row->native_machine_id,
+                'association_state'=>$op->state??'attached','detached_at'=>(int)($op->finished_at??0),
+                'native_machine_id'=>$op&&$op->state==='detached'?null:($row->native_machine_id===null?null:(int)$row->native_machine_id),
                 'network_mode'=>(bool)$row->product_network,'network_ready'=>$row->product_network&&NativeNetworkSubscription::catalogReady($row),
                  'ingress_preview'=>(bool)$row->product_ingress,'ingress_ready_at'=>(int)$row->product_ready_at,
                 'publication_enabled'=>(bool)$row->product_publish,
@@ -174,6 +177,7 @@ final class NativeProductController
         abort_unless((int)$b->product_revision===(int)$v['revision'],409,'Stale node revision');
         abort_if($b->product_retired_at,409,'Retired node is immutable');
         abort_if(!hash_equals($b->endpoint_hash,hash('sha256',strtolower($n->host).':'.(int)$n->server_port)),409,'Node endpoint evidence mismatch');
+        NativeNodeDetach::assertMutable((int)$n->id);
         return [$s,$b,$n];
     }
 
@@ -337,6 +341,7 @@ final class NativeProductController
 
     /** Internal transition; caller must hold the Scope, binding and node locks. */
     public static function stateLocked(object $s,object $b,Server $n,string $action): array {
+            NativeNodeDetach::assertMutable((int)$n->id);
             $change=['product_revision'=>(int)$b->product_revision+1];
             if($action==='enable'){
                 if($b->product_network??false)abort_unless(NativeNetworkMode::enabled()&&NativeProductMachine::active($s)&&NativeNetworkMode::validHost((string)$n->host),409,'Managed network mode disabled');

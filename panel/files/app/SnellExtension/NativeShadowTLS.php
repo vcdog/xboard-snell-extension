@@ -95,7 +95,7 @@ final class NativeShadowTLS
             ->where('t.scope_id',$scope)->whereColumn('t.scope_id','b.scope_id')->where('t.enabled',true)->where('b.product_retired_at',0);
     }
     public static function portReserved(int $scope,int $port): bool {
-        return self::liveRows($scope)->where(fn($q)=>$q->where('t.handshake_port',$port)->orWhere('t.target_port',$port))->exists();
+        return NativeNodeDetach::associated(self::liveRows($scope))->where(fn($q)=>$q->where('t.handshake_port',$port)->orWhere('t.target_port',$port))->exists();
     }
     private static function portsAvailable(object $s,int $node,int $listen,int $a,int $b): bool {
         if($a<1024||$a>65535||$b<1024||$b>65535||$a===$b||$listen===$a||$listen===$b)return false;

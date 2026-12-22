@@ -85,6 +85,8 @@ function XseRc2DeploymentStatus(node,failed){
 }
 function XseRc2Deployment({node,t,failed}){
     const machine=node.machine;
+    if(node.association_state==="detached")return Q.jsx("span",{className:"text-xs text-muted-foreground",children:"未关联服务器"});
+    if(node.association_state==="draining")return Q.jsx("span",{className:"text-xs text-muted-foreground",children:"正在取消关联"});
     if(node.machine_id==null)return Q.jsx(G5t,{node,machine:null,t});
     const status=XseRc2DeploymentStatus(node,failed);
     const name=machine?.name||"SID:"+node.machine_id;

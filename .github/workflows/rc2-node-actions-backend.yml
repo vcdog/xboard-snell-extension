@@ -101,6 +101,7 @@ jobs:
           echo "APP_KEY=$(php -r 'echo "base64:".base64_encode(random_bytes(32));')" >> "$GITHUB_ENV"
       - working-directory: upstream-panel
         run: php artisan migrate --force
+      - run: php panel/tests/node_detach_test.php upstream-panel
       - run: php panel/tests/native_http_fixture.php seed upstream-panel "$RUNNER_TEMP/xse-http.json"
       - name: Focused real Laravel node actions and lifecycle regression
         shell: bash

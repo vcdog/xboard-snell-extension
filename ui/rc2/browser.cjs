@@ -144,7 +144,7 @@ async function main(){
                     return json({...body,snell_enabled:true,token:syntheticSnellToken});
                 }
                 if(p.includes('/server/manage')||p.includes('/snell/product/create')||p.includes('/snell/product/edit')||p.includes('/snell/product/metadata')||p.includes('/snell/product/transport/draft'))nodeWrites.push({p,body});
-                if(p.includes('/snell/product/state')||p.includes('/snell/product/copy')||p.includes('/snell/product/usage/reset')||p.includes('/snell/product/metadata')||p.includes('/snell/product/publication'))actionWrites.push({p,body});
+                if(p.includes('/snell/product/detach')||p.includes('/snell/product/state')||p.includes('/snell/product/copy')||p.includes('/snell/product/usage/reset')||p.includes('/snell/product/metadata')||p.includes('/snell/product/publication'))actionWrites.push({p,body});
                 if(req.method()==='POST'&&p===admin+'/snell/product/create'){
                     assert.equal(body.scope_id,3);assert.equal(body.port,body.server_port??body.port);
                     snellCreated={node_id:201,scope_id:body.scope_id,revision:1,state:'draft',native_machine_id:14,host:body.host,port:body.port,public_port:String(body.port),version:body.version,mode:body.mode,network_mode:true,shadowtls_available:true,shadowtls:{enabled:false}};
@@ -203,6 +203,12 @@ async function main(){
                     const copied={...node,node_id:202,scope_id:Number(body.scope_id),name:body.name,host:body.host,port:Number(body.port),public_port:String(body.port),state:'draft',revision:1,published:false,publication_enabled:false,traffic_upload:'0',traffic_download:'0',usage_baseline_upload:'0',usage_baseline_download:'0',runtime:null};
                     nodes.push(copied);return json({node_id:202,enabled:false,published:false,revision:1,state:'draft',scope_id:Number(body.scope_id),source_node_id:node.node_id,source_retired:false});
                 }
+            if(req.method()==='POST'&&p===admin+'/snell/product/detach'){
+                const node=nodes.find(n=>n.node_id===body.node_id&&n.scope_id===body.scope_id);
+                if(!node||node.revision!==body.revision)return route.fulfill({status:409,json:{message:'stale detach'}});
+                node.state='stopped';node.published=false;node.publication_enabled=false;node.association_state='draining';node.revision++;
+                return json({node_id:node.node_id,scope_id:node.scope_id,revision:node.revision,association_state:'draining'});
+            }
                 return route.fulfill({status:403,json:{message:'unexpected mutation denied in fixture'}});
             }
             if(p===admin+'/snell/product/context'){
@@ -214,7 +220,7 @@ async function main(){
             if(p===admin+'/server/machine/nodes')return ok(u.searchParams.get('machine_id')==='14'&&associatedMode!=='snell'?[associatedNativeNode]:[]);
             if(p===admin+'/server/group/fetch')return ok([{id:3,name:'UAT'}]);
             if(p===admin+'/snell/product/machine/status'&&associatedMode==='error')return route.fulfill({status:503,json:{}});
-            if(p===admin+'/snell/product/machine/status')return json({...state,build_versions:{actual:buildMode==='unknown'?null:{tag:'m6.9-uat-r5-rc3',node:'a'.repeat(40),core:'b'.repeat(40)},observed_at:now,comparison:{status:buildMode,fields:buildMode==='different'?['node']:[]}},snell_load:catalog[0].snell_load,nodes:(associatedMode==='native'?[]:associatedMode?[associatedFixture]:nodes).filter(n=>n.scope_id===3&&n.state!=='retired').map(n=>({id:n.node_id,name:n.name,type:'snell',host:n.host,port:n.port,version:n.version,obfs:n.obfs||'',shadowtls:n.shadowtls||{enabled:false},activated:n.state==='enabled',state:n.state,revision:n.revision,runtime:n.runtime}))});
+            if(p===admin+'/snell/product/machine/status')return json({...state,build_versions:{actual:buildMode==='unknown'?null:{tag:'m6.9-uat-r5-rc3',node:'a'.repeat(40),core:'b'.repeat(40)},observed_at:now,comparison:{status:buildMode,fields:buildMode==='different'?['node']:[]}},snell_load:catalog[0].snell_load,nodes:(associatedMode==='native'?[]:associatedMode?[associatedFixture]:nodes).filter(n=>n.scope_id===3&&n.state!=='retired'&&n.association_state!=='detached').map(n=>({association_state:n.association_state,id:n.node_id,name:n.name,type:'snell',host:n.host,port:n.port,version:n.version,obfs:n.obfs||'',shadowtls:n.shadowtls||{enabled:false},activated:n.state==='enabled',state:n.state,revision:n.revision,runtime:n.runtime}))});
             if(p===admin+'/snell/product/machine/catalog')return json({items:catalog,next_after:null});
             if(p===admin+'/snell/product/machine/history')return json({machine_id:14,range_hours:Number(u.searchParams.get('range_hours')),samples:[{...catalog[0].snell_load,recorded_at:now}]});
             if(p===admin+'/snell/native/monthly'){
@@ -774,7 +780,7 @@ async function main(){
         assert.equal(await associated.locator('tbody tr').count(),2);
         assert.equal(await associated.getByText('hysteria',{exact:true}).count(),1);
         assert.equal(await associatedSnell.getByText('STLS v3',{exact:true}).count(),1);
-        assert.equal(await associated.getByRole('button',{name:'前往 Snell 配置维护',exact:true}).count(),1);
+        assert.equal(await associated.getByRole('button',{name:'取消关联 Snell 节点 snell-associated-ci',exact:true}).count(),1);
         const associatedMenu=associated.getByRole('button',{name:'前往节点管理',exact:true});
         await associatedMenu.click();
         await page.getByRole('menuitem',{name:'原生节点管理',exact:true}).waitFor();
@@ -790,6 +796,24 @@ async function main(){
         await associated.getByText('1 个已激活',{exact:true}).waitFor();
         assert.deepEqual(actionWrites.at(-1).body,{scope_id:3,node_id:304,revision:7,action:'stop'});
         assert.deepEqual(calls.slice(beforeSwitch).filter(c=>c.method==='POST').map(c=>c.p),[admin+'/snell/product/state']);
+        const detachButton=()=>associatedSnell.getByRole('button',{name:'取消关联 Snell 节点 snell-associated-ci',exact:true});
+        const beforeDetach=actionWrites.length;
+        await detachButton().click();await page.getByRole('button',{name:'取消',exact:true}).click();
+        assert.equal(actionWrites.length,beforeDetach,'cancel detach must not write');
+        await detachButton().click();
+        await page.getByRole('button',{name:'确认取消关联',exact:true}).click();
+        await associatedSnell.getByText(/正在取消关联/).waitFor();
+        assert.equal(await associatedSwitch.isDisabled(),true,'draining node cannot enable');
+        assert.equal(await detachButton().isDisabled(),true,'duplicate detach disabled');
+        assert.equal(await associated.locator('tbody tr').count(),2,'waiting proof retains association');
+        await reloadDetail();await associatedSnell.getByText(/正在取消关联/).waitFor();
+        associatedFixture.association_state='detached';associatedFixture.revision++;
+        await reloadDetail();await associatedSnell.waitFor({state:'detached'});
+        await associated.getByText('1 个节点',{exact:true}).waitFor();
+        assert.equal(calls.some(x=>x.p.includes('/server/manage')&&x.body?.id===304),false);
+        associatedFixture.association_state='attached';await reloadDetail();
+        await associatedSnell.waitFor();
+        console.log('PASS Snell unlink cancel, confirm, persistent pending, disabled activation and completed removal');
         associatedMode='error';await reloadDetail();
         await associated.getByText(/Snell 节点读取失败/).waitFor();
         assert.equal(await associatedSnell.count(),0);

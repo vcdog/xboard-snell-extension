@@ -27,7 +27,8 @@ PIN='a178e38aee27ba7d95ee69fb25383dff8aa75222'
 def allowed(rel):
     return rel in ('app/Http/Controllers/V2/Server/MachineController.php',
                    'app/Models/Server.php','app/Http/Routes/V2/AdminRoute.php',
-                   'database/migrations/2026_12_14_000030_add_xse_machine_token.php') or re.fullmatch(r'app/SnellExtension/[A-Za-z][A-Za-z0-9]*\.php',rel)
+                   'database/migrations/2026_12_14_000030_add_xse_machine_token.php',
+                   'database/migrations/2026_12_22_000031_create_xse_native_node_detach.php') or re.fullmatch(r'app/SnellExtension/[A-Za-z][A-Za-z0-9]*\.php',rel)
 def sha(data):return hashlib.sha256(data).hexdigest()
 def require(ok,message):
     if not ok:raise ValueError(message)

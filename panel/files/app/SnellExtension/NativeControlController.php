@@ -111,6 +111,7 @@ final class NativeControlController
             $b=DB::table('xse_native_nodes')->where('scope_id',$sourceId)
                 ->where('node_id',$v['source_node_id'])->lockForUpdate()->first();
             abort_unless($b&&$b->product_managed&&!$b->product_retired_at&&!$b->product_ingress,409,'Source is not a copyable managed Machine node');
+            NativeNodeDetach::assertMutable((int)$b->node_id);
             abort_unless((int)$b->product_revision===(int)$v['source_revision'],409,'Stale source revision');
             $n=Server::where('type','snell')->lockForUpdate()->find($b->node_id);
             abort_unless($n&&!$n->show&&!$n->enabled&&!$n->machine_id&&!$n->parent_id&&
@@ -215,7 +216,8 @@ final class NativeControlController
                 if($machineId!==null)NativeProductMachine::assertPort($s,(int)$v['port']);
             }else abort_if($machineId!==null,409,'Use managed Machine lifecycle');
             $count=DB::table('xse_native_nodes')->where('scope_id',$s->id)
-                ->where(function($q){$q->whereNull('product_retired_at')->orWhere('product_retired_at',0);})->count();
+                ->where(function($q){$q->whereNull('product_retired_at')->orWhere('product_retired_at',0);})
+                ->whereNotIn('node_id',NativeNodeDetach::ready()?DB::table('xse_native_node_detach')->where('state','detached')->select('node_id'):[])->count();
             $capacity=$s->kind==='node'?1:NativeProductMachine::MAX_NODES;
             abort_if($count>=$capacity,409,'Scope node capacity reached');
             $host=strtolower($v['host']);
@@ -274,7 +276,11 @@ final class NativeControlController
             $extra=[];
             if($r->input('listener_probe')===1&&NativeProductMachine::id($s)!==null){
                 $probe=[(int)$s->id,$nodes,$r->input('settlement_faults',[]),$r->input('runtime_build')];
-                $extra['retired_listeners']=NativeProductMachine::reconcileListeners($s,$r->input('stopped_listeners',[]));
+                $retired=NativeProductMachine::reconcileListeners($s,$r->input('stopped_listeners',[]));
+                $detach=NativeNodeDetach::reconcile($s,$r->input('stopped_listeners',[]));
+                $all=array_merge($retired,$detach);
+                $offset=$all?(intdiv(time(),15)%(int)ceil(count($all)/64))*64:0;
+                $extra['retired_listeners']=array_slice($all,$offset,64);
             }
             // Machine mode polls inventory even before child nodes exist.
             $copy=NativeMachineAdmin::recoverCredential($s,$r->bearerToken());

@@ -85,11 +85,13 @@ class BackendOverlay(unittest.TestCase):
         self.assertEqual((self.root/self.files[0]).read_bytes(),self.old)
     def test_checked_in_manifest_is_restricted_and_fingerprints_well_formed(self):
         actual=m.manifest(ROOT/'deploy/xboard-test/node-actions-overlay.lock.json')
-        self.assertEqual(len(actual['files']),21)
+        self.assertEqual(len(actual['files']),26)
         self.assertEqual(actual['files']['app/SnellExtension/NativeRuntimeTelemetry.php']['before_sha256'],
                          'e05ddf6fde28a5539448654088eaf5fd6c616849a98e93c5b15039c5bc17d003')
-        self.assertEqual(sum(e['before_sha256'] is None for e in actual['files'].values()),7)
+        self.assertEqual(sum(e['before_sha256'] is None for e in actual['files'].values()),11)
         self.assertIsNone(actual['files']['app/SnellExtension/NativeNodeKernel.php']['before_sha256'])
+        self.assertIsNone(actual['files']['database/migrations/2026_12_22_000031_create_xse_native_node_detach.php']['before_sha256'])
+        self.assertIsNone(actual['files']['app/SnellExtension/NativeNodeDetach.php']['before_sha256'])
         controller=actual['files']['app/Http/Controllers/V2/Server/MachineController.php']
         self.assertEqual(controller['before_sha256'],'f9c08df98dd4d6fe59eb6f5993cd58b09e5a6463fd17017ba7ec05904633c474')
         self.assertEqual(len(controller['edits']),2)

@@ -51,7 +51,7 @@ final class NativeProductMachine
     private static function reserved($query): bool
     {
         foreach($query->get() as $row){
-            if(!self::retired($row)||!hash_equals(self::tombstone($row),(string)$row->endpoint_hash))return true;
+            if(!NativeNodeDetach::released($row)&&(!self::retired($row)||!hash_equals(self::tombstone($row),(string)$row->endpoint_hash)))return true;
         }
         return false;
     }
@@ -143,10 +143,11 @@ final class NativeProductMachine
             ->where('b.product_retired_at',0)->where('b.product_network',$network)->where('n.type','snell')->where('n.show',false)
             ->where('n.enabled',false)->whereNull('n.machine_id')->whereNull('n.parent_id')
             ->orderBy('b.node_id')->get(['b.node_id','n.server_port','n.u','n.d','n.transfer_enable','n.protocol_settings']);
+        $blocked=NativeNodeDetach::catalog($rows->pluck('node_id')->all());
         $periods=NativeNodeTrafficPeriod::forRows($rows);
         $result=[];
         foreach($rows as $row)
-            if(!NativeProductPolicy::capped($row,$periods[(int)$row->node_id])&&self::available($scope,(int)$row->server_port,(int)$row->node_id)&&
+            if(!isset($blocked[$row->node_id])&&!NativeProductPolicy::capped($row,$periods[(int)$row->node_id])&&self::available($scope,(int)$row->server_port,(int)$row->node_id)&&
                 NativeShadowTLS::admissible($scope,(int)$row->node_id,(int)$row->server_port,$lab,$networkShadow))$result[]=(int)$row->node_id;
         return $result;
     }

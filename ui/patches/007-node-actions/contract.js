@@ -20,6 +20,7 @@ function XseRc2NodeActionContract(){
         return {path:"/metadata",data:{...key,name:label,tags:tags(values.tags)}};
     }
     function state(row,action){
+        if(["draining","detached"].includes(row?.association_state))fail("正在取消关联或尚未关联服务器");
         const key=identity(row),current=String(row.state);
         if(!["enable","stop","retire","delete"].includes(action))fail("节点操作无效");
         if(action==="enable"&&current!=="stopped"&&current!=="draft")fail("启用前必须是草稿或已停止节点");
@@ -88,7 +89,7 @@ function XseRc2NodeActionContract(){
         return items;
     }
     function menuState(row,{inventoryFailed=false}={}){
-        const active=Boolean(row)&&["draft","enabled","stopped"].includes(String(row.state));
+        const active=!["draining","detached"].includes(row?.association_state)&&Boolean(row)&&["draft","enabled","stopped"].includes(String(row.state));
         const historical=!row||row.native_machine_id==null||row.state==="retired"||!active;
         const unavailable=inventoryFailed?"Snell 节点目录读取失败，请先刷新":null;
         const reasons={

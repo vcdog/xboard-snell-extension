@@ -28,6 +28,7 @@ def apply(patch):
             $router->post('/snell/product/edit', [\\App\\SnellExtension\\NativeProductController::class, 'editDraft']);
             $router->post('/snell/product/transport/draft', [\\App\\SnellExtension\\NativeProductController::class, 'transportDraft']);
             $router->post('/snell/product/transport/publication', [\\App\\SnellExtension\\NativeProductController::class, 'transportPublication']);
+            $router->post('/snell/product/detach', [\\App\\SnellExtension\\NativeNodeDetach::class, 'begin']);
             $router->post('/snell/product/state', [\\App\\SnellExtension\\NativeProductController::class, 'state']);
             $router->post('/snell/product/state/batch', [\\App\\SnellExtension\\NativeProductController::class, 'batchState']);
             $router->post('/snell/product/metadata', [\\App\\SnellExtension\\NativeProductController::class, 'metadata']);

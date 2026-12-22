@@ -23,7 +23,7 @@
       "before_sha256": "afafa4bae39286ff2ba8db1d2f1e72898f2108ddea34a671ffcc7e4f2c0fe645",
       "edits": [{
         "anchor": "            $router->post('/snell/product/machine/bootstrap-token', [\\App\\SnellExtension\\NativeMachineAdmin::class, 'rotateBootstrapToken']);\n",
-        "replacement": "            $router->post('/snell/product/machine/bootstrap-token', [\\App\\SnellExtension\\NativeMachineAdmin::class, 'rotateBootstrapToken']);\n            $router->post('/snell/product/machine/credential', [\\App\\SnellExtension\\NativeMachineAdmin::class, 'credential']);\n            $router->get('/snell/product/watch', [\\App\\SnellExtension\\NativeWatchSettings::class, 'settings']);\n            $router->post('/snell/product/watch', [\\App\\SnellExtension\\NativeWatchSettings::class, 'settings']);\n            $router->get('/snell/product/node-kernels', [\\App\\SnellExtension\\NativeNodeKernel::class, 'admin']);\n            $router->post('/snell/product/node-kernels', [\\App\\SnellExtension\\NativeNodeKernel::class, 'admin']);\n            $router->get('/snell/product/subscription-labels', [\\App\\SnellExtension\\NativeSubscriptionLabels::class, 'settings']);\n            $router->post('/snell/product/subscription-labels', [\\App\\SnellExtension\\NativeSubscriptionLabels::class, 'settings']);\n"
+        "replacement": "            $router->post('/snell/product/machine/bootstrap-token', [\\App\\SnellExtension\\NativeMachineAdmin::class, 'rotateBootstrapToken']);\n            $router->post('/snell/product/machine/credential', [\\App\\SnellExtension\\NativeMachineAdmin::class, 'credential']);\n            $router->get('/snell/product/watch', [\\App\\SnellExtension\\NativeWatchSettings::class, 'settings']);\n            $router->post('/snell/product/watch', [\\App\\SnellExtension\\NativeWatchSettings::class, 'settings']);\n            $router->get('/snell/product/node-kernels', [\\App\\SnellExtension\\NativeNodeKernel::class, 'admin']);\n            $router->post('/snell/product/node-kernels', [\\App\\SnellExtension\\NativeNodeKernel::class, 'admin']);\n            $router->get('/snell/product/subscription-labels', [\\App\\SnellExtension\\NativeSubscriptionLabels::class, 'settings']);\n            $router->post('/snell/product/subscription-labels', [\\App\\SnellExtension\\NativeSubscriptionLabels::class, 'settings']);\n            $router->post('/snell/product/detach', [\\App\\SnellExtension\\NativeNodeDetach::class, 'begin']);\n"
       }]
     },
     "database/migrations/2026_12_14_000030_add_xse_machine_token.php": {"kind":"copy","before_sha256":null},
@@ -50,6 +50,11 @@
     "app/SnellExtension/NativeSubscriptionLabels.php": {"kind":"copy","before_sha256":null},
     "app/SnellExtension/NativeNodeOperations.php": {"kind":"copy","before_sha256":null},
     "app/SnellExtension/Format.php": {"kind":"copy","before_sha256":"8e355919f652800869caff576a1284bba5814d0dcd2b9a89bf225432b95a88f1"},
-    "app/SnellExtension/NativeNetworkSubscription.php": {"kind":"copy","before_sha256":"9eccc52d7fe0ee710eb47c783551861bfb19506ec676949811731b877e2499ae"}
+    "app/SnellExtension/NativeNetworkSubscription.php": {"kind":"copy","before_sha256":"9eccc52d7fe0ee710eb47c783551861bfb19506ec676949811731b877e2499ae"},
+    "app/SnellExtension/NativeNodeDetach.php": {"kind":"copy","before_sha256":null},
+    "app/SnellExtension/NativeBuildVersion.php": {"kind":"copy","before_sha256":null},
+    "app/SnellExtension/NativeTrafficReport.php": {"kind":"copy","before_sha256":null},
+    "app/SnellExtension/NativeLedger.php": {"kind":"copy","before_sha256":"0b2a0e9c0ace3f44831e1c22994c27a210a2b91c91fcd906c86d802d088317db"},
+    "database/migrations/2026_12_22_000031_create_xse_native_node_detach.php": {"kind":"copy","before_sha256":null}
   }
 }

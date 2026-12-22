@@ -94,6 +94,7 @@ final class NativeMaintenance
             !NativeStrictEvidence::nodeLocked($id)&&!DB::table('xse_native_billing_grants')->where('node_id',$id)->exists()&&
             !DB::table('xse_native_receipts')->where('node_id',$id)->exists()&&(int)$n->u===0&&(int)$n->d===0&&
             hash_equals($b->endpoint_hash,hash('sha256',strtolower($n->host).':'.(int)$n->server_port)),409,'Target draft changed or already used');
+        NativeNodeDetach::assertMutable($id);
         NativeProductMachine::assertPort($s,(int)$n->server_port,$id);
         abort_if(NativeProductPolicy::capped($n),409,'Target limit reached');
         return [$b,$n];
@@ -114,6 +115,7 @@ final class NativeMaintenance
             // A deleted host may retain a settlement identity, never a new maintenance session.
             abort_unless(DB::table('v2_server_machine')->where('id',$s->native_machine_id)->exists(),409,'原生服务器已删除。');
             self::assertMutable($sid);$used=self::nodes($s);
+            if(isset($v['source_node_id']))NativeNodeDetach::assertMutable((int)$v['source_node_id']);
             if($migration){
                 $b=DB::table('xse_native_nodes')->where('scope_id',$sid)->where('node_id',$v['source_node_id'])->lockForUpdate()->first();
                 abort_unless($b&&$b->product_managed&&$b->product_activated_at&&!$b->product_retired_at&&
