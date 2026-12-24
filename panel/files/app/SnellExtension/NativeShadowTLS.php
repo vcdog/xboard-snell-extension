@@ -122,6 +122,7 @@ final class NativeShadowTLS
         $same=true;foreach(['enabled','handshake_port','target_port','sni'] as $k)if($old[$k]!==$p[$k])$same=false;
         abort_if(($p['rotate_password']&&!$old['enabled'])||($same&&!$p['rotate_password']),422,'No transport change');
         if($p['enabled']){
+            abort_if(($n->protocol_settings['udp_relay']??false)===true,409,'Disable UDP relay before enabling ShadowTLS');
             if($network){
                 $remote=self::remoteSNI((int)$s->id);
                 abort_unless($p['handshake_port']===443?$remote===$p['sni']:$remote===null,

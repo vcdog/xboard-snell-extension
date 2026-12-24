@@ -22,6 +22,8 @@ function XseRc2NodeRows(rows,groups,machines){
         const version=Number(row.version),mode=String(row.mode??"");
         if(![4,5,6].includes(version)||!["default","unshaped"].includes(mode)||version!==6&&mode!=="default")throw Error("Snell 协议版本无效");
         if(!["draft","enabled","stopped","retired"].includes(row.state))throw Error("Snell 节点状态无效");
+        for(const [value,label] of [[row.udp_relay,"UDP 中继请求"],[row.udp_relay_active,"UDP 中继生效状态"],[row.udp_relay_available,"UDP 中继能力"]])
+            if(typeof value!=="boolean")throw Error(label+"格式无效");
         const machineId=row.native_machine_id==null?null:XseRc2PositiveId(row.native_machine_id,"服务器 ID");
         const port=XseRc2PositiveId(row.port,"节点端口"),publicPort=XseRc2PositiveId(row.public_port??row.port,"公开端口");
         if(port>65535||publicPort>65535)throw Error("Snell 节点端口无效");
@@ -37,7 +39,7 @@ function XseRc2NodeRows(rows,groups,machines){
             port,public_port:String(publicPort),server_port:publicPort,group_ids:ids,groups:ids.map(group=>gm.get(group)||{id:Number(group),name:"#"+group}),
             show:Boolean(row.published),enabled:row.state==="enabled",online:online==null?"—":Number(online),u:trafficUpload,d:trafficDownload,
             usage_baseline_upload:baselineUpload,usage_baseline_download:baselineDownload,transfer_enable:transfer,
-            runtime_observed:Boolean(runtime),xseSnellManaged:true};
+            runtime_observed:Boolean(runtime),udp_relay:row.udp_relay,udp_relay_active:row.udp_relay_active,udp_relay_available:row.udp_relay_available,xseSnellManaged:true};
     });
 }
 function XseRc2NodeVisibleRows(rows,filters){
@@ -77,6 +79,12 @@ function XseRc2SnellTransportBadge(node){
     const tone=kind==="stls"?"border-teal-600/50 text-teal-700 dark:text-teal-300":kind==="http"?"border-primary/40 text-primary":"text-muted-foreground";
     return Q.jsx(nKt,{variant:"outline",title,className:"shrink-0 whitespace-nowrap px-1.5 py-0 text-[10px] font-medium "+tone,"data-xse-transport-label":kind,"data-xse-stls-label":kind==="stls"?"true":undefined,children:label});
 }
+function XseRc2UdpRelayBadge(node){
+    const requested=node?.udp_relay===true,active=node?.udp_relay_active===true,available=node?.udp_relay_available===true;
+    const label=!available?"UDP 不可用":requested?(active?"UDP 开/生效":"UDP 开/待生效"):"UDP 关/未生效";
+    const tone=active?"border-teal-600/50 text-teal-700 dark:text-teal-300":requested?"border-amber-500/50 text-amber-700 dark:text-amber-300":"text-muted-foreground";
+    return Q.jsx(nKt,{variant:"outline",title:`UDP 中继：请求${requested?"开启":"关闭"} · ${active?"已生效":"未生效"}`,className:"shrink-0 whitespace-nowrap px-1.5 py-0 text-[10px] font-medium "+tone,"data-xse-udp-relay-label":"true","data-xse-udp-relay-request":requested?"true":"false","data-xse-udp-relay-active":active?"true":"false",children:label});
+}
 function XseRc2DeploymentStatus(node,failed){
     if(failed)return "unknown";
     if(node.native_machine_active===false||node.machine_admission_enabled===false||
@@ -100,7 +108,7 @@ function XseRc2NodeColumns(refetch,t,machines,inventoryFailed=false){
         const key=column.id??column.accessorKey;
         if(key==="machine")return {...column,cell:({row})=>Q.jsx(XseRc2Deployment,{node:row.original,t,failed:inventoryFailed})};
         if(key==="show")return {...column,cell:({row})=>Q.jsx(XseRc2NodeVisibility,{node:row.original,refetch,inventoryFailed}),size:50};
-        if(key==="name")return {...column,size:280,cell:({row})=>Q.jsxs("div",{className:"flex items-center min-w-0 gap-1.5 outline-none","data-xse-node-name":"true",children:[Q.jsx(XseRc2NodeResourceIndicator,{node:row.original,inventoryFailed}),Q.jsx("span",{title:row.original.name,className:"min-w-0 truncate cursor-default whitespace-nowrap text-left font-medium transition-colors hover:text-primary",children:row.original.name}),Q.jsx(nKt,{variant:"outline",className:"shrink-0 px-1.5 py-0 text-[10px] font-medium",style:{borderColor:sqt.snell,color:sqt.snell},"data-xse-snell-version-label":"true",children:"Snell v"+row.original.version}),XseRc2SnellTransportBadge(row.original)]})};
+        if(key==="name")return {...column,size:330,cell:({row})=>Q.jsxs("div",{className:"flex items-center min-w-0 gap-1.5 outline-none","data-xse-node-name":"true",children:[Q.jsx(XseRc2NodeResourceIndicator,{node:row.original,inventoryFailed}),Q.jsx("span",{title:row.original.name,className:"min-w-0 truncate cursor-default whitespace-nowrap text-left font-medium transition-colors hover:text-primary",children:row.original.name}),Q.jsx(nKt,{variant:"outline",className:"shrink-0 px-1.5 py-0 text-[10px] font-medium",style:{borderColor:sqt.snell,color:sqt.snell},"data-xse-snell-version-label":"true",children:"Snell v"+row.original.version}),XseRc2SnellTransportBadge(row.original),XseRc2UdpRelayBadge(row.original)]})};
         if(key==="online")return {...column,cell:({row})=>Q.jsx("span",{className:"font-mono",children:row.original.online})};
         if(key==="type")return {...column,cell:({row})=>Q.jsxs("span",{className:"font-mono text-xs",children:["Snell V",row.original.version," · ",row.original.mode]})};
         if(key==="traffic")return {...column,cell:({row})=>{const x=XseRc2BigTraffic(row.original);return Q.jsxs("div",{className:"font-mono text-xs leading-5",children:[Q.jsx("div",{children:x.conflict?"统计基线冲突":XseRc2FormatBytes(x.observed)}),Q.jsxs("div",{className:x.conflict?"text-[10px] text-destructive":"text-[10px] text-muted-foreground",children:["累计 "+XseRc2FormatBytes(x.lifetime),x.limit!=="0"?" · 上限 "+XseRc2FormatBytes(x.limit):""]})]})}};
@@ -168,7 +176,7 @@ function XseRc2NodeResourceIndicator({node,inventoryFailed}){
         Q.jsx(Xot,{asChild:true,children:Q.jsx("button",{type:"button",className:"inline-flex size-2.5 shrink-0 cursor-pointer items-center justify-center rounded-full transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring","aria-label":"节点资源状态","data-xse-node-resource":"true",children:Q.jsx("span",{className:"size-2.5 rounded-full "+dot})})}),
         Q.jsx(Qot,{side:"top",align:"center",sideOffset:10,className:"w-[260px] p-3",children:Q.jsxs("div",{"data-xse-resource-card":"true",className:"space-y-3",children:[
             Q.jsxs("div",{className:"space-y-1",children:[
-                Q.jsxs("div",{className:"flex items-center gap-1.5",children:[Q.jsx(nKt,{variant:"outline",className:"px-1.5 py-0 text-[10px] font-medium",style:{borderColor:sqt.snell,color:sqt.snell},"data-xse-snell-version-label":"true",children:"Snell v"+node.version}),XseRc2SnellTransportBadge(node)]}),
+                Q.jsxs("div",{className:"flex flex-wrap items-center gap-1.5",children:[Q.jsx(nKt,{variant:"outline",className:"px-1.5 py-0 text-[10px] font-medium",style:{borderColor:sqt.snell,color:sqt.snell},"data-xse-snell-version-label":"true",children:"Snell v"+node.version}),XseRc2SnellTransportBadge(node),XseRc2UdpRelayBadge(node)]}),
                 Q.jsx("p",{className:"text-[10px] opacity-80",children:node.runtime_observed?"已上报运行状态":"运行状态未知"})
             ]}),
             Q.jsx("p",{className:"font-medium",children:"所属服务器资源"}),

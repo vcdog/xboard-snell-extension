@@ -141,6 +141,30 @@ publish(3,"unpublish")
 check(a not in normal_sub("meta"),"C3 unpublish retains settlement but removes subscription")
 state(4,"stop");state(5,"retire")
 check(call(NODE+"/settle",token,report)["status"]=="duplicate","C3 retirement preserves paid receipt replay")
+# Per-node managed UDP is negotiated with a capable node before export.
+nid=admin("/create",dict(draft,name="UDP pilot",port=48325,udp_relay=True))["node_id"]
+state(1,"enable")
+def udp_snapshot():
+    return node("/snapshot",{"nonce":secrets.token_hex(16),"billing":True,"network_contract":1,"udp_contract":1})
+legacy=network_snapshot([14,15])
+check("udp_relay" not in legacy,"old strict decoder sees no new UDP snapshot field")
+ack(legacy,[14,15]);publish(2,"publish")
+s=udp_snapshot()
+check(s["udp_relay"] is True,"opted-in UDP offered only through negotiated contract")
+ack(s,[14,15],409)
+node("/network/ready",{"nonce":s["nonce"],"user_ids":[14,15],"udp_relay":True})
+entry=next(line for line in normal_sub("surge").splitlines() if "UDP pilot" in line)
+check("reuse=false, tfo=false" in entry and "udp-relay=" not in entry,"Surge UDP export preserves connection settings")
+row=next(n for n in admin("/index")["nodes"] if n["node_id"]==nid)
+check(row["udp_relay"] is True and row["udp_relay_active"] is True,"catalog follows node UDP acknowledgement")
+result=admin("/udp",{"scope_id":sid,"node_id":nid,"revision":3,"udp_relay":False})
+check(result["revision"]==4 and result["udp_relay_active"] is False,"existing used node can disable UDP independently")
+check("udp_relay" not in udp_snapshot(),"disabling UDP removes the next runtime offer")
+node("/network/ready",{"nonce":s["nonce"],"user_ids":[14,15],"udp_relay":True},409)
+s=network_snapshot([14,15]);ack(s,[14,15])
+entry=next(line for line in normal_sub("surge").splitlines() if "UDP pilot" in line)
+check("udp-relay=false" in entry,"UDP disabled subscription follows a fresh acknowledgement")
+state(4,"stop");state(5,"retire")
 # Native group 17 has no eligible product user.
 other=admin("/create",dict(draft,name="C3 wrong group",host="c3-other.example.invalid",port=48320,group_ids=[17]))["node_id"]
 nid=other

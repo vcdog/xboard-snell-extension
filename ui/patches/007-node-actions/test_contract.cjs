@@ -44,9 +44,9 @@ test('metadata, state and copy response contracts reject drift',()=>{
 
 test('native dropdown keeps the same state and readonly operation boundaries',()=>{
     const menu=row=>Array.from(c.menu(row));
-    assert.deepEqual(menu(base),['edit','copy','reset','separator','delete','detail','stop']);
-    assert.deepEqual(menu({...base,state:'draft'}),['edit','copy','reset','separator','delete','detail','enable']);
-    assert.deepEqual(menu({...base,state:'stopped',shadowtls:{enabled:true}}),['edit','copy','reset','separator','delete','detail','enable']);
+    assert.deepEqual(menu(base),['edit','copy','reset','separator','delete','detail','udp','stop']);
+    assert.deepEqual(menu({...base,state:'draft'}),['edit','copy','reset','separator','delete','detail','udp','enable']);
+    assert.deepEqual(menu({...base,state:'stopped',shadowtls:{enabled:true}}),['edit','copy','reset','separator','delete','detail','udp','enable']);
     for(const row of [{...base,state:'retired'},{...base,native_machine_id:null},{...base,state:'unknown'}]){const items=c.menuState(row);for(const item of items.filter(x=>['edit','copy','reset','delete'].includes(x.key)))assert.equal(item.disabled,true);}
     assert.equal(c.menuState({...base,state:"stopped"}).find(x=>x.key==="enable").disabled,false);
     assert.equal(c.menuState({...base,state:"draft",native_machine_id:null}).find(x=>x.key==="enable").disabled,true);

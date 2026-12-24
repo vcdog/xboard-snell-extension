@@ -12,6 +12,8 @@ function xseNodeListValidate(row){
     if(!['draft','enabled','stopped','retired'].includes(row.state)||![4,5,6].includes(Number(row.version))||
        !['default','unshaped'].includes(row.mode)||Number(row.version)!==6&&row.mode!=='default')throw Error('Snell 节点版本或状态无效');
     if(row.native_machine_id!==null&&row.native_machine_id!==undefined)xseNodeListId(row.native_machine_id,'服务器 ID');
+    for(const [value,label] of [[row.udp_relay,'UDP 中继请求'],[row.udp_relay_active,'UDP 中继生效状态'],[row.udp_relay_available,'UDP 中继能力']])
+        if(typeof value!=='boolean')throw Error(label+'格式无效');
     for(const [value,label] of [[row.traffic_upload,'上行流量'],[row.traffic_download,'下行流量'],[row.usage_baseline_upload,'上行基线'],[row.usage_baseline_download,'下行基线'],[row.transfer_enable,'流量上限']])xseNodeListCounter(value,label);
     if(!Array.isArray(row.group_ids)||new Set(row.group_ids.map(String)).size!==row.group_ids.length)throw Error('Snell 权限组目录无效');
     return row;

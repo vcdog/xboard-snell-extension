@@ -13,6 +13,7 @@ def apply(patch):
             'xse_traffic_reset_sequence' => ['type' => 'integer', 'default' => 0],
             'obfs' => ['type' => 'string', 'default' => ''],
             'obfs_host' => ['type' => 'string', 'default' => ''],
+            'udp_relay' => ['type' => 'boolean', 'default' => false],
             'shadow_tls' => ['type' => 'boolean', 'default' => false],
             'shadow_host' => ['type' => 'string', 'default' => ''],
             'surge' => ['type' => 'boolean', 'default' => false],

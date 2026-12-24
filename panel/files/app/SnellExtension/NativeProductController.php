@@ -55,7 +55,7 @@ final class NativeProductController
             if(isset($row->machine_admission_enabled))$item['machine_admission_enabled']=(bool)$row->machine_admission_enabled;
             return $item;
         })->values()->all();
-        return self::reply(['items'=>$items,'next_after'=>$more?end($items)['id']:null,'v45_obfs'=>NativeControlController::v45Enabled()]);
+        return self::reply(['items'=>$items,'next_after'=>$more?end($items)['id']:null,'v45_obfs'=>NativeControlController::v45Enabled(),'udp_relay_available'=>NativeNetworkSubscription::udpEnabled()]);
     }
 
     public function index(Request $r) {
@@ -103,6 +103,9 @@ final class NativeProductController
                 'shadowtls_available'=>($row->product_network?NativeShadowTLS::networkEnabled():NativeShadowTLS::enabled())&&$row->native_machine_id!==null&&!$row->product_ingress,
                 'shadowtls_remote_sni'=>$row->product_network?NativeShadowTLS::remoteSNI((int)$row->scope_id):null,
                 'shadowtls'=>$shadow,
+                'udp_relay'=>(bool)($settings['udp_relay']??false),
+                'udp_relay_available'=>NativeNetworkSubscription::udpEnabled()&&$row->product_network&&!$row->product_retired_at&&!$shadow['enabled']&&$op===null,
+                'udp_relay_active'=>!$shadow['enabled']&&($settings['udp_relay']??false)===true&&NativeNetworkSubscription::udpActive($row),
                 'shadowtls_publication'=>NativeShadowTLSSubscription::view((int)$row->scope_id,(int)$row->node_id,(int)$row->product_revision,(int)$row->runtime_generation,$shadow,
                     (bool)$row->enabled&&!(bool)$row->product_retired_at&&(bool)$row->scope_enabled&&(bool)$row->machine_admission_enabled&&(bool)$row->native_machine_active&&!$capped),
                 'revision'=>(int)$row->product_revision,'policy_generation'=>(int)$row->policy_generation,'state'=>$row->product_retired_at?'retired':($row->enabled?'enabled':($row->product_activated_at?'stopped':'draft')),
@@ -217,7 +220,7 @@ final class NativeProductController
             'name'=>'required|string|max:100','group_ids'=>'required|array|min:1|max:50',
             'group_ids.*'=>'required|integer|min:1|distinct|exists:v2_server_group,id',
             'rate'=>'required|numeric|min:0.01|max:100','version'=>'required|integer|in:4,5,6','mode'=>'required|in:default,unshaped',
-            'obfs'=>'sometimes|nullable|in:http','obfs_host'=>'sometimes|nullable|string|max:253',
+            'obfs'=>'sometimes|nullable|in:http','obfs_host'=>'sometimes|nullable|string|max:253','udp_relay'=>'sometimes|boolean',
             'host'=>'sometimes|required|regex:/^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$/D','port'=>'sometimes|required|integer|between:1024,65535']);
         abort_if(trim($v['name'])!==$v['name']||preg_match('/[\x00-\x1f\x7f,=\[\]]/u',$v['name'])||
             ((int)$v['version']!==6&&$v['mode']!=='default'),422,'Invalid name or mode');
@@ -242,12 +245,37 @@ final class NativeProductController
             $transport=NativeControlController::v45Settings($v+array_intersect_key($n->protocol_settings,['obfs'=>true,'obfs_host'=>true]),(bool)$b->product_network);
             abort_if(NativeShadowTLS::publicView((int)$n->id)['enabled']&&((int)$n->protocol_settings['version']!==(int)$v['version']||
                 $n->protocol_settings['mode']!==$v['mode']||$transport!==[]),409,'Disable transport before changing protocol');
-            $n->protocol_settings=NativeNodeTrafficPeriod::preserve($n->protocol_settings,['backend'=>'native_preview','version'=>(int)$v['version'],'mode'=>$v['mode']]+$transport);
+            $udp=(bool)($v['udp_relay']??($n->protocol_settings['udp_relay']??false));
+            abort_if(array_key_exists('udp_relay',$v)&&$udp&&(!$b->product_network||!NativeNetworkSubscription::udpEnabled()||NativeShadowTLS::publicView((int)$n->id)['enabled']),422,'Managed UDP relay unavailable');
+            $n->protocol_settings=NativeNodeTrafficPeriod::preserve($n->protocol_settings,['backend'=>'native_preview','version'=>(int)$v['version'],'mode'=>$v['mode'],'udp_relay'=>$udp]+$transport);
             NativeProductPolicy::apply($n,$advanced);
             NativeShadowTLS::assertActivation($s,$b,$n);
             $n->saveQuietly();
             DB::table('xse_native_nodes')->where('node_id',$n->id)->update(['product_revision'=>(int)$b->product_revision+1,'endpoint_hash'=>hash('sha256',$host.':'.$port)]);
             return self::reply(['node_id'=>(int)$n->id,'revision'=>(int)$b->product_revision+1,'state'=>'draft']);
+        },3);
+    }
+
+    public function udp(Request $r) {
+        self::gate();
+        abort_unless(Auth::guard('sanctum')->user()?->is_admin,403);
+        $v=$r->validate(['scope_id'=>'required|integer|min:1','node_id'=>'required|integer|min:1',
+            'revision'=>'required|integer|min:1','udp_relay'=>'required|boolean']);
+        return DB::transaction(function()use($v){
+            [$s,$b,$n]=self::locked($v);
+            $udp=(bool)$v['udp_relay'];
+            $settings=$n->protocol_settings;
+            abort_unless($b->product_network&&$s->kind==='machine',409,'Managed network node required');
+            abort_if($udp&&(!NativeNetworkSubscription::udpEnabled()||NativeShadowTLS::publicView((int)$n->id)['enabled']),409,'Managed UDP relay unavailable');
+            $revision=(int)$b->product_revision;
+            if((bool)($settings['udp_relay']??false)!==$udp){
+                $settings['udp_relay']=$udp;
+                $n->protocol_settings=$settings;
+                $n->saveQuietly();
+                DB::table('xse_native_nodes')->where('node_id',$n->id)->update(['product_revision'=>++$revision]);
+            }
+            return self::reply(['node_id'=>(int)$n->id,'scope_id'=>(int)$s->id,'revision'=>$revision,
+                'udp_relay'=>$udp,'udp_relay_active'=>$udp&&NativeNetworkSubscription::udpReady($s,(object)array_replace((array)$b,['product_revision'=>$revision]),$n)]);
         },3);
     }
 

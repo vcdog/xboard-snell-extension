@@ -42,6 +42,17 @@ function XseRc2NodeContract(){
         if(typeof host!=="string"||host&&(obfs!=="http"||host.length>253||!host.split(".").every(x=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(x))))fail("HTTP 混淆 Host 无效");
         return {version:v,mode,...(v45?{obfs:obfs||null,obfs_host:host?host.toLowerCase():null}:{})};
     }
+    function udpRelayEligible(values,context){
+        const version=Number(values?.version),obfs=String(values?.obfs??""),tls=values?.shadowtls_enabled===true;
+        const compatible=!tls&&((version===4||version===5)?["","http"].includes(obfs):version===6&&obfs==="");
+        return compatible&&context?.udp_relay_available===true;
+    }
+    function udpRelay(values,context){
+        const enabled=values?.udp_relay===undefined?false:values.udp_relay;
+        if(typeof enabled!=="boolean")fail("UDP 中继开关无效");
+        if(enabled&&!udpRelayEligible(values,context))fail("当前版本或传输方式不支持 UDP 中继");
+        return enabled;
+    }
     function policy(values){
         const code=values.code===""||values.code===null?null:string(values.code,64,/[^A-Za-z0-9_.-]/);
         if(typeof values.rate_time_enable!=="boolean"||!Array.isArray(values.rate_time_ranges)||values.rate_time_ranges.length>48)fail("分时倍率无效");
@@ -92,7 +103,8 @@ function XseRc2NodeContract(){
     }
     function common(values,context){
         assertOrdinaryFields(values);
-        return {name:name(values.name),rate:rate(values.rate),group_ids:groups(values.group_ids),...protocol(values,context),...policy(values)};
+        const transport=protocol(values,context);
+        return {name:name(values.name),rate:rate(values.rate),group_ids:groups(values.group_ids),...transport,...policy(values),udp_relay:udpRelay(values,context)};
     }
     function endpoint(values){
         const host=string(values.host,253,/[^A-Za-z0-9.-]/);
@@ -154,7 +166,7 @@ function XseRc2NodeContract(){
         if(editing&&(editing.type==="snell")!==(selected==="snell"))fail("禁止跨原生协议与 Snell 转换");
         return selected==="snell"?"snell":"native";
     }
-    return {eligible,create,editDraft,metadata,transport,usedTransport,route,gibToBytes};
+    return {eligible,create,editDraft,metadata,transport,usedTransport,route,gibToBytes,udpRelayEligible,udpRelay};
 }
 if(typeof module!=='undefined'&&module.exports)module.exports=XseRc2NodeContract;
 if(typeof globalThis!=='undefined')globalThis.XseRc2NodeContract=XseRc2NodeContract;

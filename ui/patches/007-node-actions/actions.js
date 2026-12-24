@@ -21,8 +21,28 @@ function XseRc2NodeConfirm({action,onClose,onConfirm}){
     return Q.jsx(iQt,{open:true,onOpenChange:open=>{if(!open)onClose()},children:Q.jsxs(sQt,{className:"sm:max-w-[425px]",children:[Q.jsxs(oQt,{children:[Q.jsx(lQt,{children:info[0]}),Q.jsx(cQt,{children:info[1]})]}),Q.jsxs(aQt,{children:[Q.jsx(uQt,{children:"取消"}),Q.jsx(dQt,{className:["retire","delete","detach"].includes(action)?ytt({variant:"destructive"}):undefined,onClick:onConfirm,children:info[2]})]})]})});
 }
 function XseRc2NodeDetails({node,onClose}){
-    const traffic=XseRc2BigTraffic(node),detail=XseRc2NodeActionContract().detail(node);
-    return Q.jsx(htt,{open:true,onOpenChange:onClose,children:Q.jsxs(ptt,{className:"max-w-lg",children:[Q.jsxs(mtt,{children:[Q.jsx(_tt,{children:"Snell 节点详情"}),Q.jsx(vtt,{children:"只读信息，不显示凭证或密钥。"})]}),Q.jsxs("dl",{className:"grid grid-cols-2 gap-2 p-4 text-xs",children:[Q.jsx("dt",{children:"节点 ID"}),Q.jsx("dd",{children:detail.node_id}),Q.jsx("dt",{children:"Scope ID"}),Q.jsx("dd",{children:detail.scope_id}),Q.jsx("dt",{children:"Revision"}),Q.jsx("dd",{children:detail.revision}),Q.jsx("dt",{children:"协议"}),Q.jsx("dd",{children:`V${detail.version} · ${detail.mode}`}),Q.jsx("dt",{children:"状态"}),Q.jsx("dd",{children:detail.state}),Q.jsx("dt",{children:"归属"}),Q.jsx("dd",{children:node.association_state==="detached"?"未关联服务器":node.native_machine_id==null?"历史独立节点":`Machine ${node.native_machine_id}`}),Q.jsx("dt",{children:"发布"}),Q.jsx("dd",{children:node.published?"已发布":node.publication_enabled?"发布待就绪":"未发布"}),Q.jsx("dt",{children:"运行"}),Q.jsx("dd",{children:node.runtime_observed?`在线用户 ${node.online}`:"未知"}),Q.jsx("dt",{children:"流量"}),Q.jsx("dd",{children:`累计 ${XseRc2FormatBytes(traffic.lifetime)} · 本期 ${traffic.observed==null?"冲突":XseRc2FormatBytes(traffic.observed)}`}),Q.jsx("dt",{children:"上限"}),Q.jsx("dd",{children:traffic.limit==="0"?"不限":XseRc2FormatBytes(traffic.limit)})]}),Q.jsx(ftt,{children:Q.jsx(Lf,{onClick:onClose,children:"关闭"})})]})});
+    const traffic=XseRc2BigTraffic(node),detail=XseRc2NodeActionContract().detail(node),udp=XseRc2NodeActionContract().udpRelayView(node);
+    return Q.jsx(htt,{open:true,onOpenChange:onClose,children:Q.jsxs(ptt,{className:"max-w-lg",children:[Q.jsxs(mtt,{children:[Q.jsx(_tt,{children:"Snell 节点详情"}),Q.jsx(vtt,{children:"只读信息，不显示凭证或密钥。UDP 中继可从节点操作菜单切换。"})]}),Q.jsxs("dl",{className:"grid grid-cols-2 gap-2 p-4 text-xs",children:[Q.jsx("dt",{children:"节点 ID"}),Q.jsx("dd",{children:detail.node_id}),Q.jsx("dt",{children:"Scope ID"}),Q.jsx("dd",{children:detail.scope_id}),Q.jsx("dt",{children:"Revision"}),Q.jsx("dd",{children:detail.revision}),Q.jsx("dt",{children:"协议"}),Q.jsx("dd",{children:`V${detail.version} · ${detail.mode}`}),Q.jsx("dt",{children:"状态"}),Q.jsx("dd",{children:detail.state}),Q.jsx("dt",{children:"归属"}),Q.jsx("dd",{children:node.association_state==="detached"?"未关联服务器":node.native_machine_id==null?"历史独立节点":`Machine ${node.native_machine_id}`}),Q.jsx("dt",{children:"UDP 请求"}),Q.jsx("dd",{children:udp.requested?"开启":"关闭"}),Q.jsx("dt",{children:"UDP 生效"}),Q.jsx("dd",{children:udp.active?"已生效":"未生效"}),Q.jsx("dt",{children:"UDP 能力"}),Q.jsx("dd",{children:udp.available?"可切换":udp.reason}),Q.jsx("dt",{children:"发布"}),Q.jsx("dd",{children:node.published?"已发布":node.publication_enabled?"发布待就绪":"未发布"}),Q.jsx("dt",{children:"运行"}),Q.jsx("dd",{children:node.runtime_observed?`在线用户 ${node.online}`:"未知"}),Q.jsx("dt",{children:"流量"}),Q.jsx("dd",{children:`累计 ${XseRc2FormatBytes(traffic.lifetime)} · 本期 ${traffic.observed==null?"冲突":XseRc2FormatBytes(traffic.observed)}`}),Q.jsx("dt",{children:"上限"}),Q.jsx("dd",{children:traffic.limit==="0"?"不限":XseRc2FormatBytes(traffic.limit)})]}),Q.jsx(ftt,{children:Q.jsx(Lf,{onClick:onClose,children:"关闭"})})]})});
+}
+function XseRc2NodeUdpRelay({node,onDone,onClose}){
+    const contract=XseRc2NodeActionContract(),view=contract.udpRelayView(node),[enabled,setEnabled]=H.useState(view.requested),[busy,setBusy]=H.useState(false);
+    async function submit(){
+        if(busy||!view.canToggle||enabled===view.requested)return;
+        setBusy(true);
+        try{
+            const plan=contract.udpRelay(node,enabled),result=await window.xseRc2NodeActionRequest(plan.path,plan.data);
+            contract.response(result,node,"udp",undefined,enabled);
+            gE.success(result.udp_relay_active===true?"UDP 中继请求已保存并生效":"UDP 中继请求已保存，等待节点生效");
+            await onDone?.();onClose();
+        }catch(error){XseRc2NodeActionNotice(error?.message||"UDP 中继设置失败，请刷新后重试")}
+        finally{setBusy(false)}
+    }
+    const status=view.requested?(view.active?"请求开启 · 已生效":"请求开启 · 待生效"):"请求关闭 · 未生效";
+    return Q.jsx(htt,{open:true,onOpenChange:onClose,children:Q.jsxs(ptt,{className:"max-w-md",children:[Q.jsxs(mtt,{children:[Q.jsx(_tt,{children:"UDP 中继高级设置"}),Q.jsx(vtt,{children:"只适用于托管 Snell V4/V5（可带 HTTP 混淆）及 plain V6；Shadow-TLS、解绑、历史和退役节点不支持。"})]}),Q.jsxs("div",{className:"space-y-3 p-4",children:[
+        Q.jsxs("div",{className:"flex items-center justify-between gap-3",children:[Q.jsxs("div",{className:"min-w-0",children:[Q.jsx("p",{className:"text-sm font-medium",children:"允许 UDP 中继"}),Q.jsx("p",{className:"text-xs text-muted-foreground",children:view.canToggle?"请求状态与实际生效状态分开显示。":view.reason})]}),Q.jsx(oZt,{"aria-label":"允许 UDP 中继","data-xse-udp-switch":"true","aria-checked":enabled,checked:enabled,onCheckedChange:setEnabled,disabled:busy||!view.canToggle})]}),
+        Q.jsxs("p",{"data-xse-udp-relay-status":"true",className:"text-xs text-muted-foreground",children:["当前：",status," · 能力：",view.available?"可切换":"不可用"]}),
+        Q.jsx(ftt,{children:Q.jsxs(Q.Fragment,{children:[Q.jsx(Lf,{type:"button",variant:"outline",onClick:onClose,disabled:busy,children:"取消"}),Q.jsx(Lf,{type:"button",onClick:submit,disabled:busy||!view.canToggle||enabled===view.requested,children:busy?"保存中…":"保存"})]})})
+    ]})]})});
 }
 function XseRc2NodeMetadata({node,onDone,onClose}){
     const [name,setName]=H.useState(node.name??""),[tags,setTags]=H.useState((node.tags??[]).join("\n")),[busy,setBusy]=H.useState(false);
@@ -37,7 +57,7 @@ function XseRc2NodeCopy({node,onDone,onClose}){
     return Q.jsx(htt,{open:true,onOpenChange:onClose,children:Q.jsxs(ptt,{className:"max-w-md",children:[Q.jsxs(mtt,{children:[Q.jsx(_tt,{children:"复制 Snell 节点"}),Q.jsx(vtt,{children:"只复制协议配置；不会复制凭证、流量、授权或发布状态。"})]}),Q.jsxs("form",{onSubmit:submit,className:"space-y-3 p-4",children:[error&&Q.jsx("p",{role:"alert",className:"text-sm text-destructive",children:error}),Q.jsxs("label",{children:["目标 Machine",Q.jsxs(yzt,{value:scope,onValueChange:setScope,disabled:Boolean(error)||!context,children:[Q.jsx(Czt,{children:Q.jsx(wzt,{placeholder:context?"请选择目标 Machine":"正在加载服务器目录"})}),Q.jsx(Nzt,{children:targets.map(x=>Q.jsx(Lzt,{value:String(x.id),children:`${x.name??"Machine"} · SID:${x.native_machine_id}`},x.id))})]})]}),Q.jsx(u8e,{name:"name",value:name,onChange:e=>setName(e.target.value),required:true}),Q.jsx(u8e,{name:"host",value:host,onChange:e=>setHost(e.target.value),required:true}),Q.jsx(u8e,{name:"port",type:"number",min:"1024",max:"65535",value:port,onChange:e=>setPort(e.target.value),required:true}),Q.jsx(ftt,{children:Q.jsx(Lf,{type:"submit",disabled:busy||!scope||Boolean(error),children:"创建草稿"})})]})]})});
 }
 function XseRc2NodeAction({node,refetch,inventoryFailed=false}){
-    const [detail,setDetail]=H.useState(false),[metadata,setMetadata]=H.useState(false),[copy,setCopy]=H.useState(false),[busy,setBusy]=H.useState(false),[confirmation,setConfirmation]=H.useState(null);
+    const [detail,setDetail]=H.useState(false),[metadata,setMetadata]=H.useState(false),[copy,setCopy]=H.useState(false),[udp,setUdp]=H.useState(false),[busy,setBusy]=H.useState(false),[confirmation,setConfirmation]=H.useState(null);
     const [rebindTarget,setRebindTarget]=H.useState(null),rebindLock=H.useRef(false);
     const {setEditingServer,setServerType,setIsOpen}=u4t();
     const contract=XseRc2NodeActionContract(),managed=node&&node.xseSnellManaged===true;
@@ -59,9 +79,9 @@ function XseRc2NodeAction({node,refetch,inventoryFailed=false}){
             try{await refetch()}finally{rebindLock.current=false;setBusy(false)}
         }
     }
-    const items=contract.menuState(node,{inventoryFailed}),callbacks={detail:()=>setDetail(true),edit:()=>{setServerType("snell");setEditingServer(XseRc2NormalizeNodeEditing(node));setIsOpen(true)},metadata:()=>setMetadata(true),copy:()=>setCopy(true),reset:()=>setConfirmation("reset"),delete:()=>setConfirmation("delete"),stop:()=>setConfirmation("stop"),enable:()=>setConfirmation("enable"),retire:()=>setConfirmation("retire"),rebind:()=>setRebindTarget(node)};
-    const labels={detail:"详情",edit:"编辑",metadata:"名称及标签",copy:"复制",reset:"重置流量",delete:"删除",stop:"停止",enable:"启用",retire:"退役",rebind:"重新绑定原服务器"};
-    const icons={detail:Wat,edit:olt,metadata:olt,copy:Mat,reset:ult,delete:Nlt,stop:clt,enable:clt,retire:Nlt,rebind:Jat};
+    const items=contract.menuState(node,{inventoryFailed}),callbacks={detail:()=>setDetail(true),edit:()=>{setServerType("snell");setEditingServer(XseRc2NormalizeNodeEditing(node));setIsOpen(true)},metadata:()=>setMetadata(true),copy:()=>setCopy(true),udp:()=>setUdp(true),reset:()=>setConfirmation("reset"),delete:()=>setConfirmation("delete"),stop:()=>setConfirmation("stop"),enable:()=>setConfirmation("enable"),retire:()=>setConfirmation("retire"),rebind:()=>setRebindTarget(node)};
+    const labels={detail:"详情",edit:"编辑",metadata:"名称及标签",copy:"复制",udp:"UDP 中继",reset:"重置流量",delete:"删除",stop:"停止",enable:"启用",retire:"退役",rebind:"重新绑定原服务器"};
+    const icons={detail:Wat,edit:olt,metadata:olt,copy:Mat,udp:clt,reset:ult,delete:Nlt,stop:clt,enable:clt,retire:Nlt,rebind:Jat};
     return Q.jsxs(Q.Fragment,{children:[
         Q.jsx("div",{className:"flex justify-center",children:Q.jsxs(Vst,{modal:false,children:[
             Q.jsx(Wst,{asChild:true,children:Q.jsx(Lf,{variant:"ghost",className:"h-8 w-8 p-0 hover:bg-muted","aria-label":"节点操作","data-xse-node-actions":"true",disabled:busy,children:Q.jsx(Fat,{className:"size-4"})})}),
@@ -69,7 +89,7 @@ function XseRc2NodeAction({node,refetch,inventoryFailed=false}){
         ]})}),
         confirmation&&Q.jsx(XseRc2NodeConfirm,{action:confirmation,onClose:()=>setConfirmation(null),onConfirm:()=>{const selected=confirmation;setConfirmation(null);selected==="reset"?reset():selected==="delete"?remove():mutate(selected)}}),
         rebindTarget&&Q.jsx(XseRc2NodeConfirm,{action:"rebind",onClose:()=>setRebindTarget(null),onConfirm:rebind}),
-        detail&&Q.jsx(XseRc2NodeDetails,{node,onClose:()=>setDetail(false)}),metadata&&Q.jsx(XseRc2NodeMetadata,{node,onDone:()=>{setMetadata(false);refresh()},onClose:()=>setMetadata(false)}),copy&&Q.jsx(XseRc2NodeCopy,{node,onDone:()=>{setCopy(false);refresh()},onClose:()=>setCopy(false)})
+        detail&&Q.jsx(XseRc2NodeDetails,{node,onClose:()=>setDetail(false)}),udp&&Q.jsx(XseRc2NodeUdpRelay,{node,onClose:()=>setUdp(false),onDone:async()=>{setUdp(false);try{await refetch?.()}finally{refresh()}}}),metadata&&Q.jsx(XseRc2NodeMetadata,{node,onDone:()=>{setMetadata(false);refresh()},onClose:()=>setMetadata(false)}),copy&&Q.jsx(XseRc2NodeCopy,{node,onDone:()=>{setCopy(false);refresh()},onClose:()=>setCopy(false)})
     ]});
 }
 

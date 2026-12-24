@@ -57,3 +57,14 @@ $line=Format::surge($row);$yaml=Format::mihomo($row);
 check(is_string($line)&&str_contains($line,'reuse=false, tfo=false, udp-relay=false')&&str_contains($line,", mode=unshaped\n")&&
     !str_contains($line,'test-url=')&&!str_contains($line,'test-timeout=')&&
     $yaml['reuse']===false&&$yaml['tfo']===false&&$yaml['udp']===false&&!isset($yaml['obfs-opts']),'managed v6 plain format');
+
+foreach([4,5,6] as $v){
+    $row['protocol_settings']=['backend'=>'native_network','version'=>$v,'mode'=>'default',
+        'udp_relay'=>true,'v45_opt_in'=>true]+($v===6?[]:['obfs'=>'http']);
+    $line=Format::surge($row);$yaml=Format::mihomo($row);
+    check(is_string($line)&&str_contains($line,'reuse=false, tfo=false')&&!str_contains($line,'udp-relay=')&&
+        ($v===6||str_contains($line,'obfs=http'))&&$yaml['udp']===true&&$yaml['reuse']===false&&$yaml['tfo']===false,
+        "managed v$v opted-in UDP preserves transport settings");
+    $row['protocol_settings']['udp_relay']='true';
+    check(Format::mihomo($row)['udp']===false,"managed v$v requires boolean readiness");
+}

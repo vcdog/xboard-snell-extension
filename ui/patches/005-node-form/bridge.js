@@ -11,15 +11,19 @@ async function xseNodeRequest(path,data){
     return response.json();
 }
 async function xseNodePages(kind){
-    let after=0,items=[],v45=false;
+    let after=0,items=[],v45=false,udpRelayAvailable=null;
     for(let page=0;page<10;page++){
         const result=await xseNodeRequest('/context?kind='+encodeURIComponent(kind)+'&after='+after+'&limit=100');
         if(!result||!Array.isArray(result.items))throw Error('Snell '+kind+' 目录格式无效');
         items.push(...result.items);
-        if(page===0)v45=result.v45_obfs===true;
+        if(page===0){
+            if(typeof result.udp_relay_available!=="boolean")throw Error("Snell UDP 中继能力格式无效");
+            v45=result.v45_obfs===true;udpRelayAvailable=result.udp_relay_available;
+        }
         else if(v45!==(result.v45_obfs===true))throw Error("Snell 能力已变化，请刷新");
+        else if(udpRelayAvailable!==result.udp_relay_available)throw Error("Snell UDP 中继能力已变化，请刷新");
         const next=xseNext(result.next_after,after);
-        if(next===null)return {items,v45};
+        if(next===null)return {items,v45,udp_relay_available:udpRelayAvailable};
         after=next;
     }
     throw Error('Snell '+kind+' 目录超过安全加载范围');
@@ -29,7 +33,8 @@ window.xseRc2NodeResources=async()=>{
     const machines=machinePage.items,scopes=scopePage.items;
     if(!machines.every(row=>row&&row.id!=null&&typeof row.is_active==='boolean')||
        !scopes.every(row=>row&&row.id!=null&&typeof row.kind==='string'))throw Error('Snell 服务器目录格式无效');
-    const context={machines,scopes,v45:machinePage.v45&&scopePage.v45};
+    if(machinePage.udp_relay_available!==scopePage.udp_relay_available)throw Error("Snell UDP 中继能力已变化，请刷新");
+    const context={machines,scopes,v45:machinePage.v45&&scopePage.v45,udp_relay_available:machinePage.udp_relay_available};
     window.__xseRc2NodeContext=context;
     return context;
 };

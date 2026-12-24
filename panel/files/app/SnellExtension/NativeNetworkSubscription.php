@@ -17,6 +17,18 @@ final class NativeNetworkSubscription
     public static function enabled(): bool {
         return NativeNetworkMode::groupUsers()&&filter_var(config('snell-extension.native_network_subscription',false),FILTER_VALIDATE_BOOLEAN);
     }
+    public static function udpEnabled(): bool {
+        return filter_var(getenv('XSE_NATIVE_UDP_RELAY'),FILTER_VALIDATE_BOOLEAN)&&NativeNetworkMode::enabled();
+    }
+
+    public static function udpReady(object $scope,object $binding,Server $node): bool {
+        return self::udpEnabled()&&self::ready($scope,$binding,$node)&&
+            (self::read(self::currentKey($scope,$binding))['udp']??false)===true;
+    }
+    public static function udpActive(object $row): bool {
+        if(!self::udpEnabled()||!self::catalogReady($row))return false;
+        return (self::read(self::key((int)$row->scope_id,(int)$row->node_id,(int)$row->product_revision,(int)$row->runtime_generation))['udp']??false)===true;
+    }
     private static function key(int $scope,int $node,int $revision,int $runtime): string {
         return 'xse:network:ready:v1:'.$scope.':'.$node.':'.$revision.':'.$runtime;
     }
@@ -47,12 +59,12 @@ final class NativeNetworkSubscription
             $row->scope_enabled&&$row->machine_admission_enabled&&$row->native_machine_active&&!NativeProductPolicy::capped($row)&&
             !empty(self::read(self::key((int)$row->scope_id,(int)$row->node_id,(int)$row->product_revision,(int)$row->runtime_generation))['applied']);
     }
-    public static function offerLocked(object $s,object $b,Server $n,string $nonce,array $users,int $now): bool {
+    public static function offerLocked(object $s,object $b,Server $n,string $nonce,array $users,int $now,bool $udp=false): bool {
         try{
             if(!self::context($s,$b,$n))return false;
             $offered=[];
             foreach($users as $u)if(preg_match('/^[a-f0-9]{64}$/D',(string)($u['grant_id']??'')))$offered[(string)$u['id']]=$u['grant_id'];
-            return Cache::put(self::currentKey($s,$b),['at'=>$now,'nonce'=>hash('sha256',$nonce),'offered'=>$offered,'applied'=>null],self::TTL);
+            return Cache::put(self::currentKey($s,$b),['at'=>$now,'nonce'=>hash('sha256',$nonce),'offered'=>$offered,'applied'=>null,'udp'=>$udp],self::TTL);
         }catch(\Throwable $e){return false;}
     }
     public static function readyLocked(object $s,array $v): void {
@@ -63,6 +75,7 @@ final class NativeNetworkSubscription
         $key=self::currentKey($s,$b);$proof=self::read($key);
         abort_unless($proof&&hash_equals($proof['nonce'],hash('sha256',$v['nonce'])),409,'Stale network snapshot');
         if(!$v['user_ids']){abort_unless(Cache::forget($key),503,'Readiness cache unavailable');return;}
+        abort_unless(($proof['udp']??false)===(bool)($v['udp_relay']??false),409,'UDP relay readiness mismatch');
         $applied=[];
         foreach($v['user_ids'] as $id){
             $grant=$proof['offered'][(string)$id]??null;
@@ -118,7 +131,8 @@ final class NativeNetworkSubscription
                     return ['id'=>(int)$n->id,'type'=>'snell','name'=>'Snell '.$n->id.' - '.$n->name,
                         'host'=>$n->host,'port'=>(int)$n->server_port,'password'=>$psk,'rate'=>$n->getCurrentRate(),'tags'=>$n->tags??[],
                         'protocol_settings'=>['backend'=>'native_network','version'=>(int)$p['version'],'mode'=>(string)$p['mode'],
-                            'surge'=>$surge,'mihomo'=>$meta,'shadow_tls'=>$transport!==null]+($experimental?['v45_opt_in'=>true,'obfs'=>$p['obfs']??'','obfs_host'=>$p['obfs_host']??'']:[])+($transport!==null?['shadow_host'=>$transport['sni'],'shadow_password'=>$outer]:[])];
+                            'surge'=>$surge,'mihomo'=>$meta,'shadow_tls'=>$transport!==null,
+                            'udp_relay'=>self::udpEnabled()&&$transport===null&&($p['udp_relay']??false)===true&&($proof['udp']??false)===true]+($experimental?['v45_opt_in'=>true,'obfs'=>$p['obfs']??'','obfs_host'=>$p['obfs_host']??'']:[])+($transport!==null?['shadow_host'=>$transport['sni'],'shadow_password'=>$outer]:[])];
                 },1);
                 if($entry!==null)$out[]=$entry;
             }catch(\DomainException|\InvalidArgumentException|\JsonException|\Illuminate\Contracts\Encryption\DecryptException $e){continue;}

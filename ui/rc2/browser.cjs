@@ -342,9 +342,9 @@ async function main(){
             }
             if(p===admin+'/snell/product/context'){
                 const kind=u.searchParams.get('kind');
-                return json({items:kind==='group'?[{id:3,name:'UAT'}]:kind==='machine'?machines:scopes,next_after:null,v45_obfs:v45Enabled});
+                return json({items:kind==='group'?[{id:3,name:'UAT'}]:kind==='machine'?machines:scopes,next_after:null,v45_obfs:v45Enabled,udp_relay_available:true});
             }
-            if(p===admin+'/snell/product/index')return rejectNodeInventory?route.fulfill({status:503,json:{message:'synthetic inventory failure'}}):json({nodes,next_after:null});
+            if(p===admin+'/snell/product/index')return rejectNodeInventory?route.fulfill({status:503,json:{message:'synthetic inventory failure'}}):json({nodes:nodes.map(n=>({udp_relay:false,udp_relay_active:false,udp_relay_available:false,...n})),next_after:null});
             if(p===admin+'/server/manage/getNodes')return ok(nativeNodes);
             if(p===admin+'/server/machine/nodes')return ok(u.searchParams.get('machine_id')==='14'&&associatedMode!=='snell'?[associatedNativeNode]:[]);
             if(p===admin+'/server/group/fetch')return ok([{id:3,name:'UAT'}]);
@@ -488,7 +488,7 @@ async function main(){
         assert.equal(nodeWrites.filter(x=>x.p===admin+'/snell/product/create').length,1);
         assert.equal(nodeWrites.filter(x=>x.p===admin+'/server/manage/save').length,nativeNodeSaveCount,'Snell must never use native qL');
         assert.deepEqual(nodeWrites.find(x=>x.p===admin+'/snell/product/create').body,{scope_id:3,name:'snell-node-ci',rate:'1',group_ids:[3],version:6,mode:'default',
-            code:null,tags:[],transfer_enable:'0',rate_time_enable:false,rate_time_ranges:[],host:'snell.example.invalid',port:43311,network_mode:true,ingress_preview:false});
+            code:null,tags:[],transfer_enable:'0',rate_time_enable:false,rate_time_ranges:[],udp_relay:false,host:'snell.example.invalid',port:43311,network_mode:true,ingress_preview:false});
         await menu.click();
         await page.locator('#xse-product-content').waitFor({state:'visible'});
         assert.equal(await page.locator('#xse-product-dialog').evaluate(d=>d.matches(':modal')),false);
@@ -702,7 +702,7 @@ async function main(){
         await page.keyboard.press('Enter');
         const enabledMenu=page.getByRole('menu');
         await enabledMenu.getByRole('menuitem',{name:'停止',exact:true}).waitFor();
-        assert.deepEqual(await enabledMenu.getByRole('menuitem').allTextContents(),['编辑','复制','重置流量','删除','详情','停止']);
+        assert.deepEqual(await enabledMenu.getByRole('menuitem').allTextContents(),['编辑','复制','重置流量','删除','详情','UDP 中继面板未开放 UDP 中继能力','停止']);
         for(const item of await enabledMenu.getByRole('menuitem').all()){
             assert.equal(await item.locator('svg').count(),1,'every node menu action must have a native icon');
             assert.deepEqual(await item.locator('svg').evaluate(e=>{const s=getComputedStyle(e);return {width:s.width,height:s.height,margin:s.marginRight}}),{width:'16px',height:'16px',margin:'8px'});
@@ -784,7 +784,7 @@ async function main(){
         await copiedEditor.locator('[data-xse-node-submit="true"]').click();
         await nodeHost.getByText('sg-snell-copy-edited',{exact:true}).waitFor();
         const editWrite=nodeWrites.find(x=>x.p===admin+'/snell/product/edit'&&x.body.node_id===202);
-        assert.deepEqual(editWrite.body,{scope_id:3,node_id:202,revision:1,name:'sg-snell-copy-edited',rate:'1.00',group_ids:[3],version:6,mode:'default',code:null,tags:[],transfer_enable:'0',rate_time_enable:false,rate_time_ranges:[],host:'copy.example.invalid',port:43314});
+        assert.deepEqual(editWrite.body,{scope_id:3,node_id:202,revision:1,name:'sg-snell-copy-edited',rate:'1.00',group_ids:[3],version:6,mode:'default',code:null,tags:[],transfer_enable:'0',rate_time_enable:false,rate_time_ranges:[],udp_relay:false,host:'copy.example.invalid',port:43314});
         assert.equal(writes.some(x=>x.p===admin+'/server/manage/save'&&x.body?.id===202),false);
         const originalRevision=nodes.find(n=>n.node_id===53).revision;
         const writesBeforeReset=actionWrites.length;

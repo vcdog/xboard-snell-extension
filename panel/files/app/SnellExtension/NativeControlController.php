@@ -133,7 +133,7 @@ final class NativeControlController
                 'version'=>(int)$n->protocol_settings['version'],'mode'=>(string)$n->protocol_settings['mode'],
                 'obfs'=>empty($n->protocol_settings['obfs'])?null:$n->protocol_settings['obfs'],
                 'obfs_host'=>empty($n->protocol_settings['obfs_host'])?null:$n->protocol_settings['obfs_host'],
-                'ingress_preview'=>false,'network_mode'=>(bool)($b->product_network??false),'code'=>null,'tags'=>$n->tags??[],
+                'udp_relay'=>false,'ingress_preview'=>false,'network_mode'=>(bool)($b->product_network??false),'code'=>null,'tags'=>$n->tags??[],
                 'rate_time_enable'=>(bool)$n->rate_time_enable,'rate_time_ranges'=>$n->rate_time_enable?($n->rate_time_ranges??[]):[],
                 'transfer_enable'=>$n->transfer_enable??0]);
             $response=$this->createNode($r,true);
@@ -191,7 +191,7 @@ final class NativeControlController
             'obfs'=>'sometimes|nullable|in:http','obfs_host'=>'sometimes|nullable|string|max:253',
             'mode'=>'required|in:default,unshaped',
             'group_ids'=>'required|array|min:1|max:50','group_ids.*'=>'required|integer|min:1|distinct|exists:v2_server_group,id',
-            'rate'=>'required|numeric|min:0.01|max:100','ingress_preview'=>'sometimes|boolean','network_mode'=>'sometimes|boolean',
+            'rate'=>'required|numeric|min:0.01|max:100','ingress_preview'=>'sometimes|boolean','network_mode'=>'sometimes|boolean','udp_relay'=>'sometimes|boolean',
         ]);
         abort_if(preg_match('/[\x00-\x1f\x7f,=\[\]]/u',$v['name']) || ((int)$v['version']!==6 && $v['mode']!=='default'),422,'Invalid name or mode');
         $ingress=!empty($v['ingress_preview']);$network=!empty($v['network_mode']);
@@ -202,8 +202,10 @@ final class NativeControlController
             try{NativeBilling::rateUnits((string)$v['rate']);}catch(\DomainException $e){abort(422,'Invalid rate precision');}
         }
         $transport=self::v45Settings($v,$product&&$network);
+        $udp=(bool)($v['udp_relay']??false);
+        abort_if($udp&&(!$network||!NativeNetworkSubscription::udpEnabled()),422,'UDP relay requires the managed network profile');
         $advanced=$product?NativeProductPolicy::validate($r):[];
-        $id=DB::transaction(function()use($v,$product,$ingress,$advanced,$network,$transport){
+        $id=DB::transaction(function()use($v,$product,$ingress,$advanced,$network,$transport,$udp){
             $s=DB::table('xse_native_scopes')->where('id',$v['scope_id'])->lockForUpdate()->first();
             abort_unless($s,404);
             $machineId=NativeProductMachine::id($s);
@@ -227,7 +229,7 @@ final class NativeControlController
             $n->machine_id=null;$n->parent_id=null;$n->group_ids=array_map('strval',$v['group_ids']);$n->rate=$v['rate'];
             // Never expose a preview node through existing subscriptions or machine sync.
             $n->show=false;$n->enabled=false;
-            $n->protocol_settings=['backend'=>'native_preview','version'=>(int)$v['version'],'mode'=>$v['mode']]+$transport;
+            $n->protocol_settings=['backend'=>'native_preview','version'=>(int)$v['version'],'mode'=>$v['mode'],'udp_relay'=>$udp]+$transport;
             if($product)NativeProductPolicy::apply($n,$advanced);
             $n->saveQuietly();
             $binding=['node_id'=>$n->id,'scope_id'=>$s->id,
@@ -442,7 +444,7 @@ final class NativeControlController
     public function snapshot(Request $r)
     {
         self::gate();
-        $v=$r->validate(['node_id'=>'required|integer|min:1','nonce'=>'required|regex:/^[a-f0-9]{32}$/D','billing'=>'sometimes|boolean','reset_drain'=>'sometimes|boolean','quota_reservation'=>'sometimes|boolean','quota_instance'=>'sometimes|regex:/^[a-f0-9]{32}$/D','ingress_ip'=>'sometimes|required|string|max:15']);
+        $v=$r->validate(['node_id'=>'required|integer|min:1','nonce'=>'required|regex:/^[a-f0-9]{32}$/D','billing'=>'sometimes|boolean','reset_drain'=>'sometimes|boolean','quota_reservation'=>'sometimes|boolean','quota_instance'=>'sometimes|regex:/^[a-f0-9]{32}$/D','ingress_ip'=>'sometimes|required|string|max:15','udp_contract'=>'sometimes|integer|in:1']);
         $response=DB::transaction(function()use($r,$v){
             $s=self::scope($r,'snapshot',240);$lab=NativeShadowTLS::lab($r,$s);$network=NativeNetworkMode::requested($r,$s,$lab);$networkShadow=NativeShadowTLS::networkPolicy($r,$s,$network);
             $b=DB::table('xse_native_nodes')->where('scope_id',$s->id)->where('node_id',$v['node_id'])->where('enabled',true)->first();
@@ -499,7 +501,9 @@ final class NativeControlController
                 $reply['ingress_ip']=(string)$n->host;
             }
             if($network){$reply['network_contract']=1;
-                if(NativeNetworkSubscription::offerLocked($s,$b,$n,$v['nonce'],$users,$now))$reply['network_subscription_ready']=true;
+                $udp=isset($v['udp_contract'])&&$shadow===null&&NativeNetworkSubscription::udpEnabled()&&($p['udp_relay']??false)===true;
+                if($udp)$reply['udp_relay']=true;
+                if(NativeNetworkSubscription::offerLocked($s,$b,$n,$v['nonce'],$users,$now,$udp))$reply['network_subscription_ready']=true;
             }
             if($lab!==null||$networkShadow!==null){$reply['transport_contract']=$networkShadow!==null?2:1;$reply['transport_generation']=NativeShadowTLS::publicView((int)$n->id)['generation'];}
             if($shadow!==null){$reply['shadowtls']=$shadow;
@@ -534,6 +538,7 @@ final class NativeControlController
             'user_ids'=>'present|array|max:2000','user_ids.*'=>'required|integer|min:1|distinct']);
         return DB::transaction(function()use($r,$v){
             $s=self::scope($r,'network-ready',240);
+            $v+=$r->validate(['udp_relay'=>'sometimes|boolean']);
             NativeNetworkSubscription::readyLocked($s,$v);
             return self::reply(['ok'=>true]);
         },1);

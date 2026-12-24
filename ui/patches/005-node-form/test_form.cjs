@@ -15,7 +15,7 @@ const values={id:null,machine_id:7,name:'Snell test',host:'node.example.com',por
     listen_address:'',protocol_settings:{version:'6',mode:'default',shadowtls_enabled:false,sni:'',handshake_port:''}};
 const row={node_id:53,scope_id:13,revision:4,state:'draft',native_machine_id:7,name:values.name,
     host:values.host,port:43311,public_port:'43311',version:6,mode:'default',rate:'1.25',group_ids:[3],
-    tags:['uat'],code:null,transfer_enable:'1073741824',rate_time_enable:false,rate_time_ranges:[],
+    tags:['uat'],code:null,transfer_enable:'1073741824',rate_time_enable:false,rate_time_ranges:[],udp_relay:false,
     network_mode:true,shadowtls_available:true,shadowtls:{enabled:false,handshake_port:null,sni:null}};
 
 function harness(raw){
@@ -36,7 +36,7 @@ test('managed row normalization is lossless enough for revision-checked editing'
     const normalized=form.XseRc2NormalizeNodeEditing({...row,shadowtls:{enabled:true,handshake_port:443,sni:'tls.example.com'}});
     assert.equal(normalized.id,53);assert.equal(normalized.type,'snell');assert.equal(normalized.machine_id,7);
     assert.deepEqual(normalized.group_ids,['3']);assert.equal(normalized.port,'43311');assert.equal(normalized.server_port,'43311');
-    assert.deepEqual(normalized.protocol_settings,{id:53,xse_state:'draft',version:'6',mode:'default',shadowtls_enabled:true,handshake_port:'443',sni:'tls.example.com',xse_remote:true,xse_node_port:'43311',xse_transport_available:true});
+    assert.deepEqual(normalized.protocol_settings,{id:53,xse_state:'draft',version:'6',mode:'default',shadowtls_enabled:true,udp_relay:false,udp_relay_active:false,udp_relay_available:false,handshake_port:'443',sni:'tls.example.com',xse_remote:true,xse_node_port:'43311',xse_transport_available:true});
     assert.equal(form.XseRc2TransferGiB(normalized,'1073741824'),'1');
     assert.equal(form.XseRc2TransferGiB(normalized,'536870912'),'0.5');
 });
@@ -60,7 +60,7 @@ test('Snell create uses only /create with exact planned payload',async()=>{
     await form.XseRc2NodeSubmit({...args,serverType:'snell',editing:null});
     assert.equal(events.native.length,0);assert.equal(events.snell.length,1);assert.equal(events.snell[0].path,'/create');
     assert.deepEqual(events.snell[0].data,{scope_id:13,name:'Snell test',rate:'1.25',group_ids:[3],version:6,mode:'default',
-        code:null,tags:['uat'],transfer_enable:'1073741824',rate_time_enable:false,rate_time_ranges:[],
+        code:null,tags:['uat'],transfer_enable:'1073741824',rate_time_enable:false,rate_time_ranges:[],udp_relay:false,
         host:'node.example.com',port:43311,network_mode:true,ingress_preview:false});
     assert.equal(events.closed,1);assert.equal(events.refreshed,1);assert.deepEqual(events.error,[]);
 });

@@ -44,7 +44,7 @@ final class Format
         else $httpObfs='';
         $shadowTLS=!empty($p['shadow_tls']);
         $options=($managed&&!$shadowTLS)?'reuse=false, tfo=false':'reuse=true, tfo=true';
-        $line="$name = snell, $host, $port, psk=$psk, version=$v, ".$options.($managed?', udp-relay=false':'');
+        $line="$name = snell, $host, $port, psk=$psk, version=$v, ".$options.($managed&&!self::managedUDP($p)?', udp-relay=false':'');
         $line.=$httpObfs;
         if ($v===6) $line.=", mode=$mode";
         if ($shadowTLS) {
@@ -53,6 +53,10 @@ final class Format
         }
         return $line."\n";
     }
+    private static function managedUDP(array $settings): bool {
+        return ($settings['backend']??'')==='native_network'&&!($settings['shadow_tls']??false)&&($settings['udp_relay']??false)===true;
+    }
+
     public static function mihomo(array $s): ?array
     {
         $f=self::fields($s); if (!$f) return null;
@@ -65,7 +69,7 @@ final class Format
             !preg_match('/^[a-f0-9]{64}$/D',$psk)||!preg_match('/^[a-f0-9]{64}$/D',(string)$p['shadow_password'])||
             hash_equals($psk,$p['shadow_password'])||filter_var($p['shadow_host'],FILTER_VALIDATE_IP)!==false))return null;
         $managed=$managed||$lab;
-        $out=['name'=>$name,'type'=>'snell','server'=>$host,'port'=>$port,'psk'=>$psk,'version'=>$v,'udp'=>!$managed,'reuse'=>!$managed,'tfo'=>!$managed];
+        $out=['name'=>$name,'type'=>'snell','server'=>$host,'port'=>$port,'psk'=>$psk,'version'=>$v,'udp'=>!$managed||self::managedUDP($p),'reuse'=>!$managed,'tfo'=>!$managed];
         if ($v===6) $out['mode']=$mode;
         if(($p['obfs']??'')==='http')$out['obfs-opts']=['mode'=>'http']+(!empty($p['obfs_host'])?['host'=>$p['obfs_host']]:[]);
         if (!empty($p['shadow_tls'])) {

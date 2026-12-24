@@ -33,7 +33,7 @@ test('renders safe Snell transport badges for obfs and Shadow-TLS states',()=>{
     assert.equal(badge({version:7,obfs:'http'}).children,'未知');
     assert.equal(badge({version:5,obfs:'',shadowtls:{enabled:true}})['data-xse-transport-label'],'stls');
 });
-const base={node_id:53,scope_id:3,revision:7,name:'managed',native_machine_id:14,host:'example.invalid',port:43311,public_port:'43311',version:6,mode:'default',group_ids:[3],state:'enabled',published:true,publication_enabled:true,traffic_upload:'9007199254740993',traffic_download:'7',usage_baseline_upload:'3',usage_baseline_download:'2',transfer_enable:'9223372036854775807',runtime:{online_users:2}};
+const base={udp_relay:false,udp_relay_active:false,udp_relay_available:false,node_id:53,scope_id:3,revision:7,name:'managed',native_machine_id:14,host:'example.invalid',port:43311,public_port:'43311',version:6,mode:'default',group_ids:[3],state:'enabled',published:true,publication_enabled:true,traffic_upload:'9007199254740993',traffic_download:'7',usage_baseline_upload:'3',usage_baseline_download:'2',transfer_enable:'9223372036854775807',runtime:{online_users:2}};
 test('normalizes managed and historical standalone nodes without numeric traffic loss',()=>{
     const result=rows([base,{...base,node_id:54,native_machine_id:null,state:'retired',published:false,runtime:null}], [{id:3,name:'UAT'}],[{id:14,name:'SG'}]);
     assert.equal(result[0].id,53);assert.equal(result[0].machine.name,'SG');assert.equal(result[0].groups[0].name,'UAT');

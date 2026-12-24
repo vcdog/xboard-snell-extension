@@ -2,7 +2,7 @@
 // intact for every protocol except the explicitly selected Snell option.
 function XseRc2NodeSchema(){
     return py({id:dy().optional().nullable(),xse_state:cy().default("new"),version:cy().default("6"),mode:cy().default("default"),
-        obfs:cy().default(""),obfs_host:cy().default(""),shadowtls_enabled:uy().default(false),sni:cy().default(""),handshake_port:cy().default(""),xse_remote:uy().default(false),xse_node_port:cy().default(""),xse_transport_available:uy().default(false)});
+        obfs:cy().default(""),obfs_host:cy().default(""),shadowtls_enabled:uy().default(false),udp_relay:uy().default(false),udp_relay_active:uy().default(false),udp_relay_available:uy().default(false),sni:cy().default(""),handshake_port:cy().default(""),xse_remote:uy().default(false),xse_node_port:cy().default(""),xse_transport_available:uy().default(false)});
 }
 function XseRc2SnellFields({form:t}){
     const v45=window.__xseRc2NodeContext?.v45===true,obfs=t.watch("obfs")||"",version=String(t.watch("version")||"6"),tls=Boolean(t.watch("shadowtls_enabled")),state=t.watch("xse_state")||"new",
@@ -12,7 +12,11 @@ function XseRc2SnellFields({form:t}){
             obfs==="http"?"HTTP 混淆与 Shadow-TLS v3 不能同时启用。":
             state==="new"?"请先保存草稿，再编辑启用 Shadow-TLS v3。":
             !transportEditable?"当前托管网络未开放 Shadow-TLS v3。请检查面板开关和节点的 TLS 握手服务。":"",
-        listenPort=String(t.watch("xse_node_port")||""),handshake=String(t.watch("handshake_port")||""),remote=t.watch("xse_remote")===true,collision=Boolean(listenPort&&handshake&&Number(listenPort)===Number(handshake));
+        listenPort=String(t.watch("xse_node_port")||""),handshake=String(t.watch("handshake_port")||""),remote=t.watch("xse_remote")===true,collision=Boolean(listenPort&&handshake&&Number(listenPort)===Number(handshake)),
+        udpRequested=t.watch("udp_relay")===true,udpActive=t.watch("udp_relay_active")===true,udpAvailable=window.__xseRc2NodeContext?.udp_relay_available===true,
+        udpEligible=XseRc2NodeContract().udpRelayEligible({version,obfs,shadowtls_enabled:tls},{udp_relay_available:true}),udpEditable=policyEditable&&!used,
+        udpReason=!udpAvailable?"面板开关未开放 UDP 中继。":tls?"Shadow-TLS 不支持 UDP 中继。":!udpEligible?"仅支持 V4/V5（可带 HTTP 混淆）及 plain V6。":used?"已使用节点请从节点操作中切换。":"";
+    const udpStatus=!udpAvailable||!udpEligible?"不可用":udpRequested?(udpActive?"请求开启 · 已生效":"请求开启 · 待生效"):"请求关闭 · 未生效";
     return Q.jsxs("div",{"data-xse-snell-protocol-fields":"true",className:"space-y-4 rounded-lg border border-primary/20 bg-primary/5 p-4",children:[
         Q.jsxs("div",{className:"grid grid-cols-2 gap-3",children:[
             Q.jsx($y,{control:t.control,name:"version",render:({field:e})=>Q.jsxs(Gy,{children:[
@@ -50,6 +54,13 @@ function XseRc2SnellFields({form:t}){
                 Q.jsx($y,{control:t.control,name:"handshake_port",render:({field:e})=>Q.jsxs(Gy,{children:[Q.jsx(Zy,{className:"font-mono text-[11px]",children:remote?"远端 TLS 握手端口":"本地 TLS 握手端口"}),Q.jsx(Yy,{children:Q.jsx(u8e,{type:"number",min:remote?"443":"1024",max:"65535",readOnly:remote,"aria-invalid":collision,className:"h-8 font-mono text-xs",...e})})]})}),
                 Q.jsx($y,{control:t.control,name:"sni",render:({field:e})=>Q.jsxs(Gy,{children:[Q.jsx(Zy,{className:"font-mono text-[11px]",children:"TLS 证书域名（SNI）"}),Q.jsx(Yy,{children:Q.jsx(u8e,{placeholder:"tls.example.com",readOnly:remote,className:"h-8 font-mono text-xs",...e})})]})})
             ]})
+        ]})}),
+        Q.jsx($y,{control:t.control,name:"udp_relay",render:({field:e})=>Q.jsxs(Gy,{children:[
+            Q.jsxs("div",{className:"flex items-center justify-between gap-3",children:[
+                Q.jsxs("div",{className:"min-w-0",children:[Q.jsx(Zy,{className:"font-mono text-[11px] text-foreground/80",children:"允许 UDP 中继"}),Q.jsx("p",{className:"text-xs text-muted-foreground",children:udpReason||"仅控制托管 Snell 的 UDP 中继请求；实际生效状态以节点回报为准。"})]}),
+                Q.jsx(oZt,{"aria-label":"允许 UDP 中继","data-xse-udp-switch":"true","aria-describedby":"xse-udp-relay-status",checked:Boolean(e.value),onCheckedChange:e.onChange,disabled:!udpEditable||!udpAvailable||!udpEligible,className:"scale-90"})
+            ]}),
+            Q.jsxs("p",{id:"xse-udp-relay-status",className:"text-xs text-muted-foreground","data-xse-udp-relay-status":"true",children:["请求：",udpRequested?"开启":"关闭"," · 生效：",udpActive?"已生效":"未生效"," · ",udpStatus]})
         ]})})
     ]});
 }
@@ -75,6 +86,9 @@ function XseRc2NormalizeNodeEditing(row){
         if(row.obfs)settings.obfs=String(row.obfs);
         if(row.obfs_host)settings.obfs_host=String(row.obfs_host);
         settings.shadowtls_enabled=Boolean(row.shadowtls&&row.shadowtls.enabled);
+        settings.udp_relay=Boolean(row.udp_relay);
+        settings.udp_relay_active=Boolean(row.udp_relay_active);
+        settings.udp_relay_available=Boolean(row.udp_relay_available);
         settings.handshake_port=row.shadowtls?.handshake_port==null?"":String(row.shadowtls.handshake_port);
         settings.sni=row.shadowtls?.sni??"";
         if(!settings.shadowtls_enabled&&row.shadowtls_remote_sni){
@@ -93,7 +107,7 @@ function XseRc2NormalizeNodeEditing(row){
 function XseRc2NodeValue(values){
     const p=values.protocol_settings&&typeof values.protocol_settings==="object"?values.protocol_settings:{};
     const gb=String(values.transfer_enable_gb||"0");
-    return {...values,version:p.version??"6",mode:p.mode??"default",obfs:p.obfs??"",obfs_host:p.obfs_host??"",shadowtls_enabled:Boolean(p.shadowtls_enabled),sni:p.sni??"",handshake_port:p.handshake_port??"",transfer_enable:gb==="0"?"0":XseRc2NodeContract().gibToBytes(gb)};
+    return {...values,version:p.version??"6",mode:p.mode??"default",obfs:p.obfs??"",obfs_host:p.obfs_host??"",shadowtls_enabled:Boolean(p.shadowtls_enabled),udp_relay:Boolean(p.udp_relay),udp_relay_active:Boolean(p.udp_relay_active),sni:p.sni??"",handshake_port:p.handshake_port??"",transfer_enable:gb==="0"?"0":XseRc2NodeContract().gibToBytes(gb)};
 }
 function XseRc2NodeError(error){
     const message=error&&typeof error.message==="string"?error.message:"节点保存失败";

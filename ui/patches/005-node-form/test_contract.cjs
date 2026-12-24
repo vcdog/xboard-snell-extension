@@ -13,7 +13,7 @@ function runContractTests(C){
     function test(f){f();passed++;}
     test(()=>eq(C.eligible(ctx.machines,ctx.scopes),[{machine_id:7,scope_id:13,name:"M7"}]));
     test(()=>throws(()=>C.eligible(ctx.machines,[...ctx.scopes,{...ctx.scopes[0],id:16}])));
-    test(()=>{const r=C.create(v,ctx);eq(r.path,"/create");eq(r.data,{scope_id:13,name:"Snell test",rate:"1.25",group_ids:[3],version:6,mode:"default",code:null,tags:["uat"],transfer_enable:"0",rate_time_enable:false,rate_time_ranges:[],host:v.host,port:43311,network_mode:true,ingress_preview:false});});
+    test(()=>{const r=C.create(v,ctx);eq(r.path,"/create");eq(r.data,{scope_id:13,name:"Snell test",rate:"1.25",group_ids:[3],version:6,mode:"default",code:null,tags:["uat"],transfer_enable:"0",rate_time_enable:false,rate_time_ranges:[],udp_relay:false,host:v.host,port:43311,network_mode:true,ingress_preview:false});});
     test(()=>eq(C.create({...v,version:5},ctx).data.version,5));
     test(()=>throws(()=>C.create({...v,version:4},ctx)));
     test(()=>{
