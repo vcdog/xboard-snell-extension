@@ -71,6 +71,50 @@ final class NativeNodeDetach
         },3);
         return response()->json($data)->header('Cache-Control','no-store, private');
     }
+    /** Reclaim only the original endpoint. Activation and publication remain separate. */
+    public function rebind(Request $r) {
+        NativeProductController::gate();
+        $admin=Auth::guard('sanctum')->user();
+        abort_unless($admin?->is_admin&&(int)$admin->id>0,403);
+        $v=$r->validate(['scope_id'=>'required|integer|min:1','node_id'=>'required|integer|min:1','revision'=>'required|integer|min:1']);
+        NativeLedger::requireTransactional(['v2_server_machine','v2_server','xse_native_nodes','xse_native_scopes',
+            'xse_native_node_detach','xse_native_lifecycle_events','xse_native_maintenance','xse_native_reconciliation']);
+        $data=DB::transaction(function()use($v,$admin){
+            $machine=DB::table('xse_native_scopes')->where('id',$v['scope_id'])->value('native_machine_id');
+            abort_unless($machine&&DB::table('v2_server_machine')->where('id',$machine)->lockForUpdate()->first(),409,'原服务器不存在');
+            $s=DB::table('xse_native_scopes')->where('id',$v['scope_id'])->lockForUpdate()->first();
+            abort_unless($s&&(int)$s->native_machine_id===(int)$machine&&$s->enabled&&NativeProductMachine::active($s),409,'请先启用原服务器及 Snell 接入');
+            NativeMaintenance::assertMutable((int)$s->id);
+            $b=DB::table('xse_native_nodes')->where('scope_id',$s->id)->where('node_id',$v['node_id'])->lockForUpdate()->first();
+            $n=Server::where('type','snell')->lockForUpdate()->find($v['node_id']);
+            $op=DB::table('xse_native_node_detach')->where('node_id',$v['node_id'])->lockForUpdate()->first();
+            abort_unless($b&&$n&&$op&&$op->state==='detached'&&$op->finished_at>0&&
+                preg_match('/^[a-f0-9]{64}$/D',(string)$op->proof_digest)&&
+                (int)$op->scope_id===(int)$s->id&&(int)$op->machine_id===(int)$machine&&
+                (int)$op->revision===(int)$v['revision']&&(int)$op->revision===(int)$b->product_revision&&
+                (int)$op->revision<PHP_INT_MAX&&$b->product_managed&&!$b->product_retired_at&&
+                !$b->enabled&&!$b->product_publish&&!$b->product_ingress&&!$n->show&&!$n->enabled&&
+                $n->machine_id===null&&$n->parent_id===null&&($n->protocol_settings['backend']??'')==='native_preview'&&
+                (int)$op->port===(int)$n->server_port&&hash_equals(self::tombstone($op),$b->endpoint_hash)&&
+                hash_equals($op->endpoint_hash,hash('sha256',strtolower($n->host).':'.(int)$n->server_port)),409,'解绑状态或节点版本已变化，请刷新');
+            abort_if(DB::table('xse_native_reconciliation')->where('scope_id',$s->id)->where('node_id',$n->id)
+                ->where('state','pending')->lockForUpdate()->first(),409,'请先处理节点对账记录');
+            $others=DB::table('xse_native_nodes as b')->where('b.scope_id',$s->id)
+                ->where(fn($q)=>$q->whereNull('b.product_retired_at')->orWhere('b.product_retired_at',0));
+            abort_if(self::associated($others)->count()>=NativeProductMachine::MAX_NODES,409,'原服务器节点数已达上限');
+            abort_if(NativeProductMachine::endpointReserved(strtolower($n->host),(int)$n->server_port,(int)$n->id),409,'原地址和端口已被占用');
+            NativeProductMachine::assertPort($s,(int)$n->server_port,(int)$n->id);
+            NativeShadowTLS::assertActivation($s,$b,$n);
+            $revision=(int)$op->revision+1;
+            DB::table('xse_native_lifecycle_events')->insert(['action'=>'rebind','machine_id'=>$machine,'scope_id'=>$s->id,
+                'node_id'=>$n->id,'revision'=>$revision,'operator_id'=>$admin->id,'created_at'=>time(),
+                'evidence'=>json_encode(['detach'=>$op],JSON_THROW_ON_ERROR)]);
+            DB::table('xse_native_nodes')->where('node_id',$n->id)->update(['product_revision'=>$revision,'endpoint_hash'=>$op->endpoint_hash]);
+            DB::table('xse_native_node_detach')->where('node_id',$n->id)->delete();
+            return ['node_id'=>(int)$n->id,'scope_id'=>(int)$s->id,'revision'=>$revision,'association_state'=>'attached'];
+        },3);
+        return response()->json($data)->header('Cache-Control','no-store, private');
+    }
     public static function tombstone(object $op): string {
         return 'detached:'.substr(hash('sha256',implode('|',[$op->scope_id,$op->node_id,$op->nonce,$op->revision,$op->endpoint_hash])),0,55);
     }

@@ -57,7 +57,7 @@
       "target": "public/assets/admin/assets/index-CEIYH7i8.js",
       "label": "native detail receives original data only",
       "anchor": "Q.jsx(A3t,{machine:u,open:g,onOpenChange:e=>{p(e),e||n(e=>{const t=new URLSearchParams(e);return t.delete(\"machine_id\"),t})}})]})}const B3t=",
-      "replace": "!xseOnly&&Q.jsx(A3t,{machine:u,open:g,onOpenChange:e=>{p(e),e||n(e=>{const t=new URLSearchParams(e);return t.delete(\"machine_id\"),t})}})]})}const B3t="
+      "replace": "!xseOnly&&Q.jsx(A3t,{machine:u,open:g,refetch:f,onOpenChange:e=>{p(e),e||n(e=>{const t=new URLSearchParams(e);return t.delete(\"machine_id\"),t})}})]})}const B3t="
     },
     {
       "target": "public/assets/admin/assets/index-CEIYH7i8.js",

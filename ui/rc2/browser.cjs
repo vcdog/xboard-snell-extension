@@ -36,6 +36,8 @@ const nativeNodes=[{id:101,type:'vless',name:'native-node-ci',rate:'1.00',group_
 // Isolated mixed inventory for the server-detail associated-nodes regression.
 const associatedNativeNode={id:141,type:'hysteria',name:'native-associated-ci',host:'native-associated.example.invalid',port:8443,enabled:true,machine_id:14};
 let associatedMode='',associatedFixture;
+let rejectRebind=false,retirementStatus,retirementConflict=false;
+const pendingRebind=Promise.withResolvers(),pendingRetirement=Promise.withResolvers();
 let snellCreated=null;
 let rejectNodeInventory=false,v45Enabled=false;
 let rejectPublication=false;
@@ -73,6 +75,115 @@ function html(){
 const calls=[];
 let kernelMode='auto';
 let credentialMode='valid',releaseCredential;
+async function verifyRebind(page){
+    associatedFixture={...nodes[0],node_id:304,name:'snell-associated-ci',state:'stopped',native_machine_id:null,revision:10,
+        native_machine_active:true,machine_admission_enabled:true,scope_enabled:true,association_state:'detached',
+        published:false,publication_enabled:false,runtime:null};
+    nodes.push(associatedFixture);
+    await page.setViewportSize({width:1440,height:1000});
+    await page.goto(origin+'/admin#/server/snell?tab=nodes');
+    const detachedRow=page.locator('#xse-rc2-native-node-host').getByRole('row').filter({hasText:'snell-associated-ci'});
+    const detachedActions=detachedRow.getByRole('button',{name:'节点操作',exact:true});
+    await detachedRow.getByText('未关联服务器',{exact:true}).waitFor();
+    const openRebind=async()=>{
+        await detachedActions.click();
+        await page.getByRole('menuitem',{name:'重新绑定原服务器',exact:true}).click();
+    };
+    const beforeRebind=actionWrites.length;
+    await openRebind();
+    await page.getByRole('alertdialog').getByText(/保持停用和未发布/).waitFor();
+    await page.getByRole('button',{name:'取消',exact:true}).click();
+    assert.equal(actionWrites.length,beforeRebind,'cancel rebind must not write');
+    await page.evaluate(()=>document.documentElement.classList.add('dark'));
+    await page.setViewportSize({width:390,height:844});
+    const detachedCard=page.locator('#xse-rc2-native-node-host .rounded-xl.overflow-hidden').filter({hasText:'snell-associated-ci'});
+    await detachedCard.getByRole('button',{name:'节点操作',exact:true}).click();
+    await page.getByRole('menuitem',{name:'重新绑定原服务器',exact:true}).click();
+    const mobileRebind=page.getByRole('dialog',{name:'重新绑定原服务器？',exact:true});
+    await mobileRebind.getByText(/保持停用和未发布/).waitFor();
+    assert.ok(await mobileRebind.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().width<=innerWidth));
+    await mobileRebind.getByRole('button',{name:'取消',exact:true}).click();
+    await mobileRebind.waitFor({state:'hidden'});
+    assert.equal(actionWrites.length,beforeRebind,'cancel mobile rebind must not write');
+    await page.setViewportSize({width:1440,height:1000});
+    await page.evaluate(()=>document.documentElement.classList.remove('dark'));
+    rejectRebind=true;
+    await openRebind();
+    await page.getByRole('button',{name:'确认重新绑定',exact:true}).click();
+    await page.getByText('状态或版本冲突，请刷新后重试',{exact:true}).waitFor();
+    await detachedRow.getByText('未关联服务器',{exact:true}).waitFor();
+    rejectRebind=false;
+    const rebindRevision=associatedFixture.revision;
+    await openRebind();
+    const rebindRequest=page.waitForRequest(req=>req.method()==='POST'&&req.url().endsWith('/snell/product/rebind'));
+    await page.getByRole('button',{name:'确认重新绑定',exact:true}).click();
+    await rebindRequest;
+    const releaseRebind=await pendingRebind.promise;
+    assert.equal(await detachedActions.isDisabled(),true,'pending rebind must block another operation');
+    assert.equal(actionWrites.length,beforeRebind+2);
+    releaseRebind();
+    await detachedRow.getByText('SG-server-01',{exact:true}).waitFor();
+    assert.equal(await detachedRow.locator('[data-xse-node-state]').innerText(),'停止');
+    assert.equal(await detachedRow.getByRole('switch').isChecked(),false);
+    assert.deepEqual(actionWrites.slice(beforeRebind),Array(2).fill({p:admin+'/snell/product/rebind',body:{node_id:304,scope_id:3,revision:rebindRevision}}));
+    await detachedActions.click();
+    assert.equal(await page.getByRole('menuitem',{name:'重新绑定原服务器',exact:true}).count(),0);
+    await page.keyboard.press('Escape');
+    console.log('PASS detached Snell rebind desktop and mobile dark confirmation, cancel, conflict, single write and stopped/unpublished refresh');
+}
+
+async function verifyForceRetirement(page){
+    const retirementMachine=machines.find(m=>m.id===16),retirementCatalog=catalog.find(m=>m.machine_id===16);
+    retirementMachine.last_seen_at=0;
+    Object.assign(retirementCatalog,{native_last_seen_at:0,snell_last_seen_at:now-600,snell_runtime_status:'offline',snell_enabled:false});
+    retirementStatus={...retirementCatalog,admission_available:false,maintenance:null,nodes:[]};
+    await page.setViewportSize({width:1440,height:1000});
+    await page.goto(origin+'/admin#/server/machine?machine_id=16');
+    const forceRetire=page.getByRole('button',{name:'强制退役并删除',exact:true});
+    const forceTitle={name:'强制退役并删除服务器？',exact:true};
+    const forceDialog=page.getByRole('alertdialog',forceTitle).or(page.getByRole('dialog',forceTitle));
+    const forceSubmit=forceDialog.getByRole('button',{name:'确认强制退役并删除',exact:true});
+    const forceName=forceDialog.getByRole('textbox',{name:/请输入服务器名/});
+    const beforeRetirement=writes.length;
+    const openForce=async()=>{await forceRetire.click();await forceDialog.waitFor()};
+    await openForce();
+    await forceDialog.getByText(/未收到排空证明.*未上报流量.*历史账本.*不可逆/).waitFor();
+    assert.equal(await forceSubmit.isDisabled(),true);
+    await forceName.fill('snell-zero-fixture ');
+    assert.equal(await forceSubmit.isDisabled(),true);
+    await forceName.fill('snell-zero-fixture');
+    assert.equal(await forceSubmit.isEnabled(),true);
+    const lightForceBackground=await forceDialog.evaluate(el=>getComputedStyle(el).backgroundColor);
+    await forceDialog.getByRole('button',{name:'取消',exact:true}).click();
+    await forceDialog.waitFor({state:'hidden'});
+    assert.equal(writes.length,beforeRetirement,'cancel force retirement must not write');
+    await page.evaluate(()=>document.documentElement.classList.add('dark'));
+    await page.setViewportSize({width:390,height:844});
+    await openForce();
+    assert.equal(await forceName.inputValue(),'');
+    assert.ok(await forceDialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().width<=innerWidth));
+    assert.notEqual(await forceDialog.evaluate(el=>getComputedStyle(el).backgroundColor),lightForceBackground);
+    retirementConflict=true;
+    await forceName.fill('snell-zero-fixture');
+    await forceSubmit.click();
+    await page.getByText('retirement state changed',{exact:true}).waitFor();
+    await forceDialog.waitFor({state:'hidden'});
+    retirementConflict=false;
+    await openForce();
+    await forceName.fill('snell-zero-fixture');
+    const forceRequest=page.waitForRequest(req=>req.method()==='POST'&&req.url().endsWith('/snell/product/force-retire'));
+    await forceSubmit.click();await forceRequest;
+    const releaseRetirement=await pendingRetirement.promise;
+    assert.equal(await forceSubmit.isDisabled(),true);
+    assert.equal(await forceName.isDisabled(),true);
+    assert.equal(await forceDialog.getByRole('button',{name:'取消',exact:true}).isDisabled(),true);
+    releaseRetirement();
+    await page.getByText('服务器已强制退役并删除，历史账本已保留',{exact:true}).waitFor();
+    await page.waitForURL(/\/server\/machine$/);
+    await page.getByText('snell-zero-fixture',{exact:true}).waitFor({state:'hidden'});
+    assert.deepEqual(writes.slice(beforeRetirement),Array(2).fill({p:admin+'/snell/product/force-retire',body:{machine_id:16,scope_id:6,confirm_name:'snell-zero-fixture',acknowledge:true}}));
+    console.log('PASS force retirement desktop and mobile dark dialog, exact name, cancellation, conflict, pending lock and refreshed Machine list');
+}
 async function main(){
     const browser=await chromium.launch({headless:true});
     const page=await browser.newPage({viewport:{width:1440,height:1000}});
@@ -144,7 +255,16 @@ async function main(){
                     return json({...body,snell_enabled:true,token:syntheticSnellToken});
                 }
                 if(p.includes('/server/manage')||p.includes('/snell/product/create')||p.includes('/snell/product/edit')||p.includes('/snell/product/metadata')||p.includes('/snell/product/transport/draft'))nodeWrites.push({p,body});
-                if(p.includes('/snell/product/detach')||p.includes('/snell/product/state')||p.includes('/snell/product/copy')||p.includes('/snell/product/usage/reset')||p.includes('/snell/product/metadata')||p.includes('/snell/product/publication'))actionWrites.push({p,body});
+                if(p.includes('/snell/product/detach')||p.includes('/snell/product/rebind')||p.includes('/snell/product/state')||p.includes('/snell/product/copy')||p.includes('/snell/product/usage/reset')||p.includes('/snell/product/metadata')||p.includes('/snell/product/publication'))actionWrites.push({p,body});
+                if(p===admin+'/snell/product/force-retire'){
+                    assert.equal(req.method(),'POST');
+                    assert.deepEqual(body,{machine_id:16,scope_id:6,confirm_name:'snell-zero-fixture',acknowledge:true});
+                    if(retirementConflict)return route.fulfill({status:409,json:{message:'retirement state changed'}});
+                    await new Promise(resolve=>pendingRetirement.resolve(resolve));
+                    machines.splice(machines.findIndex(m=>m.id===16),1);
+                    catalog.splice(catalog.findIndex(m=>m.machine_id===16),1);
+                    return json({machine_id:16,scope_id:6,deleted:true});
+                }
                 if(req.method()==='POST'&&p===admin+'/snell/product/create'){
                     assert.equal(body.scope_id,3);assert.equal(body.port,body.server_port??body.port);
                     snellCreated={node_id:201,scope_id:body.scope_id,revision:1,state:'draft',native_machine_id:14,host:body.host,port:body.port,public_port:String(body.port),version:body.version,mode:body.mode,network_mode:true,shadowtls_available:true,shadowtls:{enabled:false}};
@@ -209,6 +329,15 @@ async function main(){
                 node.state='stopped';node.published=false;node.publication_enabled=false;node.association_state='draining';node.revision++;
                 return json({node_id:node.node_id,scope_id:node.scope_id,revision:node.revision,association_state:'draining'});
             }
+            if(req.method()==='POST'&&p===admin+'/snell/product/rebind'){
+                const node=associatedFixture;
+                assert.deepEqual(body,{node_id:node.node_id,scope_id:node.scope_id,revision:node.revision});
+                assert.equal(node.association_state,'detached');
+                if(rejectRebind)return route.fulfill({status:409,json:{message:'stale rebind'}});
+                await new Promise(resolve=>pendingRebind.resolve(resolve));
+                Object.assign(node,{association_state:'attached',revision:node.revision+1,native_machine_id:14});
+                return json({node_id:node.node_id,scope_id:node.scope_id,revision:node.revision,association_state:'attached'});
+            }
                 return route.fulfill({status:403,json:{message:'unexpected mutation denied in fixture'}});
             }
             if(p===admin+'/snell/product/context'){
@@ -219,6 +348,7 @@ async function main(){
             if(p===admin+'/server/manage/getNodes')return ok(nativeNodes);
             if(p===admin+'/server/machine/nodes')return ok(u.searchParams.get('machine_id')==='14'&&associatedMode!=='snell'?[associatedNativeNode]:[]);
             if(p===admin+'/server/group/fetch')return ok([{id:3,name:'UAT'}]);
+            if(p===admin+'/snell/product/machine/status'&&u.searchParams.get('machine_id')==='16'&&retirementStatus)return json(retirementStatus);
             if(p===admin+'/snell/product/machine/status'&&associatedMode==='error')return route.fulfill({status:503,json:{}});
             if(p===admin+'/snell/product/machine/status')return json({...state,build_versions:{actual:buildMode==='unknown'?null:{tag:'m6.9-uat-r5-rc3',node:'a'.repeat(40),core:'b'.repeat(40)},observed_at:now,comparison:{status:buildMode,fields:buildMode==='different'?['node']:[]}},snell_load:catalog[0].snell_load,nodes:(associatedMode==='native'?[]:associatedMode?[associatedFixture]:nodes).filter(n=>n.scope_id===3&&n.state!=='retired'&&n.association_state!=='detached').map(n=>({association_state:n.association_state,id:n.node_id,name:n.name,type:'snell',host:n.host,port:n.port,version:n.version,obfs:n.obfs||'',shadowtls:n.shadowtls||{enabled:false},activated:n.state==='enabled',state:n.state,revision:n.revision,runtime:n.runtime}))});
             if(p===admin+'/snell/product/machine/catalog')return json({items:catalog,next_after:null});
@@ -241,6 +371,14 @@ async function main(){
             if(p==='/api/v2/user/info')return ok({id:1,email:'test@example.invalid',is_admin:true});
             return ok([]);
         });
+        const lifecycleOnly=process.argv.includes('--lifecycle');
+        const rebindOnly=process.argv.includes('--rebind'),forceRetireOnly=process.argv.includes('--force-retire');
+        if(lifecycleOnly||rebindOnly||forceRetireOnly){
+            if(lifecycleOnly||rebindOnly)await verifyRebind(page);
+            if(lifecycleOnly||forceRetireOnly)await verifyForceRetirement(page);
+            assert.deepEqual(errors,[]);
+            return;
+        }
         await page.goto(origin+'/admin#/server/machine');
         const menu=page.locator('a[href="#/server/snell"]');
         await menu.waitFor({state:'visible',timeout:30000});
@@ -489,7 +627,13 @@ async function main(){
         });
         assert.equal(nameLayout.direction,'row');
         assert.ok(nameLayout.centerOffset<1,'node dot and name must share the native single-row center line');
-        assert.equal(await nameCell.getByText('sg-snell-02',{exact:true}).evaluate(e=>{const range=document.createRange();range.selectNodeContents(e);return range.getClientRects().length}),1,'node name must not wrap into an extra row');
+        assert.ok(await nameCell.getByText('sg-snell-02',{exact:true}).evaluate(e=>{
+            const range=document.createRange();
+            range.selectNodeContents(e);
+            const bounds=range.getBoundingClientRect();
+            const lineHeight=parseFloat(getComputedStyle(e).lineHeight);
+            return bounds.height>0&&bounds.height<=lineHeight+1;
+        }),'node name must not wrap into an extra row');
         const resourceReads=()=>calls.filter(x=>x.p===admin+'/snell/product/machine/status').length;
         const readsBeforeHover=resourceReads(),resourceTrigger=actionRow.getByRole('button',{name:'节点资源状态',exact:true});
         const publicationSwitch=actionRow.getByRole('switch',{name:'订阅显隐',exact:true});
@@ -1047,6 +1191,8 @@ async function main(){
         await meta.getByText(/当前托管网络未开放 Shadow-TLS v3/).waitFor({timeout:6000});
         assert.equal(await meta.locator('[data-xse-shadow-switch]').isDisabled(),true);
         console.log('PASS transport badges, editable draft and used node, disabled capability and V4 guards');
+        await verifyRebind(page);
+        await verifyForceRetirement(page);
         const writesBeforeRc1=writes.length;
         enabled=false;await page.setViewportSize({width:1440,height:1000});
         await page.goto(origin+'/admin?rc1=1#/server/machine');

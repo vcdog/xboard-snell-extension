@@ -9,9 +9,15 @@
   "operations": [
     {
       "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "native machine detail list refresh",
+      "anchor": "function A3t({machine:e,open:t,onOpenChange:n})",
+      "replace": "function A3t({machine:e,open:t,onOpenChange:n,refetch:xseRefetch})"
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
       "label": "A3t detail",
       "anchor": "Q.jsx(I3t,{machineId:e.id,t:i}),Q.jsx(R3t,{machineId:e.id,open:t,t:i}),Q.jsx(M3t,{machineId:e.id,machineName:e.name,open:t,t:i,onNavigate:d})",
-      "replace": "Q.jsx(I3t,{machineId:e.id,t:i}),Q.jsx(R3t,{machineId:e.id,open:t,t:i}),Q.jsx(XseRc2MachineCard,{machineId:e.id,open:t,machineName:e.name,t:i,onNavigate:d,nativeLoad:\"xseNativeLoad\" in e?e.xseNativeLoad:e.load_status??null},e.id)"
+      "replace": "Q.jsx(I3t,{machineId:e.id,t:i}),Q.jsx(R3t,{machineId:e.id,open:t,t:i}),Q.jsx(XseRc2MachineCard,{machineId:e.id,open:t,machineName:e.name,t:i,onNavigate:d,onRetired:()=>{n(!1);xseRefetch?.();window.xseRc2RefreshMachineResources?.();window.xseRc2RefreshNodeResources?.()},nativeLoad:\"xseNativeLoad\" in e?e.xseNativeLoad:e.load_status??null},e.id)"
     },
     {
       "target": "public/assets/admin/assets/index-CEIYH7i8.js",
@@ -35,7 +41,13 @@
       "target": "public/assets/admin/assets/index-CEIYH7i8.js",
       "label": "machine status shared with native detail",
       "anchor": "function M3t({machineId:e,machineName:t,open:n,t:i,onNavigate:r})",
-      "replace": "function M3t({machineId:e,machineName:t,open:n,t:i,onNavigate:r,detail,refreshDetail})"
+      "replace": "function M3t({machineId:e,machineName:t,open:n,t:i,onNavigate:r,detail,refreshDetail,onRetired})"
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "force retire from native machine detail",
+      "anchor": "Q.jsx(O3t,{machineId:e,machineName:t,open:l,onOpenChange:c,t:i})]})}",
+      "replace": "n&&XseRc2CanForceRetire(detail,e,d,nativeError)&&Q.jsx(c8e,{children:Q.jsx(XseRc2ForceRetire,{detail,machineName:t,onRetired,refreshDetail},detail.scope_id)}),Q.jsx(O3t,{machineId:e,machineName:t,open:l,onOpenChange:c,t:i})]})}"
     },
     {
       "target": "public/assets/admin/assets/index-CEIYH7i8.js",

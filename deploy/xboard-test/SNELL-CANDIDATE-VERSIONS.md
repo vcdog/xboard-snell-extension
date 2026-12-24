@@ -12,7 +12,7 @@ Reports expire after 75 seconds. Missing, malformed or expired reports display u
 Version observations never grant admission, extend leases, select binaries or change billing.
 A different version is displayed without triggering an upgrade.
 
-The rc3 candidate pins Node e2540d6ee715d4ff1c62c5bca05a5dfe6719eff0 and Core c912a5b0f1ec67ac455d1b4e7bd766c0b18a02b8.
+The detach-uat1 candidate (release 495338790, workflow 51456842777) pins Node 0dfb4b1ec2afbc16e8f4e1220abb7733395d2e12 and Core c912a5b0f1ec67ac455d1b4e7bd766c0b18a02b8.
 Linux ARM64 is cross-built. Its native runtime has not been verified by this release workflow.
 Existing release tags and assets must never be replaced.
 

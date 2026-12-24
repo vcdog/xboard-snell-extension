@@ -55,6 +55,34 @@ test('native dropdown keeps the same state and readonly operation boundaries',()
     assert.doesNotThrow(()=>c.response({node_id:53,revision:8,state:'retired',published:false,deleted:true},base,'state',undefined,'delete'));
 });
 
+test('rebind targets only the detached node and immutable original scope',()=>{
+    const detached={...base,state:'stopped',association_state:'detached',native_machine_id:null};
+    const menu=(row,options)=>c.menuState(row,options).find(x=>x.key==='rebind');
+    assert.equal(menu(detached).disabled,false);
+    assert.equal(menu(detached,{inventoryFailed:true}).disabled,true);
+    for(const association_state of ['draining','attached',undefined]){
+        const row={...detached,association_state};
+        assert.equal(menu(row),undefined);
+        assert.throws(()=>c.rebind(row),/已取消关联/);
+    }
+    assert.equal(menu({...detached,state:'retired'}),undefined);
+    for(const fields of [{state:'enabled'},{published:true},{publication_enabled:true}]){
+        const row={...detached,...fields};
+        assert.equal(menu(row).disabled,true);
+        assert.throws(()=>c.rebind(row),/未启用、未发布/);
+    }
+    assert.throws(()=>c.rebind(detached,{...detached,revision:6}),/版本/);
+    assert.throws(()=>c.rebind(detached,{...detached,scope_id:4}),/身份/);
+    assert.equal(menu({...detached,machine_admission_enabled:false}).disabled,true);
+    assert.throws(()=>c.rebind({...detached,native_machine_active:false}),/原服务器不可用/);
+    const plan=c.rebind(detached);
+    assert.equal(JSON.stringify(plan),'{"path":"/rebind","data":{"scope_id":3,"node_id":53,"revision":7}}');
+    const result={node_id:53,scope_id:3,revision:8,association_state:'attached'};
+    assert.equal(c.response(result,plan.data,'rebind'),result);
+    for(const fields of [{scope_id:undefined},{scope_id:4},{node_id:54},{revision:7},{association_state:'draining'}])
+        assert.throws(()=>c.response({...result,...fields},plan.data,'rebind'),/身份|版本|不匹配/);
+});
+
 test('publication switch is revision-bound and distinguishes intent from applied readiness',()=>{
     const ready={...base,network_mode:true,network_ready:true};
     const pending={...ready,publication_enabled:true,published:false,network_ready:false};

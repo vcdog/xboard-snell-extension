@@ -50,3 +50,18 @@ test('independent CPU and memory sample projection; unavailable stays unavailabl
     assert.equal(sample.mem.used,100);
     assert.equal(sample.updated_at,123);
 });
+
+vm.runInContext(fs.readFileSync(path.join(__dirname,'../013-machine-detail/native-card.js'),'utf8'),context);
+test('force retirement requires a scoped offline Machine with admission closed and no active nodes',()=>{
+    const eligible=context.XseRc2CanForceRetire,now=1000;
+    const detail={machine_id:14,scope_id:3,native_last_seen_at:699,snell_last_seen_at:699,snell_enabled:false,nodes:[],maintenance:null};
+    assert.equal(eligible(detail,14,[],false,now),true);
+    assert.equal(eligible({...detail,native_last_seen_at:0},14,[],false,now),true);
+    for(const fields of [{machine_id:15},{scope_id:null},{snell_enabled:true},{snell_enabled:undefined},{snell_last_seen_at:700},
+        {snell_last_seen_at:0},{native_last_seen_at:700},{native_last_seen_at:null},{nodes:null},{nodes:[{state:'enabled',activated:true}]},
+        {nodes:[{state:'stopped',activated:false}]},{nodes:[{state:'draft',activated:false}]},{maintenance:{state:'draining'}}])
+        assert.equal(eligible({...detail,...fields},14,[],false,now),false);
+    assert.equal(eligible(detail,14,[{enabled:false}],false,now),false);
+    assert.equal(eligible(detail,14,undefined,false,now),false);
+    assert.equal(eligible(detail,14,[],true,now),false);
+});

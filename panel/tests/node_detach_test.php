@@ -90,6 +90,67 @@ reconcileDetach([detachedAck($draft)]);
 verifyDetach(DB::table('xse_native_node_detach')->where('node_id',13)->value('state')==='draining','scope generation fences delayed proof');
 try{$migration->down();throw new RuntimeException('evidence discarded');}
 catch(RuntimeException $e){verifyDetach($e->getMessage()==='Refusing to discard node detach evidence','migration rollback retains durable detach history');}
+$events=require ($argv[2]??$argv[1]).'/database/migrations/2026_12_24_000032_create_xse_native_lifecycle_events.php';
+$events->up();
+DB::statement('CREATE TABLE xse_shadowtls_transport(node_id INTEGER PRIMARY KEY,scope_id INTEGER,enabled INTEGER,handshake_port INTEGER,target_port INTEGER)');
+function rebindTest(int $id,int $rev){return (new D)->rebind(Request::create('/test/rebind','POST',['scope_id'=>1,'node_id'=>$id,'revision'=>$rev]))->getData(true);}
+function deniedLifecycle(callable $f,string $label,int $status=409){
+    try{$f();throw new RuntimeException('Unexpected success: '.$label);}
+    catch(Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e){verifyDetach($e->getStatusCode()===$status,$label);}
+}
+deniedLifecycle(fn()=>rebindTest(13,2),'incomplete drain rejected');
+deniedLifecycle(fn()=>rebindTest(11,2),'stale rebind rejected');
+$actor->is_admin=0;
+deniedLifecycle(fn()=>rebindTest(11,3),'non-admin cannot rebind',403);
+$actor->is_admin=1;
+DB::table('v2_server')->where('id',12)->update(['server_port'=>42011]);
+deniedLifecycle(fn()=>rebindTest(11,3),'conflicting port rejected');
+DB::table('v2_server')->where('id',12)->update(['server_port'=>42012]);
+DB::table('xse_native_scopes')->update(['machine_admission_enabled'=>0]);
+deniedLifecycle(fn()=>rebindTest(11,3),'closed admission rejected');
+DB::table('xse_native_scopes')->update(['machine_admission_enabled'=>1]);
+$prior=DB::table('xse_native_node_detach')->where('node_id',11)->first();
+$reply=rebindTest(11,3);
+$restored=DB::table('xse_native_nodes')->where('node_id',11)->first();
+verifyDetach($reply['association_state']==='attached'&&$reply['revision']===4&&!$restored->enabled&&!$restored->product_publish&&
+    $restored->endpoint_hash===$prior->endpoint_hash&&M::endpointReserved('node.example.invalid',42011)&&detachHistory()===$history,'rebind retains history, reserves endpoint and keeps node stopped');
+verifyDetach(json_decode(DB::table('xse_native_lifecycle_events')->value('evidence'))->detach==$prior,'original detach evidence archived');
+deniedLifecycle(fn()=>rebindTest(11,3),'duplicate rebind cannot replay');
+verifyDetach(detachCall(11,4)['association_state']==='draining','next detach needs new evidence');
+try{$events->down();throw new RuntimeException('lifecycle audit lost');}
+catch(RuntimeException $e){verifyDetach($e->getMessage()==='Refusing to discard lifecycle evidence','nonempty lifecycle rollback refused');}
+config(['snell-extension.native_machine_integration'=>true]);
+DB::statement('ALTER TABLE v2_server_machine ADD COLUMN name TEXT');
+DB::statement('ALTER TABLE v2_server_machine ADD COLUMN last_seen_at INTEGER');
+DB::statement('ALTER TABLE xse_native_scopes ADD COLUMN last_seen INTEGER');
+DB::statement('ALTER TABLE xse_native_scopes ADD COLUMN machine_token_enc TEXT');
+DB::statement('ALTER TABLE xse_native_scopes ADD COLUMN token_hash TEXT');
+DB::statement('ALTER TABLE xse_native_maintenance ADD COLUMN target_scope_id INTEGER');
+DB::statement('ALTER TABLE xse_native_receipts ADD COLUMN scope_id INTEGER');
+DB::statement('ALTER TABLE xse_native_billing_grants ADD COLUMN scope_id INTEGER');
+DB::statement('CREATE TABLE xse_native_quota_reservations(scope_id INTEGER,closed_at INTEGER)');
+DB::table('v2_server_machine')->insert(['id'=>16,'name'=>'offline','is_active'=>1,'last_seen_at'=>time()-600]);
+DB::table('xse_native_scopes')->insert(['id'=>2,'kind'=>'machine','native_machine_id'=>16,'enabled'=>1,
+    'last_seen'=>time(),'machine_admission_enabled'=>0,'machine_token_enc'=>'fixture','token_hash'=>'old']);
+function forceCall(string $name='offline'){return (new App\SnellExtension\NativeMachineAdmin)->forceRetire(Request::create('/test/force','POST',
+    ['scope_id'=>2,'machine_id'=>16,'confirm_name'=>$name,'acknowledge'=>true]))->getData(true);}
+deniedLifecycle(fn()=>forceCall(),'recent Snell heartbeat blocks force');
+DB::table('xse_native_scopes')->where('id',2)->update(['last_seen'=>time()-600]);
+deniedLifecycle(fn()=>forceCall('other'),'name confirmation required');
+DB::table('v2_server_machine')->where('id',16)->update(['last_seen_at'=>time()]);
+deniedLifecycle(fn()=>forceCall(),'recent native heartbeat blocks force');
+DB::table('v2_server_machine')->where('id',16)->update(['last_seen_at'=>time()-600]);
+DB::table('xse_native_reconciliation')->insert(['id'=>2,'scope_id'=>2,'node_id'=>99,'state'=>'pending']);
+deniedLifecycle(fn()=>forceCall(),'pending reconciliation blocks force');
+DB::table('xse_native_reconciliation')->where('id',2)->delete();
+DB::beginTransaction();
+verifyDetach(forceCall()['deleted']&&!DB::table('v2_server_machine')->where('id',16)->exists()&&
+    !DB::table('xse_native_scopes')->where('id',2)->value('enabled')&&
+    json_decode(DB::table('xse_native_lifecycle_events')->where('scope_id',2)->value('evidence'))->agent_drain_confirmed===false,
+    'force retires with unconfirmed agent drain, retains disabled scope');
+DB::rollBack();
+verifyDetach(DB::table('v2_server_machine')->where('id',16)->exists()&&DB::table('xse_native_scopes')->where('id',2)->value('enabled')&&
+    !DB::table('xse_native_lifecycle_events')->where('scope_id',2)->exists(),'retirement rolls back atomically');
 echo "PASS isolated in-memory node detach lifecycle\n";
  }catch(Throwable $e){
  fwrite(STDERR,get_class($e).' '.basename($e->getFile()).':'.$e->getLine().' '.$e->getMessage().PHP_EOL);exit(1);

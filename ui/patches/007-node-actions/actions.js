@@ -14,10 +14,11 @@ function XseRc2NodeConfirm({action,onClose,onConfirm}){
         enable:["启用 Snell 节点？","仅启用当前 revision 的节点，不改变发布状态。","确认启用"],
         retire:["退役 Snell 节点？","退役前必须先停止；保留账单与审计证据，不执行链式停止或硬删除。","确认退役"],
         detach:["取消关联 Snell 节点？","将先停止该节点并取消订阅发布。确认远端停止监听、待补报清空后才解除服务器关联。节点配置、历史流量、账单和去重记录会保留；离线或补报异常时继续等待。","确认取消关联"],
+        rebind:["重新绑定原服务器？","此 Snell 节点将重新关联原服务器，保持停用和未发布。","确认重新绑定"],
         delete:["删除 Snell 节点？","将停止接入、取消订阅发布并从默认列表移除。账单、累计流量和审计历史会保留，已删除记录仍可从状态筛选查看。","确认删除"]
     }[action];
     if(!info)return null;
-    return Q.jsx(iQt,{open:true,onOpenChange:open=>{if(!open)onClose()},children:Q.jsxs(sQt,{className:"sm:max-w-[425px]",children:[Q.jsxs(oQt,{children:[Q.jsx(lQt,{children:info[0]}),Q.jsx(cQt,{children:info[1]})]}),Q.jsxs(aQt,{children:[Q.jsx(uQt,{asChild:true,children:Q.jsx(Lf,{variant:"outline",children:"取消"})}),Q.jsx(dQt,{asChild:true,children:Q.jsx(Lf,{variant:["retire","delete","detach"].includes(action)?"destructive":"default",onClick:onConfirm,children:info[2]})})]})]})});
+    return Q.jsx(iQt,{open:true,onOpenChange:open=>{if(!open)onClose()},children:Q.jsxs(sQt,{className:"sm:max-w-[425px]",children:[Q.jsxs(oQt,{children:[Q.jsx(lQt,{children:info[0]}),Q.jsx(cQt,{children:info[1]})]}),Q.jsxs(aQt,{children:[Q.jsx(uQt,{children:"取消"}),Q.jsx(dQt,{className:["retire","delete","detach"].includes(action)?ytt({variant:"destructive"}):undefined,onClick:onConfirm,children:info[2]})]})]})});
 }
 function XseRc2NodeDetails({node,onClose}){
     const traffic=XseRc2BigTraffic(node),detail=XseRc2NodeActionContract().detail(node);
@@ -35,8 +36,9 @@ function XseRc2NodeCopy({node,onDone,onClose}){
     async function submit(event){event.preventDefault();if(busy)return;setBusy(true);try{const target=targets.find(x=>String(x.id)===scope);const plan=XseRc2NodeActionContract().copy(node,target,{name,host,port});const result=await window.xseRc2NodeActionRequest(plan.path,plan.data);XseRc2NodeActionContract().response(result,node,"copy",undefined,undefined,plan.data.scope_id);gE.success("已创建新的未启用草稿");onDone()}catch(error){XseRc2NodeActionNotice(error?.message||"复制失败，请刷新后重试")}finally{setBusy(false)}}
     return Q.jsx(htt,{open:true,onOpenChange:onClose,children:Q.jsxs(ptt,{className:"max-w-md",children:[Q.jsxs(mtt,{children:[Q.jsx(_tt,{children:"复制 Snell 节点"}),Q.jsx(vtt,{children:"只复制协议配置；不会复制凭证、流量、授权或发布状态。"})]}),Q.jsxs("form",{onSubmit:submit,className:"space-y-3 p-4",children:[error&&Q.jsx("p",{role:"alert",className:"text-sm text-destructive",children:error}),Q.jsxs("label",{children:["目标 Machine",Q.jsxs(yzt,{value:scope,onValueChange:setScope,disabled:Boolean(error)||!context,children:[Q.jsx(Czt,{children:Q.jsx(wzt,{placeholder:context?"请选择目标 Machine":"正在加载服务器目录"})}),Q.jsx(Nzt,{children:targets.map(x=>Q.jsx(Lzt,{value:String(x.id),children:`${x.name??"Machine"} · SID:${x.native_machine_id}`},x.id))})]})]}),Q.jsx(u8e,{name:"name",value:name,onChange:e=>setName(e.target.value),required:true}),Q.jsx(u8e,{name:"host",value:host,onChange:e=>setHost(e.target.value),required:true}),Q.jsx(u8e,{name:"port",type:"number",min:"1024",max:"65535",value:port,onChange:e=>setPort(e.target.value),required:true}),Q.jsx(ftt,{children:Q.jsx(Lf,{type:"submit",disabled:busy||!scope||Boolean(error),children:"创建草稿"})})]})]})});
 }
-function XseRc2NodeAction({node,inventoryFailed=false}){
+function XseRc2NodeAction({node,refetch,inventoryFailed=false}){
     const [detail,setDetail]=H.useState(false),[metadata,setMetadata]=H.useState(false),[copy,setCopy]=H.useState(false),[busy,setBusy]=H.useState(false),[confirmation,setConfirmation]=H.useState(null);
+    const [rebindTarget,setRebindTarget]=H.useState(null),rebindLock=H.useRef(false);
     const {setEditingServer,setServerType,setIsOpen}=u4t();
     const contract=XseRc2NodeActionContract(),managed=node&&node.xseSnellManaged===true;
     if(!managed)return null;
@@ -44,15 +46,29 @@ function XseRc2NodeAction({node,inventoryFailed=false}){
     const mutate=async action=>{if(busy)return;setBusy(true);try{const plan=contract.state(node,action);const result=await window.xseRc2NodeActionRequest(plan.path,plan.data);contract.response(result,node,"state",undefined,action);gE.success(action==="enable"?"Snell 节点已启用":action==="stop"?"Snell 节点已停止":"Snell 节点已退役");refresh()}catch(error){XseRc2NodeActionNotice(error?.message||"节点状态操作失败，请刷新后重试")}finally{setBusy(false)}};
     const reset=async()=>{if(busy)return;setBusy(true);try{const sequence=Number(node.usage_reset_sequence??0),plan=contract.reset(node,sequence);const result=await window.xseRc2NodeActionRequest(plan.path,plan.data);contract.response(result,node,"reset",sequence);gE.success("本期流量已重置；累计流量和用户账单未清零");refresh()}catch(error){XseRc2NodeActionNotice(error?.message||"本期流量重置失败，请刷新后重试")}finally{setBusy(false)}};
     const remove=async()=>{if(busy)return;setBusy(true);try{const plan=contract.delete(node);const result=await window.xseRc2NodeActionRequest(plan.path,plan.data);contract.response(result,node,"state",undefined,"delete");gE.success("Snell 节点已删除，账单与历史记录已保留");refresh()}catch(error){XseRc2NodeActionNotice(error?.message||"节点删除失败，请刷新后重试")}finally{setBusy(false)}};
-    const items=contract.menuState(node,{inventoryFailed}),callbacks={detail:()=>setDetail(true),edit:()=>{setServerType("snell");setEditingServer(XseRc2NormalizeNodeEditing(node));setIsOpen(true)},metadata:()=>setMetadata(true),copy:()=>setCopy(true),reset:()=>setConfirmation("reset"),delete:()=>setConfirmation("delete"),stop:()=>setConfirmation("stop"),enable:()=>setConfirmation("enable"),retire:()=>setConfirmation("retire")};
-    const labels={detail:"详情",edit:"编辑",metadata:"名称及标签",copy:"复制",reset:"重置流量",delete:"删除",stop:"停止",enable:"启用",retire:"退役"};
-    const icons={detail:Wat,edit:olt,metadata:olt,copy:Mat,reset:ult,delete:Nlt,stop:clt,enable:clt,retire:Nlt};
+    async function rebind(){
+        if(!rebindTarget||rebindLock.current||busy||inventoryFailed)return;
+        rebindLock.current=true;setBusy(true);setRebindTarget(null);
+        try{
+            const {path,data}=contract.rebind(node,rebindTarget);
+            const result=await window.xseRc2NodeActionRequest(path,data);
+            contract.response(result,data,"rebind");
+            gE.success("已重新绑定原服务器，节点保持停用且未发布");
+        }catch(error){XseRc2NodeActionNotice(error?.message||"重新绑定失败，请刷新后重试")}
+        finally{
+            try{await refetch()}finally{rebindLock.current=false;setBusy(false)}
+        }
+    }
+    const items=contract.menuState(node,{inventoryFailed}),callbacks={detail:()=>setDetail(true),edit:()=>{setServerType("snell");setEditingServer(XseRc2NormalizeNodeEditing(node));setIsOpen(true)},metadata:()=>setMetadata(true),copy:()=>setCopy(true),reset:()=>setConfirmation("reset"),delete:()=>setConfirmation("delete"),stop:()=>setConfirmation("stop"),enable:()=>setConfirmation("enable"),retire:()=>setConfirmation("retire"),rebind:()=>setRebindTarget(node)};
+    const labels={detail:"详情",edit:"编辑",metadata:"名称及标签",copy:"复制",reset:"重置流量",delete:"删除",stop:"停止",enable:"启用",retire:"退役",rebind:"重新绑定原服务器"};
+    const icons={detail:Wat,edit:olt,metadata:olt,copy:Mat,reset:ult,delete:Nlt,stop:clt,enable:clt,retire:Nlt,rebind:Jat};
     return Q.jsxs(Q.Fragment,{children:[
         Q.jsx("div",{className:"flex justify-center",children:Q.jsxs(Vst,{modal:false,children:[
             Q.jsx(Wst,{asChild:true,children:Q.jsx(Lf,{variant:"ghost",className:"h-8 w-8 p-0 hover:bg-muted","aria-label":"节点操作","data-xse-node-actions":"true",disabled:busy,children:Q.jsx(Fat,{className:"size-4"})})}),
             Q.jsx(Ust,{align:"end",className:"min-w-48",children:items.map(item=>item.key==="separator"?Q.jsx(Zst,{},"separator"+items.indexOf(item)):Q.jsx(XseRc2NodeMenuItem,{label:labels[item.key],icon:icons[item.key],danger:["stop","retire","delete"].includes(item.key),disabled:busy||item.disabled,onSelect:item.disabled?undefined:callbacks[item.key],reason:item.reason},item.key))})
         ]})}),
         confirmation&&Q.jsx(XseRc2NodeConfirm,{action:confirmation,onClose:()=>setConfirmation(null),onConfirm:()=>{const selected=confirmation;setConfirmation(null);selected==="reset"?reset():selected==="delete"?remove():mutate(selected)}}),
+        rebindTarget&&Q.jsx(XseRc2NodeConfirm,{action:"rebind",onClose:()=>setRebindTarget(null),onConfirm:rebind}),
         detail&&Q.jsx(XseRc2NodeDetails,{node,onClose:()=>setDetail(false)}),metadata&&Q.jsx(XseRc2NodeMetadata,{node,onDone:()=>{setMetadata(false);refresh()},onClose:()=>setMetadata(false)}),copy&&Q.jsx(XseRc2NodeCopy,{node,onDone:()=>{setCopy(false);refresh()},onClose:()=>setCopy(false)})
     ]});
 }

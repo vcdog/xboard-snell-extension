@@ -192,6 +192,48 @@ final class NativeMachineAdmin
         return $result;
     }
 
+    /** Offline exception only. No agent acknowledgement is inferred or synthesized. */
+    public function forceRetire(Request $r): JsonResponse {
+        self::gate();
+        $admin=Auth::guard('sanctum')->user();
+        abort_unless($admin?->is_admin&&(int)$admin->id>0,403);
+        $v=$r->validate(['machine_id'=>'required|integer|min:1','scope_id'=>'required|integer|min:1',
+            'confirm_name'=>'required|string','acknowledge'=>'required|accepted']);
+        $result=self::retireOffline((int)$v['machine_id'],(int)$v['scope_id'],$v['confirm_name'],(int)$admin->id);
+        return self::reply($result);
+    }
+
+    /** Admin route or local maintenance console (operator 0). Caller must confirm the exact name. */
+    public static function retireOffline(int $id,int $scopeId,string $name,int $operator): array {
+        self::gate();
+        NativeLedger::requireTransactional(['v2_server_machine','v2_server','xse_native_scopes','xse_native_nodes',
+            'xse_native_lifecycle_events','xse_native_maintenance','xse_native_node_detach','xse_native_reconciliation',
+            'xse_native_billing_grants','xse_native_receipts','xse_native_quota_reservations']);
+        return DB::transaction(function()use($id,$scopeId,$name,$operator){
+            $m=self::machine($id,true);
+            $s=self::scope($id,true);
+            abort_unless($s&&(int)$s->id===$scopeId&&$name!==''&&hash_equals((string)$m->name,$name),409,'服务器身份或名称已变化');
+            abort_unless(!$s->machine_admission_enabled&&(int)$s->last_seen>0&&
+                max((int)$s->last_seen,(int)$m->last_seen_at)<time()-300,409,'请先关闭接入，等待原生和 Snell 心跳均离线满 5 分钟');
+            abort_if(DB::table('v2_server')->where('machine_id',$id)->lockForUpdate()->first(['id']),409,'请先解除原生节点关联');
+            abort_if(DB::table('xse_native_node_detach')->where('scope_id',$scopeId)->lockForUpdate()->first()||
+                DB::table('xse_native_quota_reservations')->where('scope_id',$scopeId)->where('closed_at',0)->lockForUpdate()->first(),
+                409,'仍有解绑记录或未结算配额，请先核对');
+            $used=NativeMaintenance::auditOfflineRetirement($s);
+            DB::table('xse_native_lifecycle_events')->insert(['action'=>'force_retire','machine_id'=>$id,
+                'scope_id'=>$scopeId,'operator_id'=>$operator,'created_at'=>time(),'evidence'=>json_encode([
+                    'name'=>$name,'native_last_seen'=>(int)$m->last_seen_at,'snell_last_seen'=>(int)$s->last_seen,
+                    'used_node_ids'=>$used,'agent_drain_confirmed'=>false,'panel_ledger_verified'=>true,
+                    'receipts'=>DB::table('xse_native_receipts')->where('scope_id',$scopeId)->count(),
+                    'grants'=>DB::table('xse_native_billing_grants')->where('scope_id',$scopeId)->count(),
+                ],JSON_THROW_ON_ERROR)]);
+            DB::table('xse_native_scopes')->where('id',$scopeId)->update(['enabled'=>false,
+                'machine_admission_enabled'=>false,'machine_token_enc'=>null,'token_hash'=>hash('sha256',random_bytes(32))]);
+            abort_unless(DB::table('v2_server_machine')->where('id',$id)->delete()===1,409,'服务器已变化');
+            DB::afterCommit(fn()=>\App\Services\NodeSyncService::notifyMachineNodesChanged($id));
+            return ['machine_id'=>$id,'scope_id'=>$scopeId,'deleted'=>true];
+        },3);
+    }
     /**
      * Native drop adapter, including the original fallback route.
      * Remove only the host. Keep its Scope identity and all historical rows.

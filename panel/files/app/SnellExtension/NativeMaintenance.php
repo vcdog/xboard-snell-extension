@@ -49,8 +49,7 @@ final class NativeMaintenance
         }
         return $used;
     }
-    /** Caller holds Machine and Scope locks. Return whether settlement must remain available. */
-    public static function checkMachineDrop(object $s): bool {
+    private static function retiredInventory(object $s): array {
         abort_unless($s->kind==='machine',409,'Snell 服务器绑定异常，请检查关联记录。');
         abort_if(self::pending((int)$s->id,true)||DB::table('xse_native_maintenance')
             ->where('target_scope_id',$s->id)->whereIn('state',self::OPEN)->lockForUpdate()->first(['id']),
@@ -62,6 +61,16 @@ final class NativeMaintenance
             abort_if(DB::table($table)->where('scope_id',$s->id)->whereNotIn('node_id',$used)->exists(),
                 409,'Snell 计费记录与历史节点不匹配，请先核对账本。');
         }
+        return $used;
+    }
+    public static function auditOfflineRetirement(object $s): array {
+        $used=self::retiredInventory($s);
+        self::audit($s,$used);
+        return $used;
+    }
+    /** Caller holds Machine and Scope locks. Return whether settlement must remain available. */
+    public static function checkMachineDrop(object $s): bool {
+        $used=self::retiredInventory($s);
         if(!$used)return false;
         // Individual node tombstones alone do not prove that the agent drained its ledger.
         $op=DB::table('xse_native_maintenance')->where('scope_id',$s->id)->where('state','completed')

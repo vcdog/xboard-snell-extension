@@ -29,6 +29,14 @@ function XseRc2NodeActionContract(){
         if(action==="delete"&&!['draft','enabled','stopped'].includes(current))fail("节点已删除或状态未知");
         return {path:"/state",data:{...key,action}};
     }
+    const canRebind=row=>row?.association_state==="detached"&&["draft","stopped"].includes(row.state)&&
+        row.published===false&&row.publication_enabled===false;
+    const originalAvailable=row=>row?.native_machine_active!==false&&row?.scope_enabled!==false&&row?.machine_admission_enabled!==false;
+    function rebind(row,expected){
+        if(!canRebind(row))fail("仅已取消关联且未启用、未发布的节点可重新绑定");
+        if(!originalAvailable(row))fail("原服务器不可用或 Snell 接入已关闭");
+        return {path:"/rebind",data:identity(row,expected)};
+    }
     function deleteNode(row){return state(row,"delete")}
     function reset(row,expected){
         const key=identity(row);
@@ -63,6 +71,7 @@ function XseRc2NodeActionContract(){
             !Number.isSafeInteger(Number(response.traffic_period_sequence))||Number(response.traffic_period_sequence)!==Number(expectedSequence)+1))fail("流量周期重置响应无效");
         if(kind==="publication"&&(!["publish","unpublish"].includes(expectedAction)||response.publication_enabled!==(expectedAction==="publish")))fail("发布响应状态不匹配");
         if(kind==="metadata"&&response.metadata_only!==true)fail("元数据响应不是专用接口");
+        if(kind==="rebind"&&(response.scope_id!==expected.scope_id||response.association_state!=="attached"))fail("重新绑定响应不匹配，请刷新");
         if(kind==="state"&&(!['enable','stop','retire','delete'].includes(expectedAction)||response.state!==({enable:'enabled',stop:'stopped',retire:'retired',delete:'retired'})[expectedAction]||response.published!==false||expectedAction==='delete'&&response.deleted!==true))fail("状态响应不安全");
         if(kind==="copy"&&(id(response.node_id,"响应节点 ID")===id(expected.node_id,"源节点 ID")||id(response.revision,"响应版本")!==1||response.state!=="draft"||response.enabled!==false||response.published!==false||id(response.scope_id,"目标 Scope ID")!==id(expectedTargetScope,"期望目标 Scope ID")||id(response.source_node_id,"源节点 ID")!==id(expected.node_id,"期望节点 ID")||response.source_retired!==false))fail("复制响应不安全");
         return response;
@@ -86,6 +95,7 @@ function XseRc2NodeActionContract(){
         const items=["edit","copy","reset","separator","delete","detail"];
         if(row&&["draft","stopped"].includes(String(row.state)))items.push("enable");
         else if(row&&row.state==="enabled")items.push("stop");
+        if(row?.association_state==="detached"&&row.state!=="retired")items.push("rebind");
         return items;
     }
     function menuState(row,{inventoryFailed=false}={}){
@@ -99,11 +109,12 @@ function XseRc2NodeActionContract(){
             delete:unavailable||(historical?"节点已删除或状态未知":null),
             enable:unavailable||(historical?"历史或已删除节点只读":["draft","stopped"].includes(row.state)?null:"仅草稿或停止节点可启用"),
             stop:unavailable||(historical?"历史或已删除节点只读":row.state==="enabled"?null:"仅启用节点可停止"),
+            rebind:unavailable||(!canRebind(row)?"节点须处于停用且未发布状态":!originalAvailable(row)?"原服务器不可用或 Snell 接入已关闭":null),
             detail:null
         };
         return menu(row).map(key=>key==="separator"?{key}:({key,disabled:Boolean(reasons[key]),reason:reasons[key]||""}));
     }
-    return {identity,metadata,state,delete:deleteNode,reset,copy,detail,response,eligibleTarget,menu,menuState,publicationView,publication};
+    return {identity,metadata,state,rebind,delete:deleteNode,reset,copy,detail,response,eligibleTarget,menu,menuState,publicationView,publication};
 }
 if(typeof module!=="undefined"&&module.exports)module.exports=XseRc2NodeActionContract;
 if(typeof globalThis!=="undefined")globalThis.XseRc2NodeActionContract=XseRc2NodeActionContract;

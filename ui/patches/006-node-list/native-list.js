@@ -107,7 +107,7 @@ function XseRc2NodeColumns(refetch,t,machines,inventoryFailed=false){
         return column;
     });
     cols.push({accessorKey:"state",header:({column})=>Q.jsx(eQt,{column,title:"状态"}),cell:({row})=>Q.jsx(nKt,{variant:"secondary","data-xse-node-state":"true",className:"font-normal",children:XseRc2NodeStateOptions().find(x=>x.value===row.original.state)?.label??row.original.state}),filterFn:(row,id,value)=>!Array.isArray(value)||!value.length||value.includes(row.getValue(id)),enableSorting:false,size:82});
-    cols.push({id:"actions",header:({column})=>Q.jsx(eQt,{className:"justify-end",column,title:"操作"}),cell:({row})=>Q.jsx(XseRc2NodeAction,{node:row.original,inventoryFailed}),enableSorting:false,size:50});
+    cols.push({id:"actions",header:({column})=>Q.jsx(eQt,{className:"justify-end",column,title:"操作"}),cell:({row})=>Q.jsx(XseRc2NodeAction,{node:row.original,refetch,inventoryFailed}),enableSorting:false,size:50});
     return cols;
 }
 function XseRc2NodeSummary({rows}){

@@ -6,11 +6,18 @@
             headers:{Authorization:xseReadAdminToken(window.localStorage),Accept:'application/json','Content-Type':'application/json'},
             body:data===undefined?undefined:JSON.stringify(data),cache:'no-store',redirect:'error',credentials:'same-origin',referrerPolicy:'no-referrer'
         });
+        if(path==='/force-retire'&&response.status===409){
+            const error=await response.json().catch(()=>null);
+            throw Error(typeof error?.message==='string'&&error.message?error.message:'服务器状态已变化，请刷新后重试');
+        }
         if(!response.ok)throw Error('Snell 服务器请求失败 HTTP '+response.status);
         return response.json();
     }
     window.xseRc2MachineCredential=(machine,scope,signal)=>xseMachineRequest('/machine/credential',{machine_id:xsePositive(machine),scope_id:xsePositive(scope)},signal);
     window.xseRc2ReplaceMissingBootstrap=(machine,scope)=>xseMachineRequest('/machine/bootstrap-token',{machine_id:xsePositive(machine),missing_scope_id:xsePositive(scope)});
+    window.xseRc2ForceRetireMachine=(machine,scope,name)=>xseMachineRequest('/force-retire',{
+        machine_id:xsePositive(machine),scope_id:xsePositive(scope),confirm_name:name,acknowledge:true
+    });
     window.xseRc2MachineHistory=async(machine,hours)=>{
         const id=xsePositive(machine);
         const d=await xseMachineRequest('/machine/history?machine_id='+id+'&range_hours='+xsePositive(hours));

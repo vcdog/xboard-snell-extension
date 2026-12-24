@@ -1,4 +1,4 @@
-function XseRc2MachineCard({machineId,machineName,open,onNavigate,nativeLoad,t}){
+function XseRc2MachineCard({machineId,machineName,open,onNavigate,nativeLoad,t,onRetired}){
     const host=H.useRef(null),navigate=H.useRef(onNavigate);navigate.current=onNavigate;
     const [revision,refresh]=H.useReducer(n=>n+1,0);
     const [detail,setDetail]=H.useState();
@@ -9,7 +9,54 @@ function XseRc2MachineCard({machineId,machineName,open,onNavigate,nativeLoad,t})
     return Q.jsxs(Q.Fragment,{children:[
         open&&detail?.scope_id&&detail.machine_id===Number(machineId)?Q.jsx(XseRc2SnellInstall,{detail,refresh},detail.scope_id):null,
         Q.jsx("div",{ref:host}),
-        Q.jsx(M3t,{machineId,machineName,open,t,onNavigate,detail,refreshDetail:()=>{setDetail(undefined);refresh()}})
+        Q.jsx(M3t,{machineId,machineName,open,t,onNavigate,detail,onRetired,refreshDetail:()=>{setDetail(undefined);refresh()}})
+    ]});
+}
+function XseRc2CanForceRetire(detail,machineId,nativeNodes,nativeError,now=Math.floor(Date.now()/1000)){
+    const nativeSeen=detail?.native_last_seen_at,snellSeen=detail?.snell_last_seen_at;
+    return !!detail&&detail.machine_id===Number(machineId)&&Number.isSafeInteger(detail.scope_id)&&detail.scope_id>0&&
+        detail.snell_enabled===false&&Number.isSafeInteger(nativeSeen)&&nativeSeen>=0&&Number.isSafeInteger(snellSeen)&&snellSeen>0&&
+        Math.max(nativeSeen,snellSeen)<now-300&&detail.maintenance===null&&Array.isArray(detail.nodes)&&detail.nodes.length===0&&
+        !nativeError&&Array.isArray(nativeNodes)&&nativeNodes.length===0;
+}
+function XseRc2ForceRetire({detail,machineName,onRetired,refreshDetail}){
+    const [open,setOpen]=H.useState(false),[name,setName]=H.useState(""),[busy,setBusy]=H.useState(false),lock=H.useRef(false);
+    const matches=Boolean(machineName)&&name===machineName;
+    function toggle(next){
+        if(lock.current)return;
+        setName("");setOpen(next);
+    }
+    async function submit(){
+        if(!matches||lock.current)return;
+        lock.current=true;setBusy(true);
+        try{
+            const result=await window.xseRc2ForceRetireMachine(detail.machine_id,detail.scope_id,name);
+            if(result?.machine_id!==detail.machine_id||result.scope_id!==detail.scope_id||result.deleted!==true)
+                throw Error("无法确认服务器已删除，请刷新状态");
+        }catch(error){
+            gE.error(error?.message||"强制退役失败，请刷新后重试");
+            setOpen(false);refreshDetail();return;
+        }finally{
+            lock.current=false;setBusy(false);
+        }
+        setOpen(false);gE.success("服务器已强制退役并删除，历史账本已保留");onRetired();
+    }
+    return Q.jsxs(iQt,{open,onOpenChange:toggle,children:[
+        Q.jsx(rQt,{asChild:true,children:Q.jsx(Lf,{type:"button",size:"sm",variant:"destructive",children:"强制退役并删除"})}),
+        Q.jsxs(sQt,{className:"sm:max-w-[425px]",children:[
+            Q.jsxs(oQt,{children:[
+                Q.jsx(lQt,{children:"强制退役并删除服务器？"}),
+                Q.jsx(cQt,{children:"未收到排空证明，无法确认服务器本地是否仍有未上报流量。历史账本将保留。此操作不可逆。"})
+            ]}),
+            Q.jsxs("label",{className:"space-y-2 px-4 text-sm sm:px-0",children:[
+                Q.jsx("span",{className:"block break-all",children:"请输入服务器名「"+machineName+"」确认"}),
+                Q.jsx(u8e,{value:name,onChange:event=>setName(event.target.value),autoComplete:"off",disabled:busy})
+            ]}),
+            Q.jsxs(aQt,{children:[
+                Q.jsx(uQt,{disabled:busy,children:"取消"}),
+                Q.jsx(Lf,{type:"button",variant:"destructive",className:"w-full sm:w-auto",disabled:busy||!matches,onClick:submit,children:"确认强制退役并删除"})
+            ]})
+        ]})
     ]});
 }
 function XseRc2SnellInstall({detail,refresh}){
