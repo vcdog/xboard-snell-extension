@@ -1,0 +1,24 @@
+  if path=="/api/v2/server/snell/native/inventory"{
+   data,err:=io.ReadAll(io.LimitReader(r.Body,65536));if err!=nil{t.Error(err);w.WriteHeader(500);return}
+   r.Body.Close();r.Body=io.NopCloser(bytes.NewReader(data))
+   var q struct{Lease int `json:"inventory_lease"`}
+   if json.Unmarshal(data,&q)!=nil{t.Error("inventory body invalid");w.WriteHeader(500);return}
+   if q.Lease==1{
+    mu.Lock();rollCount++;step:=rollCount;mu.Unlock()
+    if step==3{t.Log("inject one inventory 503 during panel switch");w.WriteHeader(503);return}
+    rr:=httptest.NewRecorder();proxy.ServeHTTP(rr,r)
+    var reply struct{Lease int `json:"lease_seconds"`}
+    if rr.Code!=200||json.Unmarshal(rr.Body.Bytes(),&reply)!=nil{t.Errorf("inventory %d returned %d",step,rr.Code)
+    }else if step==1{
+     if reply.Lease!=0{t.Error("legacy controller unexpectedly leased")}
+     next,err:=os.ReadFile("/controller");if err!=nil{t.Error(err);w.WriteHeader(500);return}
+     file:="/upstream-panel/app/SnellExtension/NativeControlController.php"
+     if err=os.WriteFile(file+".new",next,0644);err!=nil{t.Error(err);w.WriteHeader(500);return}
+     if err=os.Rename(file+".new",file);err!=nil{t.Error(err);w.WriteHeader(500);return}
+     t.Log("legacy inventory without lease, switched to candidate controller")
+    }else if reply.Lease!=60{t.Errorf("candidate lease %d",reply.Lease)
+    }else if step==2||step==4{t.Log("authenticated candidate lease",step,reply.Lease)}
+    for k,vals:=range rr.Header(){for _,val:=range vals{w.Header().Add(k,val)}}
+    w.WriteHeader(rr.Code);_,_=w.Write(rr.Body.Bytes());return
+   }
+  }

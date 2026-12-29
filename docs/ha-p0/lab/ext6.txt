@@ -1,0 +1,33 @@
+ha_overlay_linux_test.go:232: remounted ext4 before recovery
+ha_overlay_linux_test.go:232: remounted ext4 before recovery
+ha_overlay_linux_test.go:232: remounted ext4 before recovery
+ha_overlay_linux_test.go:232: remounted ext4 before recovery
+ha_overlay_linux_test.go:232: remounted ext4 before recovery
+ha_overlay_linux_test.go:232: remounted ext4 before recovery
+ha_overlay_linux_test.go:232: remounted ext4 before recovery
+ha_overlay_linux_test.go:232: remounted ext4 before recovery
+ha_overlay_linux_test.go:232: remounted ext4 before recovery
+ha_overlay_linux_test.go:232: remounted ext4 before recovery
+ha_overlay_linux_test.go:232: remounted ext4 before recovery
+ha_overlay_linux_test.go:232: remounted ext4 before recovery
+ha_overlay_linux_test.go:232: remounted ext4 before recovery
+ha_overlay_linux_test.go:232: remounted ext4 before recovery
+ha_overlay_linux_test.go:232: remounted ext4 before recovery
+--- PASS: TestHAFaultOverlay (10.44s)
+--- PASS: TestHAFaultOverlay/file_sync-1-kill=false (0.65s)
+--- PASS: TestHAFaultOverlay/file_sync-2-kill=false (0.25s)
+--- PASS: TestHAFaultOverlay/rename-1-kill=false (0.24s)
+--- PASS: TestHAFaultOverlay/rename-2-kill=false (0.22s)
+--- PASS: TestHAFaultOverlay/directory_sync-1-kill=false (0.21s)
+--- PASS: TestHAFaultOverlay/directory_sync-2-kill=false (0.23s)
+--- PASS: TestHAFaultOverlay/file_sync-1-kill=true (0.36s)
+--- PASS: TestHAFaultOverlay/file_sync-2-kill=true (0.53s)
+--- PASS: TestHAFaultOverlay/rename-1-kill=true (0.44s)
+--- PASS: TestHAFaultOverlay/rename-2-kill=true (0.31s)
+--- PASS: TestHAFaultOverlay/directory_sync-1-kill=true (0.25s)
+--- PASS: TestHAFaultOverlay/directory_sync-2-kill=true (0.36s)
+--- PASS: TestHAFaultOverlay/UAT-16-file_sync (3.24s)
+--- PASS: TestHAFaultOverlay/UAT-16-rename (1.86s)
+--- PASS: TestHAFaultOverlay/UAT-16-directory_sync (1.17s)
+GUEST_RESULT 0
+[   16.730079] reboot: Power down

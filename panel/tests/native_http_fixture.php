@@ -319,12 +319,14 @@ if($argv[1]==='seed-product'){
     file_put_contents($file,json_encode(['scope_tokens'=>$tokens,'admin_token'=>$admin],JSON_THROW_ON_ERROR),LOCK_EX);
     chmod($file,0600);
 }elseif($argv[1]==='verify-quota'){
-    expect(totals(6)===[13,13]&&totals(7)===[10,10],'actual new-period weighted native quota counters');
+    // Node A echoes four bytes for user 7 before, during and after
+    // the blocked reset. All three exchanges are weighted at 1.25.
+    expect(totals(6)===[13,13]&&totals(7)===[15,15],'actual new-period weighted native quota counters');
     $log=DB::table('v2_traffic_reset_logs')->where('user_id',6)->first();
     expect($log&&(int)$log->old_upload===41&&(int)$log->old_download===58&&
         DB::table('v2_traffic_reset_logs')->where('user_id',6)->count()===1,'real two-node reset log captures exact old weighted quota');
     $a=DB::table('v2_server')->where('id',14)->first();$b=DB::table('v2_server')->where('id',15)->first();
-    expect([(int)$a->u,(int)$a->d]===[29,35]&&[(int)$b->u,(int)$b->d]===[14,19],'raw node totals match both real TCP UDP generations');
+    expect([(int)$a->u,(int)$a->d]===[33,39]&&[(int)$b->u,(int)$b->d]===[14,19],'raw node totals match both real TCP UDP generations');
     $rows=DB::table('xse_native_quota_reservations')->whereIn('user_id',[6,7])->get();
     expect($rows->count()===6&&$rows->every(fn($r)=>$r->conflicted_at===null&&preg_match('/^[a-f0-9]{32}$/D',$r->instance_id)),'exact immutable instance-bound reservations without conflicts');
     $old=$rows->where('user_id',6)->whereNotNull('closed_at');
@@ -342,9 +344,9 @@ if($argv[1]==='seed-product'){
     expect((int)$new->sum('weighted_limit')<=100&&(int)$new->sum('weighted_used')===26&&
         (int)$newByNode[14]->raw_used===8&&(int)$newByNode[15]->raw_used===8&&
         $newByNode[14]->grant_id!==$ra->grant_id&&$newByNode[15]->grant_id!==$rb->grant_id&&
-        $newByNode[14]->instance_id===$ra->instance_id&&$newByNode[15]->instance_id===$rb->instance_id,'new grant budgets within reset quota and same running instances');
+        $newByNode[14]->instance_id===$ra->instance_id&&$newByNode[15]->instance_id!==$rb->instance_id,'new grant budgets within reset quota and only the restarted second owner changed');
     $other=$rows->where('user_id',7)->keyBy('node_id');
-    expect((int)$other[14]->raw_used===16&&(int)$other[14]->weighted_used===20&&(int)$other[14]->raw_limit>=48&&
+    expect((int)$other[14]->raw_used===24&&(int)$other[14]->weighted_used===30&&(int)$other[14]->raw_limit>=56&&
         (int)$other[14]->raw_limit-(int)$other[14]->raw_used<=40&&(int)$other[15]->raw_used===0,'healthy user monotonic topup and separate quota');
     expect(DB::table('xse_native_reconciliation')->whereIn('scope_id',[4,5])->count()===0,'no isolated or overspent report in real quota test');
     $handoff=DB::table('xse_native_quota_handoffs')->where('scope_id',4)->where('node_id',14)->first();
@@ -353,7 +355,16 @@ if($argv[1]==='seed-product'){
     expect($handoff&&$handoff->from_instance!==$handoff->to_instance&&$handoff->to_instance===$ra->instance_id&&
         $handoff->digest===hash('sha256',$handoff->proofs)&&count($proofs)===2&&
         $proofs[6]['grant_id']===$ra->grant_id&&$proofs[6]['raw_used']===8&&$proofs[7]['raw_used']===0&&
-        DB::table('xse_native_quota_handoffs')->count()===1,'one real clean restart handoff and exact old usage; copied checkpoint denied');
+        DB::table('xse_native_quota_handoffs')->count()===2,'exactly two clean handoffs including the withheld reset restart; copied checkpoint denied');
+    // B restarts while user 6 is blocked. Its exhausted grant remains with
+    // the old owner until the persisted drain proof releases it. Only user 7 transfers.
+    $second=DB::table('xse_native_quota_handoffs')->where('scope_id',5)->where('node_id',15)->first();
+    $proofs=$second?array_column(json_decode($second->proofs,true,512,JSON_THROW_ON_ERROR),null,'user_id'):[];
+    expect($second&&$second->from_instance!==$second->to_instance&&$second->from_instance===$rb->instance_id&&
+        $second->to_instance===$newByNode[15]->instance_id&&$second->to_instance===$other[15]->instance_id&&
+        $second->digest===hash('sha256',$second->proofs)&&count($proofs)===1&&isset($proofs[7])&&
+        $proofs[7]['grant_id']===$other[15]->grant_id&&$proofs[7]['raw_used']===0,
+        'withheld reset restart transfers only the unblocked reservation');
 }elseif($argv[1]==='seed-barrier'){
     expect(config('snell-extension.native_reset_barrier')===true,'explicit reset barrier HTTP fixture');
     expect(DB::table('v2_user')->whereIn('id',[4,5])->count()===0,'fresh barrier users');

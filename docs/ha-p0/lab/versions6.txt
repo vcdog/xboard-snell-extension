@@ -1,0 +1,29 @@
+PAIR nn
+machine_laravel_linux_test.go:210: PASS real supervisor process load reaches native Machine detail
+machine_laravel_linux_test.go:319: PASS actual 16-child supervisor drain proof, audited policy application, fresh grant and unchanged historical counters
+machine_laravel_linux_test.go:334: PASS real Laravel Machine scope, 16 child processes, 17th-node refusal, 128 settlement requests, per-node successful settlement acknowledgements, independent monthly counters, node remove/re-add, Machine disable/re-enable and graceful state-preserving shutdown
+--- PASS: TestM6RealLaravelMachineSupervisor16Nodes (117.74s)
+PAIR no
+machine_laravel_linux_test.go:210: PASS real supervisor process load reaches native Machine detail
+machine_laravel_linux_test.go:319: PASS actual 16-child supervisor drain proof, audited policy application, fresh grant and unchanged historical counters
+machine_laravel_linux_test.go:334: PASS real Laravel Machine scope, 16 child processes, 17th-node refusal, 128 settlement requests, per-node successful settlement acknowledgements, independent monthly counters, node remove/re-add, Machine disable/re-enable and graceful state-preserving shutdown
+--- PASS: TestM6RealLaravelMachineSupervisor16Nodes (117.07s)
+PAIR on
+machine_laravel_linux_test.go:210: PASS real supervisor process load reaches native Machine detail
+machine_laravel_linux_test.go:319: PASS actual 16-child supervisor drain proof, audited policy application, fresh grant and unchanged historical counters
+machine_laravel_linux_test.go:334: PASS real Laravel Machine scope, 16 child processes, 17th-node refusal, 128 settlement requests, per-node successful settlement acknowledgements, independent monthly counters, node remove/re-add, Machine disable/re-enable and graceful state-preserving shutdown
+--- PASS: TestM6RealLaravelMachineSupervisor16Nodes (155.22s)
+PAIR oo
+machine_laravel_linux_test.go:210: PASS real supervisor process load reaches native Machine detail
+machine_laravel_linux_test.go:319: PASS actual 16-child supervisor drain proof, audited policy application, fresh grant and unchanged historical counters
+machine_laravel_linux_test.go:334: PASS real Laravel Machine scope, 16 child processes, 17th-node refusal, 128 settlement requests, per-node successful settlement acknowledgements, independent monthly counters, node remove/re-add, Machine disable/re-enable and graceful state-preserving shutdown
+--- PASS: TestM6RealLaravelMachineSupervisor16Nodes (120.26s)
+PAIR rolling
+machine_laravel_linux_test.go:108: legacy inventory without lease, switched to candidate controller
+machine_laravel_linux_test.go:235: PASS real supervisor process load reaches native Machine detail
+machine_laravel_linux_test.go:110: authenticated candidate lease 2 60
+machine_laravel_linux_test.go:98: inject one inventory 503 during panel switch
+machine_laravel_linux_test.go:110: authenticated candidate lease 4 60
+machine_laravel_linux_test.go:344: PASS actual 16-child supervisor drain proof, audited policy application, fresh grant and unchanged historical counters
+machine_laravel_linux_test.go:360: PASS real Laravel Machine scope, 16 child processes, 17th-node refusal, 128 settlement requests, per-node successful settlement acknowledgements, independent monthly counters, node remove/re-add, Machine disable/re-enable and graceful state-preserving shutdown
+--- PASS: TestM6RealLaravelMachineSupervisor16Nodes (154.07s)

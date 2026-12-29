@@ -136,6 +136,44 @@ def verify(folder):
     require("204 204 204 1600 1600 204" in " ".join(power.split())
             and "14 1600 1600 15 0 0" in " ".join(power.split()), "candidate SQL mismatch")
     print("PASS candidate concurrent replay, writer exclusion, crash fencing and dual Machine RTO")
+    guest = read("ext6")
+    require(guest.count("remounted ext4 before recovery") == 15 and "GUEST_RESULT 0" in guest
+            and "Power down" in guest, "ext4 proof incomplete")
+    for site in ("file_sync", "rename", "directory_sync"):
+        for case in ["UAT-16-" + site] + [
+                f"{site}-{step}-kill={kill}" for step in (1, 2) for kill in ("true", "false")]:
+            require(guest.count("--- PASS: TestHAFaultOverlay/" + case + " (") == 1,
+                    "missing disk fault " + case)
+    quota = read("strict6")
+    require(all(line in quota.splitlines() for line in (
+        "6\t13\t13", "7\t15\t15", "14\t33\t39", "15\t14\t19", "41\t58",
+        "PASS two real runtime drain ACKs persisted",
+        "PASS exactly two clean handoffs including the withheld reset restart; copied checkpoint denied",
+        "PASS withheld reset restart transfers only the unblocked reservation",
+    )), "quota handoff or debit mismatch")
+    variants = read("versions6").split("PAIR ")[1:]
+    require([row.splitlines()[0] for row in variants] == ["nn", "no", "on", "oo", "rolling"],
+            "missing panel/Node pair")
+    for row in variants:
+        require("128 settlement requests" in row and "unchanged historical counters" in row
+                and "--- PASS: TestM6RealLaravelMachineSupervisor16Nodes" in row,
+                "incomplete 16-child supervisor test")
+    require(all(item in variants[-1] for item in (
+        "legacy inventory without lease", "authenticated candidate lease 2 60",
+        "inject one inventory 503", "authenticated candidate lease 4 60",
+    )), "missing panel switch evidence")
+    timing = read("timing6").split("PAIR ")[1:]
+    require([row.splitlines()[0] for row in timing] == ["oo", "nn"], "timing samples missing")
+    for case in timing:
+        require("PASS unique, matched, charged [128, 128, 128, 128] 512/512 control 0/0" in case,
+                "accounting totals missing")
+        for op in ("snapshot", "settle"):
+            values = re.findall(r"^" + op + r" N p50 p95 max us (\d+) (\d+) (\d+) (\d+)$", case, re.M)
+            require(len(values) == 1, "timing summary missing")
+            count, median, p95, maximum = map(int, values[0])
+            require(count >= (128 if op == "settle" else 16) and 0 < median <= p95 <= maximum,
+                    "invalid timing summary")
+    print("PASS ext4, quota handoff, four version pairs, interrupted rollout and SQL totals")
     print("PASS local lab evidence: systemd, outage stop, snapshot expiry, capacity, 300s outage")
 
 

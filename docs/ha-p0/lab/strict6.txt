@@ -1,0 +1,35 @@
+private containers ready
+PASS empty isolated HTTP database 11.4.14-MariaDB-ubu2404
+PASS actual Laravel Redis connection configuration
+PASS actual Laravel Redis 8.4.2 TCP
+PASS fresh native migrations
+PASS seeded real panel with synthetic users and scoped tokens
+PASS explicit quota HTTP fixture
+PASS fresh reserved users
+PASS strict Go client and real panel
+6	13	13
+7	15	15
+14	33	39
+15	14	19
+41	58
+14	6	40	40	50	49	0
+15	6	25	8	50	16	1
+15	7	40	0	80	0	1
+14	7	64	24	80	30	1
+14	6	40	8	50	10	1
+15	6	25	25	50	50	0
+14	2	[8, 0]
+15	1	[0]
+PASS actual new-period weighted native quota counters
+PASS real two-node reset log captures exact old weighted quota
+PASS raw node totals match both real TCP UDP generations
+PASS exact immutable instance-bound reservations without conflicts
+PASS only old generation closed after both runtime ACKs
+PASS two real runtime drain ACKs persisted
+PASS weighted raw ceilings exhausted without overspend
+PASS one conservative fractional byte remains reserved
+PASS new grant budgets within reset quota and only the restarted second owner changed
+PASS healthy user monotonic topup and separate quota
+PASS no isolated or overspent report in real quota test
+PASS exactly two clean handoffs including the withheld reset restart; copied checkpoint denied
+PASS withheld reset restart transfers only the unblocked reservation

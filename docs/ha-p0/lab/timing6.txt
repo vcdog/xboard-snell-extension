@@ -1,0 +1,8 @@
+PAIR oo
+settle N p50 p95 max us 128 464372 1282113 1730760
+snapshot N p50 p95 max us 112 558499 1297567 2298402
+PASS unique, matched, charged [128, 128, 128, 128] 512/512 control 0/0
+PAIR nn
+settle N p50 p95 max us 128 434739 1080389 1807727
+snapshot N p50 p95 max us 114 559253 1255623 1518780
+PASS unique, matched, charged [128, 128, 128, 128] 512/512 control 0/0

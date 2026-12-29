@@ -1,0 +1,65 @@
+unit6 PASS 139 SKIP 1
+--- SKIP: TestM53ActualENOSPC (0.01s)
+--- PASS: TestHAStorageFaults (0.02s)
+--- PASS: TestHAStrictEvidenceFencesGeneration (0.01s)
+--- PASS: TestHAStrictEvidenceFencesGeneration/blocked (0.00s)
+--- PASS: TestHAStrictEvidenceFencesGeneration/drain (0.00s)
+--- PASS: TestHAStrictEvidenceFencesGeneration/instance (0.00s)
+--- PASS: TestHAStrictEvidenceFencesGeneration/admission (0.00s)
+--- PASS: TestHAStrictEvidenceFencesGeneration/handoff (0.00s)
+core6 PASS 108 SKIP 5
+--- SKIP: TestSnellPreviewM53LaravelHTTPUAT (0.00s)
+--- SKIP: TestSnellPreviewM53LaravelMixedWireUAT (0.00s)
+--- SKIP: TestSnellPreviewM53LaravelQuotaUAT (0.00s)
+--- SKIP: TestSnellPreviewM53LaravelWatchUAT (0.00s)
+--- PASS: TestSnellRemoteShadowTLSWire (0.00s)
+--- PASS: TestSnellPreviewRealWireSharedQuota (0.05s)
+--- PASS: TestSnellPreviewRealWireSharedQuota/v5 (0.02s)
+--- PASS: TestSnellPreviewRealWireSharedQuota/v6-default (0.02s)
+--- PASS: TestSnellPreviewRealWireSharedQuota/v6-unshaped (0.01s)
+--- SKIP: TestSnellV4HTTPObfsSTUNBindingProbe/managed_network_binding (0.00s)
+full6 PASS 38 SKIP 5
+--- SKIP: TestM6PrivateIngressWire (0.00s)
+--- SKIP: TestM6RealLaravelManagedNode (0.00s)
+--- SKIP: TestM6RealLaravelMachineSupervisor16Nodes (0.00s)
+--- SKIP: TestM6RealLaravelMachineRecoveryReplay (0.00s)
+--- PASS: TestM6MachineSupervisorWire (30.74s)
+--- PASS: TestMachineSettlementIsolationWire (21.93s)
+machine_linux_test.go:279: both resumed after 3.224439639s
+--- PASS: TestHAWatchOutageWire (78.87s)
+machine_linux_test.go:279: both resumed after 7.983178136s
+--- PASS: TestHAOutageWire (308.63s)
+--- PASS: TestHAFiveNodeWire (22.75s)
+--- PASS: TestHASixteenNodeWire (25.75s)
+--- PASS: TestHAWithdrawnReplayWire (15.60s)
+--- PASS: TestHASupervisorKillWire (0.69s)
+--- SKIP: TestR5RealLaravelMachineTransport (0.00s)
+--- PASS: TestM6ExecutableWireAndSettlement (0.14s)
+upgrade6 PASS 5 SKIP 0
+Testing old seed
+Testing new reject
+Testing new reject
+Testing new approve
+Testing old downgrade
+fault6 PASS 16 SKIP 0
+MariaDB PASS lines 261
+PASS HA lost ACK replay exact weighted debit once
+PASS HA unique immutable receipt
+PASS HA reject changed node without debit
+PASS HA reject changed digest without debit
+PASS HA fixture rolled back
+PASS concurrent duplicate and cross-scope user locks
+PHP fixture, exit code, PASS lines
+ha_inventory 0 1
+machine_credential 0 1
+machine_drop 0 1
+native_receipt_sqlite 0 1
+native_receipt 0 8
+node_traffic_period 0 1
+r5_subscription 0 23
+remote_shadowtls 0 1
+shadowtls_quality 0 1
+subscription_labels 0 1
+watch_presence 0 1
+watch_settings 0 1
+PASS replay TestM6RealLaravelMachineRecoveryReplay
