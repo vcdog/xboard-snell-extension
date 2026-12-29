@@ -1,0 +1,16 @@
+totals ['1488', '1488']
+1798553206 [(8, 0, 609), (9, 0, 547), (15, 0, 797), (16, 0, 672)]
+totals ['1488', '1488']
+totals ['1504', '1504']
+totals ['1520', '1520']
+unique receipts 193 verified 1520
+1798553251 [(8, 0, 235), (9, 0, 219), (15, 0, 360), (16, 0, 297)]
+1798553321 [(8, 1, 188), (9, 1, 172), (15, 1, 141), (16, 1, 141)]
+totals ['1520', '1520']
+restored 8 9.38
+restored 9 9.55
+restored 16 22.66
+restored 15 27.17
+totals ['1584', '1584']
+unique receipts 202 verified 1584
+PASS both Machines recovered

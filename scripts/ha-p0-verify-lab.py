@@ -99,6 +99,43 @@ def verify(folder):
         require(data.endswith("\nPASS\n") and all("--- PASS: Test" + n + " (" in data for n in names),
                 "missing wire result")
     print("PASS two Machines, ACK loss, SQL, installer, withdrawn replay and WSS outage")
+    latest = read("multi5")
+    totals(latest, [0, 128, 512])
+    rounds = re.findall(r"^\d+ \[(.*)\]$", latest, re.M)
+    require(len(rounds) == 16, "missing candidate rounds")
+    for group in rounds:
+        require(re.findall(r"\((\d+), 0, \d+\)", group) == ["8", "9", "15", "16"],
+                "candidate probe failed")
+    dual = read("dual5")
+    restored = re.findall(r"^restored (\d+) (\d+\.\d+)$", dual, re.M)
+    require(len(restored) == 4 and {i for i, _ in restored} == nodes
+            and all(0 < float(t) <= 120 for _, t in restored), "candidate RTO")
+    require("PASS both Machines recovered" in dual and "verified 1584" in dual
+            and len(re.findall(r"\(\d+, 1, \d+\)", dual)) == 4, "lease or final SQL failure")
+    histories = {}
+    for line in read("settle5").splitlines():
+        _, op, node, upstream, delivered, key = line.split()
+        require(op == "settle" and node in nodes and re.fullmatch("[a-f0-9]{16}", key),
+                "invalid candidate trace")
+        histories.setdefault((node, key), []).append((upstream, delivered))
+    require(len(histories) == 79 and sum(h == [("200", "503"), ack] for h in histories.values()) == 49
+            and sum(h[0] == ("500", "500") for h in histories.values()) == 4
+            and all(h[-1] == ack and h.count(ack) == 1 for h in histories.values()),
+            "candidate replay trace")
+    wire = read("wire5")
+    require(wire.endswith("\nPASS\n") and "8 concurrent socket requests" in wire
+            and "second writer excluded" in wire and "global marker blocked restart" in wire,
+            "writer fencing evidence missing")
+    power = read("power5")
+    totals(power, [0, 8])
+    lines = power.splitlines()
+    require("PASS cross boot:" in power and "PASS replay x2 by service UID" in power
+            and lines[-2] in lines[1] and re.fullmatch("[0-9a-f]{16}", lines[-2])
+            and len(re.findall(r"[0-9a-f]{64}", lines[1])) == 2,
+            "frozen report or checkpoint proof missing")
+    require("204 204 204 1600 1600 204" in " ".join(power.split())
+            and "14 1600 1600 15 0 0" in " ".join(power.split()), "candidate SQL mismatch")
+    print("PASS candidate concurrent replay, writer exclusion, crash fencing and dual Machine RTO")
     print("PASS local lab evidence: systemd, outage stop, snapshot expiry, capacity, 300s outage")
 
 

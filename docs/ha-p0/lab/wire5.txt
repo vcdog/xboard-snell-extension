@@ -1,0 +1,11 @@
+run go ./cmd/xboard-node-snell
+run go ./cmd/xboard-node-snell
+run docker TestHA(SupervisorKill|WithdrawnReplay)Wire$
+=== RUN   TestHAWithdrawnReplayWire
+    machine_linux_test.go:166: 8 concurrent socket requests shared one active replay task; second writer excluded
+    machine_linux_test.go:320: PASS withdrawn ledger replayed once without listener or sibling interruption
+--- PASS: TestHAWithdrawnReplayWire (15.83s)
+=== RUN   TestHASupervisorKillWire
+    machine_linux_test.go:248: SIGKILL: both children exited, writers released, listeners closed, final debits exact, global marker blocked restart
+--- PASS: TestHASupervisorKillWire (0.58s)
+PASS

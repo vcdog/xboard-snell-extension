@@ -1,0 +1,17 @@
+totals ['1592', '1592']
+frozen [(8, '918f263250c405a0d259e44cc3a31378ec43e9e88620e32801c4893c1a518c45', ['ee51ad08892509ee']), (9, 'dcecc94ae17422759d80142e9b911a8613a597a58afa54a615d33a84296facc7', [])]
+totals ['1592', '1592']
+PASS cross boot: frozen bytes and pending identities unchanged, marker retained, both closed, zero debit
+totals ['1592', '1592']
+replay exit codes ['0', '0']
+totals ['1600', '1600']
+unique receipts 204 verified 1600
+PASS replay x2 by service UID, original pending IDs matched, debit 8/8 once, global marker retained
+receipts unique charged upload download matched
+204	204	204	1600	1600	204
+fixture_id u d
+14	1600	1600
+15	0	0
+last two SHA256(report_id) prefixes, latest first
+ee51ad08892509ee
+d94c1c404b8dd739
