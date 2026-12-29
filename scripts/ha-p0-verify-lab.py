@@ -62,6 +62,43 @@ def verify(folder):
         require([code for _, code in attempts] == ["0", "0", "1", "0"], "unexpected outage probes")
         require(int(attempts[-1][0])-int(attempts[0][0]) >= 290, "outage too short")
     require(float(re.search(r"RTO ([\d.]+)", log)[1]) <= 120, "RTO exceeded")
+    multi = read("multi")
+    totals(multi, [0, 128, 512])
+    echoes = re.findall(r"\((\d+), (\d+), (\d+)\)", multi)
+    nodes = {"8", "9", "15", "16"}
+    require(len(echoes) == 64 and all(code == "0" for _, code, _ in echoes)
+            and all(sum(i == node for i, _, _ in echoes) == 16 for node in nodes),
+            "missing concurrent echo")
+    reports = {}
+    for line in read("settle4").splitlines():
+        _, op, node, upstream, delivered, key = line.split()
+        require(op == "settle" and node in nodes and re.fullmatch("[a-f0-9]{16}", key), "invalid settle evidence")
+        reports.setdefault((node, key), []).append((upstream, delivered))
+    ack = ("200", "200")
+    histories = list(reports.values())
+    require(len(histories) == 77 and histories.count([ack]) == 25
+            and histories.count([("200", "503"), ack]) == 48
+            and histories.count([("500", "500")] * 9 + [ack]) == 4,
+            "unexpected replay sequence")
+    dual = read("dual")
+    totals(dual, [0, 32, 96])
+    restored = re.findall(r"^restored (\d+) (\d+\.\d+)$", dual, re.M)
+    require(len(restored) == 4 and {i for i, _ in restored} == nodes
+            and all(0 < float(t) <= 120 for _, t in restored), "dual recovery incomplete")
+    rows = read("billing4").splitlines()
+    require(rows[1].split() == ["123"] * 3 + ["976", "976", "123"]
+            and rows[3].split() == ["14", "976", "976"]
+            and rows[4].split() == ["15", "0", "0"], "SQL discrepancy")
+    require(re.findall(r"^PASS_(\w+)$", read("inst2"), re.M) ==
+            ["upgrade_pair", "empty_rollback", "interrupted_operation", "downgrade_refused"],
+            "installer evidence incomplete")
+    for fixture, names in [("round4", ["MachineStateFormatReadOnly", "MachineSettlementIsolationWire",
+                                       "HAFiveNodeWire", "HASixteenNodeWire", "HAWithdrawnReplayWire"]),
+                           ("watch4", ["HAWatchOutageWire"])]:
+        data = read(fixture)
+        require(data.endswith("\nPASS\n") and all("--- PASS: Test" + n + " (" in data for n in names),
+                "missing wire result")
+    print("PASS two Machines, ACK loss, SQL, installer, withdrawn replay and WSS outage")
     print("PASS local lab evidence: systemd, outage stop, snapshot expiry, capacity, 300s outage")
 
 

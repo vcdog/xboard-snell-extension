@@ -1,0 +1,10 @@
+LAB INSTALL BEGIN
+Upgrade complete; service remains stopped. Previous Node/CLI pair retained.
+PASS_upgrade_pair
+Previous Node/CLI pair restored. State/config unchanged; service remains stopped.
+PASS_empty_rollback
+Upgrade complete; service remains stopped. Previous Node/CLI pair retained.
+ERROR: interrupted install/upgrade marker exists; inspect binaries and accounting offline
+PASS_interrupted_operation
+ERROR: unsafe Machine accounting downgrade; candidate lacks HA support or state cannot be verified
+PASS_downgrade_refused

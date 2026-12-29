@@ -1,0 +1,26 @@
+run go ./cmd/xboard-node-snell
+run go ./cmd/xboard-node-snell
+run docker Test(HAWithdrawnReplayWire|MachineStateFormatReadOnly|HAFiveNodeWire|MachineSettlementIsolationWire|HASixteenNodeWire)$
+=== RUN   TestMachineStateFormatReadOnly
+=== RUN   TestMachineStateFormatReadOnly/.ha-initialized
+=== RUN   TestMachineStateFormatReadOnly/traffic-state.json
+=== RUN   TestMachineStateFormatReadOnly/sealed-old.json
+--- PASS: TestMachineStateFormatReadOnly (0.01s)
+    --- PASS: TestMachineStateFormatReadOnly/.ha-initialized (0.00s)
+    --- PASS: TestMachineStateFormatReadOnly/traffic-state.json (0.00s)
+    --- PASS: TestMachineStateFormatReadOnly/sealed-old.json (0.00s)
+=== RUN   TestMachineSettlementIsolationWire
+    machine_linux_test.go:281: PASS lost ACK x3, original FIFO replay, uninterrupted sibling, bad receipt quarantine and retained marker
+--- PASS: TestMachineSettlementIsolationWire (22.16s)
+=== RUN   TestHAFiveNodeWire
+    machine_linux_test.go:279: PASS 4 healthy siblings each served 4 echoes and settled 16/16, historical node excluded
+    machine_linux_test.go:281: PASS lost ACK x3, original FIFO replay, uninterrupted sibling, bad receipt quarantine and retained marker
+--- PASS: TestHAFiveNodeWire (22.63s)
+=== RUN   TestHASixteenNodeWire
+    machine_linux_test.go:279: PASS 15 healthy siblings each served 4 echoes and settled 16/16, historical node excluded
+    machine_linux_test.go:281: PASS lost ACK x3, original FIFO replay, uninterrupted sibling, bad receipt quarantine and retained marker
+--- PASS: TestHASixteenNodeWire (25.44s)
+=== RUN   TestHAWithdrawnReplayWire
+    machine_linux_test.go:251: PASS withdrawn ledger replayed once without listener or sibling interruption
+--- PASS: TestHAWithdrawnReplayWire (15.60s)
+PASS

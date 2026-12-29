@@ -1,0 +1,5 @@
+receipts unique charged upload download matched
+123	123	123	976	976	123
+fixture_id u d
+14	976	976
+15	0	0

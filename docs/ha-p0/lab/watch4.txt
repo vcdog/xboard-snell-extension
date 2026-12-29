@@ -1,0 +1,10 @@
+run go ./cmd/xboard-node-snell
+run go ./cmd/xboard-node-snell
+run docker TestHAWatchOutageWire$
+=== RUN   TestHAWatchOutageWire
+    machine_linux_test.go:217: both WSS streams dropped, subsequent HTTPS snapshots and initial debits verified
+    machine_linux_test.go:227: authenticated echo during outage 10
+    machine_linux_test.go:227: authenticated echo during outage 30
+    machine_linux_test.go:236: both resumed after 22.491064718s
+--- PASS: TestHAWatchOutageWire (98.38s)
+PASS
