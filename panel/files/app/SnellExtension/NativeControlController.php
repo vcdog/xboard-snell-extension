@@ -277,6 +277,9 @@ final class NativeControlController
             }
             $extra=[];
             if($r->input('listener_probe')===1&&NativeProductMachine::id($s)!==null){
+                if ($r->input('inventory_lease') === 1) {
+                    $extra['lease_seconds'] = self::LEASE;
+                }
                 $probe=[(int)$s->id,$nodes,$r->input('settlement_faults',[]),$r->input('runtime_build')];
                 $retired=NativeProductMachine::reconcileListeners($s,$r->input('stopped_listeners',[]));
                 $detach=NativeNodeDetach::reconcile($s,$r->input('stopped_listeners',[]));

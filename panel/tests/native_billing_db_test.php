@@ -102,6 +102,14 @@ foreach(['traffic.process.before','traffic.before_process'] as $hook){
 DB::table('v2_server')->where('id',11)->update(['rate_time_enable'=>true]);
 reject(fn()=>grants(11,1),'time-rate unsupported until adapter acceptance');
 DB::table('v2_server')->where('id',11)->update(['rate_time_enable'=>false]);
+if(defined('XSE_HA_CONTROLLER_FIXTURE') && XSE_HA_CONTROLLER_FIXTURE===true){
+    require __DIR__.'/ha_settlement_fixture.php';
+    DB::beginTransaction();
+    try{\App\SnellExtension\haSettlementContract();}
+    finally{DB::rollBack();}
+    check(totals(1)===[0,0],'HA fixture rolled back');
+    return;
+}
 try{DB::transaction(function(){
     $cg=grants(11,1);
     check(count($cg)===2,'compatible native entitlement');
