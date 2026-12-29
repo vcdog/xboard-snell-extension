@@ -1,0 +1,29 @@
+status
+MainPID=561
+Result=success
+ActiveState=active
+State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess
+LISTEN 0      0            0.0.0.0:22301      0.0.0.0:*
+LISTEN 0      0            0.0.0.0:22302      0.0.0.0:*
+LISTEN 0      0          192.0.2.1:19876      0.0.0.0:*
+
+totals ['320', '320']
+1798547630 probe 15 0 PASS 15 22301 8 8
+1798547630 probe 16 0 PASS 16 22302 8 8
+1798547650 probe 15 0 PASS 15 22301 8 8
+1798547650 probe 16 0 PASS 16 22302 8 8
+status
+MainPID=561
+Result=success
+ActiveState=active
+State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess
+LISTEN 0      0          192.0.2.1:19876      0.0.0.0:*
+
+1798547689 probe 15 1 echo failure read reply: TCP read failed
+1798547689 probe 16 1 echo failure read reply: TCP read failed
+totals ['320', '320']
+1798547945 probe 15 0 PASS 15 22301 8 8
+1798547946 probe 16 0 PASS 16 22302 8 8
+RTO 25.96799999999348
+totals ['368', '368']
+PASS 300s real outage

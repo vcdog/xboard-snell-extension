@@ -1,0 +1,18 @@
+pids {'484': '8', '491': '9'}
+totals ['200', '200']
+1798547109 probe 8 0 PASS 8 22101 8 8
+1798547109 probe 9 0 PASS 9 22102 8 8
+1798547165 probe 8 1 echo failure read reply: EOF
+1798547165 probe 9 0 PASS 9 22102 8 8
+pids {'484': '8', '491': '9'}
+1798547167 probe 8 1 echo failure read reply: EOF
+1798547170 probe 8 1 echo failure read reply: EOF
+1798547173 probe 8 1 echo failure read reply: EOF
+1798547176 probe 8 1 echo failure read reply: EOF
+1798547179 probe 8 1 echo failure read reply: EOF
+1798547183 probe 8 1 echo failure read reply: EOF
+1798547186 probe 8 0 PASS 8 22101 8 8
+RTO 19.469000000040978
+pids {'484': '8', '491': '9'}
+totals ['232', '232']
+PASS snapshot expiry and recovery

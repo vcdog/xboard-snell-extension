@@ -1,0 +1,50 @@
+status
+MainPID=633
+Result=success
+ActiveState=active
+State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess
+LISTEN 0      0          192.0.2.1:19876      0.0.0.0:*
+LISTEN 0      0            0.0.0.0:22302      0.0.0.0:*
+LISTEN 0      0            0.0.0.0:22301      0.0.0.0:*
+
+totals ['288', '288']
+1798547415 probe 15 0 PASS 15 22301 8 8
+1798547416 probe 16 0 PASS 16 22302 8 8
+status
+MainPID=0
+Result=success
+ActiveState=inactive
+State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess
+LISTEN 0      0          192.0.2.1:19876      0.0.0.0:*
+
+ledger
+20d8c62004a007c531a20774712b3cbcab45ddd3ee6eb267ab1b55a41df812a3  /var/lib/xboard-node-snell/node-15/traffic-state.json
+"Phase":"final_captured"
+"Final":true
+"Pending":1
+c6ae4da7ceeba7ff1675f6c23a76735d29e22465c83b69cbd88d72686986197d  /var/lib/xboard-node-snell/node-16/traffic-state.json
+"Phase":"final_captured"
+"Final":true
+"Pending":1
+35f0084b8fa3fcc32be297f9817b33a2285dd26e84233c3881834b432215da6f  /var/lib/xboard-node-snell/node-16/sealed-72ac54675a771514f2c2b9a5b25d40cc-35f0084b8fa3fcc32be297f9817b33a2285dd26e84233c3881834b432215da6f.json
+3c15849cd91bf6e8affd730c4857791b7d6fcc3cd724a50c47412dfb76a92773  /var/lib/xboard-node-snell/node-16/sealed-72ac54675a771514f2c2b9a5b25d40cc-3c15849cd91bf6e8affd730c4857791b7d6fcc3cd724a50c47412dfb76a92773.json
+85af28289fdf236b811f22780d212b8f784af060b6bb9d0b8b0a96e8b97fe042  /var/lib/xboard-node-snell/node-15/sealed-1064a21511b2731769a9457e1623b291-85af28289fdf236b811f22780d212b8f784af060b6bb9d0b8b0a96e8b97fe042.json
+c8f08913929d77c8a420caea545af616f41de90963d5609caec4df3aabfc0c7a  /var/lib/xboard-node-snell/node-15/sealed-1064a21511b2731769a9457e1623b291-c8f08913929d77c8a420caea545af616f41de90963d5609caec4df3aabfc0c7a.json
+
+totals ['288', '288']
+PASS pending before reboot
+status
+MainPID=561
+Result=success
+ActiveState=active
+State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess
+LISTEN 0      0            0.0.0.0:22301      0.0.0.0:*
+LISTEN 0      0            0.0.0.0:22302      0.0.0.0:*
+LISTEN 0      0          192.0.2.1:19876      0.0.0.0:*
+
+recovery seconds 42.79699999996228
+totals ['304', '304']
+1798547476 probe 15 0 PASS 15 22301 8 8
+1798547476 probe 16 0 PASS 16 22302 8 8
+totals ['320', '320']
+PASS reboot after offline stop

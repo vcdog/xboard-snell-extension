@@ -1,0 +1,20 @@
+Testing old seed
+=== RUN   TestHAUpgradeBoundary
+--- PASS: TestHAUpgradeBoundary (0.01s)
+PASS
+Testing new reject
+=== RUN   TestHAUpgradeBoundary
+--- PASS: TestHAUpgradeBoundary (0.01s)
+PASS
+Testing new reject
+=== RUN   TestHAUpgradeBoundary
+--- PASS: TestHAUpgradeBoundary (0.01s)
+PASS
+Testing new approve
+=== RUN   TestHAUpgradeBoundary
+--- PASS: TestHAUpgradeBoundary (0.01s)
+PASS
+Testing old downgrade
+=== RUN   TestHAUpgradeBoundary
+--- PASS: TestHAUpgradeBoundary (0.01s)
+PASS

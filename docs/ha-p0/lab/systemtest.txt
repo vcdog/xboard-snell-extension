@@ -1,0 +1,60 @@
+status
+MainPID=534
+Result=success
+ActiveState=active
+State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess
+LISTEN 0      0          192.0.2.1:19876      0.0.0.0:*
+LISTEN 0      0            0.0.0.0:22302      0.0.0.0:*
+LISTEN 0      0            0.0.0.0:22301      0.0.0.0:*
+
+totals ['256', '256']
+1798547376 probe 15 0 PASS 15 22301 8 8
+1798547376 probe 16 0 PASS 16 22302 8 8
+status
+MainPID=0
+Result=success
+ActiveState=inactive
+State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess
+LISTEN 0      0          192.0.2.1:19876      0.0.0.0:*
+
+ledger
+85af28289fdf236b811f22780d212b8f784af060b6bb9d0b8b0a96e8b97fe042  /var/lib/xboard-node-snell/node-15/traffic-state.json
+"Phase":"clean"
+"Final":true
+"Pending":0
+35f0084b8fa3fcc32be297f9817b33a2285dd26e84233c3881834b432215da6f  /var/lib/xboard-node-snell/node-16/traffic-state.json
+"Phase":"clean"
+"Final":true
+"Pending":0
+
+totals ['272', '272']
+start
+DONE start 0
+
+status
+MainPID=633
+Result=success
+ActiveState=active
+State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess
+LISTEN 0      0          192.0.2.1:19876      0.0.0.0:*
+LISTEN 0      0            0.0.0.0:22302      0.0.0.0:*
+LISTEN 0      0            0.0.0.0:22301      0.0.0.0:*
+
+1798547394 probe 15 0 PASS 15 22301 8 8
+1798547394 probe 16 0 PASS 16 22302 8 8
+totals ['288', '288']
+ledger
+a8dddff19826e4ef66a86f457e391c3daea129830d3bf9f69ab5a4d734a27b03  /var/lib/xboard-node-snell/node-15/traffic-state.json
+"Phase":"dirty"
+"Final":false
+"Pending":0
+51735057d69d4890ac2c47bc24def0778be8ef405bed5291ac368c637b481fb7  /var/lib/xboard-node-snell/node-16/traffic-state.json
+"Phase":"dirty"
+"Final":false
+"Pending":0
+35f0084b8fa3fcc32be297f9817b33a2285dd26e84233c3881834b432215da6f  /var/lib/xboard-node-snell/node-16/sealed-72ac54675a771514f2c2b9a5b25d40cc-35f0084b8fa3fcc32be297f9817b33a2285dd26e84233c3881834b432215da6f.json
+3c15849cd91bf6e8affd730c4857791b7d6fcc3cd724a50c47412dfb76a92773  /var/lib/xboard-node-snell/node-16/sealed-72ac54675a771514f2c2b9a5b25d40cc-3c15849cd91bf6e8affd730c4857791b7d6fcc3cd724a50c47412dfb76a92773.json
+85af28289fdf236b811f22780d212b8f784af060b6bb9d0b8b0a96e8b97fe042  /var/lib/xboard-node-snell/node-15/sealed-1064a21511b2731769a9457e1623b291-85af28289fdf236b811f22780d212b8f784af060b6bb9d0b8b0a96e8b97fe042.json
+c8f08913929d77c8a420caea545af616f41de90963d5609caec4df3aabfc0c7a  /var/lib/xboard-node-snell/node-15/sealed-1064a21511b2731769a9457e1623b291-c8f08913929d77c8a420caea545af616f41de90963d5609caec4df3aabfc0c7a.json
+
+PASS systemd restart and settlement

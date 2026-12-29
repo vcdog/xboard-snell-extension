@@ -1,0 +1,21 @@
+pids {'484': '8', '491': '9'}
+totals ['232', '232']
+1798547204 probe 8 0 PASS 8 22101 8 8
+1798547218 probe 9 0 PASS 9 22102 8 8
+totals ['240', '240']
+pids {'491': '9'}
+totals ['240', '240']
+totals ['240', '240']
+totals ['240', '240']
+totals ['240', '240']
+totals ['240', '240']
+totals ['240', '240']
+totals ['240', '240']
+totals ['240', '240']
+totals ['240', '240']
+totals ['248', '248']
+replay seconds 55.65700000000652
+1798547287 probe 8 0 PASS 8 22101 8 8
+pids {'491': '9', '531': '8'}
+totals ['256', '256']
+PASS capacity replay
