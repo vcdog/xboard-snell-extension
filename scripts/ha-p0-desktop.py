@@ -13,8 +13,8 @@ d=r.parent/'Xboard-Node'
 lab=b/'ha-vm'
 tmp=tempfile.TemporaryDirectory()
 v=P(tmp.name)
-if not __debug__ or len(sys.argv)!=2 or sys.argv[1] not in ('quota','nn','no','on','oo','rolling','replay'):
-    raise SystemExit("expected quota, nn, no, on, oo, rolling or replay")
+if not __debug__ or len(sys.argv)!=2 or sys.argv[1] not in ('quota','nn','no','on','oo','rolling','replay','reserve'):
+    raise SystemExit("expected quota, nn, no, on, oo, rolling, replay or reserve")
 mode=sys.argv[1]
 pair=mode if len(mode)==2 else 'nn'
 if os.environ.get('DOCKER_HOST') or os.environ.get('DOCKER_CONTEXT'):
@@ -54,6 +54,17 @@ if mode not in ("quota", "replay"):
   if path=="/api/v2/server/snell/native/settle"||path=="/api/v2/server/snell/native/snapshot"{
    t.Logf("LAB_US %s %d",path,time.Since(started).Microseconds())
   }''')
+if mode=="reserve":
+    import tarfile
+    hook=' cmd:=exec.CommandContext(ctx,binary,"machine-run","--config",path)'
+    s=replace(s,hook,''' pressure,err:=exec.Command("php","/tmp/reserve_wire.php",fmt.Sprint(int64(sid))).CombinedOutput()
+ if err!=nil||!strings.Contains(string(pressure),"PRESSURE_READY"){t.Fatal("capacity fixture failed")}
+'''+hook)
+    node=v/'candidate-node'
+    with tarfile.open(v/'reserve.tar','w') as tar:
+        base=r/'panel/files'
+        for f in base.rglob('*.php'):
+            tar.add(f,arcname=f.relative_to(base).as_posix())
 if mode=="rolling":
     s=s.replace(' var expectedScopeID int64',' var rollCount int;var expectedScopeID int64',1)
     needle='  mu.Lock();requests[path]++;mu.Unlock()'
@@ -63,7 +74,10 @@ if mode=="rolling":
 overlay=write('rolling6-'+pair+'.json',json.dumps({'Replace':{str(src):str(write('rolling6-'+pair+'_test.go',s))}}))
 binary=v/('rolling6-'+pair+'.test')
 env=dict(os.environ,GOOS='linux',GOARCH='amd64',CGO_ENABLED='0',GOMAXPROCS='2',GOPROXY='off',GOWORK='off',GOSUMDB='sum.golang.org')
-sp.run(['go','test','-c','-tags=xboard_snell_preview','-overlay='+str(overlay),'-mod=readonly','-modfile='+str(b/'quality-go/go.mod'),'-o',str(binary),'./internal/kernel/singbox' if mode=='quota' else './cmd/xboard-node-snell'],cwd=d,env=env,check=True)
+if mode=='reserve':
+    env.update(GOMAXPROCS='1',GOGC='25',GOMEMLIMIT='340MiB')
+    sp.run(['go','build','-ldflags=-s -w','-tags=xboard_snell_preview','-mod=readonly','-modfile='+str(b/'quality-go/go.mod'),'-o',str(node),'./cmd/xboard-node-snell'],cwd=d,env=env,check=True)
+sp.run(['go','test','-c',*(['-ldflags=-s -w'] if mode=='reserve' else []),'-tags=xboard_snell_preview','-overlay='+str(overlay),'-mod=readonly','-modfile='+str(b/'quality-go/go.mod'),'-o',str(binary),'./internal/kernel/singbox' if mode=='quota' else './cmd/xboard-node-snell'],cwd=d,env=env,check=True)
 s=(r/'panel/tests/native_http_fixture.php').read_text(encoding='utf8')
 s=replace(s,"getenv('GITHUB_ACTIONS')!=='true'","getenv('XSE_LOCAL_QUOTA')!=='isolated'||getenv('RUNNER_TEMP')!=='/tmp/lab'")
 s=replace(s,r'10\.7\.3',r'11\.4\.14').replace('Expected MariaDB 10.7.3','Expected MariaDB 11.4.14')
@@ -72,6 +86,8 @@ wf=(r/'.github/workflows/snell-m53-http-dev2.yml').read_text(encoding='utf8')
 settings=dict(re.findall(r"^      ([A-Z0-9_]+): '?([^'\n]+)'?$",wf,re.M))
 settings={k:val for k,val in settings.items() if k.startswith(('DB_','XSE_','REDIS_','APP_','CACHE_','QUEUE_','INSTALLED'))}
 settings.update(APP_KEY='base64:'+base64.b64encode(secrets.token_bytes(32)).decode(),XSE_LOCAL_QUOTA='isolated',RUNNER_TEMP='/tmp/lab',XSE_HTTP_FIXTURE='/tmp/lab/quota.json')
+if mode=='reserve':
+    settings.update(XSE_CAPACITY_V2='true',XSE_RECEIPT_RESERVE='true')
 assert settings['DB_HOST']=='127.0.0.1' and settings['DB_DATABASE']=='xse_http_ci'
 db=docker('run','--rm','-d','--network','none','--memory=420m','--tmpfs','/var/lib/mysql:rw,size=256m','-e','MARIADB_RANDOM_ROOT_PASSWORD=1','-e','MARIADB_DATABASE=xse_http_ci','-e','MARIADB_USER=xse_ci','-e','MARIADB_PASSWORD='+settings['DB_PASSWORD'],'mariadb:11.4','--innodb-buffer-pool-size=32M')
 panel=None
@@ -83,6 +99,10 @@ try:
  print('private containers ready',flush=True)
  assert not (b/'ha-panel/.env').exists()
  sh('tar xf /tmp/panel.tar && cp '+('/legacy' if mode=='rolling' else '/controller')+' app/SnellExtension/NativeControlController.php')
+ if mode=='reserve':
+     docker('cp',str(v/'reserve.tar'),panel+':/tmp/reserve.tar')
+     docker('cp',str(r/'panel/tests/reserve_wire.php'),panel+':/tmp/reserve_wire.php')
+     sh('tar xf /tmp/reserve.tar')
  for _ in range(50):
   if sp.run(['docker','exec',db,'healthcheck.sh','--connect','--innodb_initialized'],capture_output=True).returncode==0:break
   time.sleep(1)
@@ -119,11 +139,17 @@ try:
              assert len(samples)>=(128 if op=="settle" else 16)
              print(op,"N p50 p95 max us",len(samples),samples[(len(samples)-1)//2],samples[(95*len(samples)-1)//100],samples[-1])
          sql="select count(*),count(distinct scope_id,node_id,report_id),sum(sha2(payload,256)=digest),sum(charged) from xse_native_receipts;select id,u,d from v2_user where id in (14,15) order by id"
+         if mode=='reserve':
+             sql="select count(*),count(distinct r.scope_id,r.node_id,r.report_id),sum(sha2(q.payload,256)=r.digest),sum(r.charged) from xse_native_receipts r join xse_native_receipt_reserve q on q.receipt_id=r.id;select id,u,d from v2_user where id in (14,15) order by id"
          rows=docker('exec',db,'sh','-ec','MYSQL_PWD="$MARIADB_PASSWORD" mariadb -u xse_ci -N xse_http_ci -e "$1"','sh',sql).splitlines()
          counts=list(map(int,rows[0].split()))
          assert counts[0]>=128 and len(set(counts))==1
          assert rows[1].split()==['14','512','512'] and rows[2].split()==['15','0','0']
          print("PASS unique, matched, charged",counts,"512/512 control 0/0")
+         if mode=='reserve':
+             recovery=sh(prefix+'php /tmp/reserve_wire.php recover')
+             assert 'PASS drained' in recovery
+             print(recovery)
 except sp.CalledProcessError as e:
  print("fixture failed",e.returncode)
  for line in (e.output or b'').decode('utf8','replace').splitlines():

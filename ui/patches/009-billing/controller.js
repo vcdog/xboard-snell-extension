@@ -80,7 +80,11 @@
             const latestJob=Array.isArray(c.jobs)&&c.jobs.length?c.jobs[0]:null;
             const lastExecution=latestJob?.finished_at??c.latest;
             const lastError=c.alert??latestJob?.error_code;
-            row(capacity,[c.name+' #'+c.scope_id,capacityNumber(c.hot)+' / '+capacityNumber(limit),
+            const reserve=c.reserve;
+            const reserveText=reserve?' · 应急暂存 '+capacityInt(reserve.rows)+' / '+capacityInt(reserve.max_rows)
+                +' · '+capacityInt(reserve.bytes)+' / '+capacityInt(reserve.max_bytes)+' B'
+                +(reserve.enabled?'':' · 停止写入')+(reserve.rows?' · 最早 '+capacityTime(reserve.oldest):''):'';
+            row(capacity,[c.name+' #'+c.scope_id,capacityNumber(c.hot)+' / '+capacityNumber(limit)+reserveText,
                 (ratio==null?'—':ratio.toFixed(2)+'%')+' · '+tier+(c.draining?' · 持续归档':'')+(c.policy?' · '+capacityThresholds(policy,c.retention_seconds):''),
                 capacityInt(c.eligible),capacityInt(c.archived),capacityNumber(c.rate_hour)+' / '+capacityForecast(c.eta_seconds),
                 capacityInt(c.recommended),(c.status?capacityStatus(c.status):(c.automatic?'已启用':'未启用'))+' · '+capacityMode(policy.mode),
@@ -94,7 +98,7 @@
             }
             for(const job of (Array.isArray(c.jobs)?c.jobs:[]).slice(0,10))
                 row(capacityJobs,[c.name+' #'+c.scope_id,capacityTime(job.started_at),capacityTime(job.finished_at),
-                    capacityStatus(job.status),retentionLabel(job.retention_seconds),capacityInt(job.moved),capacityNumber(job.before_hot)+' / '+capacityNumber(job.after_hot),job.error_code||'—']);
+                    capacityStatus(job.status),retentionLabel(job.retention_seconds),capacityInt(job.moved)+(job.reserve_drained?' · 暂存转归档 '+job.reserve_drained:''),capacityNumber(job.before_hot)+' / '+capacityNumber(job.after_hot),job.error_code||'—']);
         }
         empty(capacity,10,'暂无容量数据');
         empty(capacityJobs,7,'暂无归档任务');

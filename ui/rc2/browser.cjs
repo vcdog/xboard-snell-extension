@@ -365,8 +365,8 @@ async function main(){
                     all_protocol_upload:1024,all_protocol_download:1024,pending_reconciliation:0};
                 return json({dashboard:1,capacity:[{scope_id:4,name:'测试服务器',hot:9000,limit:10000,level:'critical',eligible:123,archived:8000,latest:0,automatic:true},
                     {scope_id:5,name:'容量样例',hot:48500,limit:50000,level:'protection',eligible:0,archived:7000,draining:true,
-                     rate_hour:1200,eta_seconds:9000,recommended:50000,retention_seconds:300,policy:{dynamic_retention:true,mode:'recommend',target:60,protect:95},
-                     status:'no_eligible',failures:0,jobs:[{started_at:now-1,finished_at:now,status:'archived',retention_seconds:0,before_hot:50500,after_hot:48500,moved:2000}]}],period:{from:'2026-12-01',to:'2026-12-07'},filters:{user_id:uid},timezone:'Asia/Shanghai',
+                     reserve:{rows:128,max_rows:2000,bytes:4096,max_bytes:67108864,enabled:true,oldest:now},rate_hour:1200,eta_seconds:9000,recommended:50000,retention_seconds:300,policy:{dynamic_retention:true,mode:'recommend',target:60,protect:95},
+                     status:'no_eligible',failures:0,jobs:[{started_at:now-1,finished_at:now,status:'archived',retention_seconds:0,reserve_drained:128,before_hot:50500,after_hot:48500,moved:2000}]}],period:{from:'2026-12-01',to:'2026-12-07'},filters:{user_id:uid},timezone:'Asia/Shanghai',
                     summary:stats,nodes:[{...stats,node_id:53,rates:[{rate:'2.00'}],days:[{...stats,date:'2026-12-01',native_upload:123,native_download:456,
                         difference_upload:0,difference_download:0,audit_status:'balanced'}]}]});
             }
@@ -876,6 +876,8 @@ async function main(){
         await page.locator('#xse-product-monthly-result').getByText(/UID 42/).waitFor({timeout:6000});
         const capacityText=await page.locator('#xse-product-capacity').innerText();
         assert.match(capacityText,/测试服务器.*紧急/s);
+        assert.ok(capacityText.includes('应急暂存 128 / 2000'));
+        assert.ok((await page.locator('#xse-product-capacity-jobs').innerText()).includes('暂存转归档 128'));
         assert.match(capacityText,/容量样例.*保护.*持续归档.*动态保留 5 分钟.*无可归档.*1200.*9000.*50000/s);
         assert.match(await page.locator('#xse-product-capacity-jobs').innerText(),/容量样例.*已归档.*即时安全归档.*2000.*50500.*48500/s);
         const trafficRow=page.locator('#xse-product-traffic-rows');

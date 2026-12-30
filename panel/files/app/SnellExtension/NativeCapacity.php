@@ -144,7 +144,8 @@ final class NativeCapacity
         $p=self::policy($id);
         $f=json_decode($s->forecast??'{}',true);
         $eligible=self::eligible($id,$p,$hot)->count();
-        return ['limit'=>$p['limit'],'retention_seconds'=>self::retention($hot,$p),'policy'=>$p,'automatic'=>$p['automatic'],
+        $reserve=NativeReceiptReserve::installed()?NativeReceiptReserve::usage($id):null;
+        return ['reserve'=>$reserve,'limit'=>$p['limit'],'retention_seconds'=>self::retention($hot,$p),'policy'=>$p,'automatic'=>$p['automatic'],
             'level'=>self::tier($hot,$p,false)[0],'eligible'=>$eligible,
             'eta_seconds'=>self::eta($hot,$p,$f),'draining'=>(bool)($s->draining??false),
             'next_at'=>$s->next_at??0,'status'=>$s->status??'idle','failures'=>$s->failures??0,
@@ -184,7 +185,7 @@ final class NativeCapacity
                 'status'=>'failed','error_code'=>'interrupted','moved'=>null,'before_hot'=>null,'after_hot'=>null]);
         }
         DB::table(self::TABLE)->updateOrInsert(['scope_id'=>$id],['status'=>'running','next_at'=>$now+120]);
-        $before=$after=$moved=$failures=0;
+        $before=$after=$moved=$failures=$drained=0;
         $error=$alert=null;
         $drain=(bool)($s->draining??false);
         $f=json_decode($s->forecast??'{}',true);
@@ -198,6 +199,15 @@ final class NativeCapacity
             if($drain)$budget=min($budget,$before-$target);
             if(!$before)$budget=0;
             $status=$p['automatic']?'idle':'disabled';
+            if($p['automatic']&&NativeReceiptReserve::installed()){
+                // Separate transactions: a failed migration of sidecars
+                // never cancels or resubmits an acknowledged debit.
+                for($batch=0;$batch<10&&time()-$now<5;$batch++){
+                    $n=NativeReceiptReserve::drain($id);
+                    $drained+=$n;
+                    if($n<50)break;
+                }
+            }
             while($p['automatic']&&$moved<$budget&&time()-$now<10){
                 $size=min($budget-$moved,$p['batch']);
                 $count=NativeLedger::archiveDue($id,$size,$p);
@@ -210,7 +220,7 @@ final class NativeCapacity
             [$level,$delay,,$drain]=self::tier($after,$p,$drain);
             if($level!=='normal')$alert=$level;
             if($p['automatic']){
-                $status=$moved?'archived':'idle';
+                $status=($moved||$drained)?'archived':'idle';
                 if($drain&&!self::eligible($id,$p,$after)->exists()){
                     $status='no_eligible';
                     $alert=$level.'_no_eligible';
@@ -222,6 +232,10 @@ final class NativeCapacity
                         });
                     }
                 }
+            }
+            if(NativeReceiptReserve::installed()&&NativeReceiptReserve::usage($id)['rows']>0){
+                $alert='reserve_active';
+                $delay=min($delay,15);
             }
             $eta=self::eta($after,$p,$f);
             if(!$alert&&($f['over_budget']??false))$alert='forecast_over_limit';
@@ -235,7 +249,7 @@ final class NativeCapacity
             $after=null;
         }
         $end=time();
-        array_unshift($jobs,['started_at'=>$now,'finished_at'=>$end,'status'=>$status,'moved'=>$moved,
+        array_unshift($jobs,['started_at'=>$now,'finished_at'=>$end,'status'=>$status,'moved'=>$moved,'reserve_drained'=>$drained,
             'retention_seconds'=>isset($p)?self::retention($before,$p):null,
             'before_hot'=>$before,'after_hot'=>$after,'error_code'=>$error]);
         $notify=$alert&&($alert!==($s->alert??null)||$now-($s->alert_at??0)>=900);

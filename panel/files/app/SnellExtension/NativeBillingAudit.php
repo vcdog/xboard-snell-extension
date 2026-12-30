@@ -63,7 +63,7 @@ final class NativeBillingAudit
         $archived=self::number($r->archived_at);$payload=$r->payload;
         if($archived>0){
             if($archivePayloads===null){
-                $a=DB::table('xse_native_receipt_archive')->where('receipt_id',$r->id)->first();
+                $a=NativeReceiptReserve::sidecars([(int)$r->id])->get($r->id);
                 self::require($a!==null&&self::number($a->archived_at)===$archived);$payload=$a->payload;
             }else{
                 self::require(isset($archivePayloads[(int)$r->id]));$payload=$archivePayloads[(int)$r->id];

@@ -1,0 +1,68 @@
+private containers ready
+PASS empty isolated HTTP database 11.4.14-MariaDB-ubu2404
+PASS actual Laravel Redis connection configuration
+PASS actual Laravel Redis 8.4.2 TCP
+PASS fresh native migrations
+PASS seeded real panel with synthetic users and scoped tokens
+PASS managed product compatible fixture
+starting nn
+PASS reserve TestM6RealLaravelMachineSupervisor16Nodes
+settle N p50 p95 max us 128 130503 203558 294031
+snapshot N p50 p95 max us 111 149621 1010219 1983541
+PASS unique, matched, charged [128, 128, 128, 128] 512/512 control 0/0
+PASS failed and corrupted archive copies rolled back, reserve retained
+Snell capacity scope=2 alert=protection
+PASS drained 128 reserve receipts and verified all digests without debit
+
+MariaDB billing (selected checks, 282 PASS lines)
+PASS failed reserve write rolls back identity, two balances and stats
+PASS reserve keeps hot ceiling
+PASS reserve isolated by scope
+PASS reserve lost ACK and disabled-write replay debit once
+PASS rejected reserve changed digest
+PASS reserve audit payload
+PASS reserve row cap rejects new debit and allows duplicate
+PASS reserve byte cap preserves balances
+PASS rejected reserve corrupt evidence on replay
+PASS rejected reserve corrupt evidence on drain
+PASS reserve idempotent drain
+PASS reserve after drain unchanged debit and audit
+
+  *   *  * * * 15s  php artisan snell:capacity ............... Next Due: 1秒后
+PASS dynamic and fixed age boundaries at 60/70/85/90/95/100 percent
+Snell capacity scope=1 alert=notice
+PASS tier, policy, overflow, low water, duplicate and recovery
+Snell capacity scope=2 alert=full_no_eligible
+Snell capacity scope=3 alert=archive_failed
+PASS scope isolation, bounded growth, injected DB failure, digest, retry, lock, interrupted worker, held evidence
+Snell capacity scope=4 alert=critical
+CYCLES removed=4000 generated=155 wall=21.02s
+Snell capacity scope=6 alert=full_no_eligible
+PASS 50000 hard ceiling, auto cap, duplicate at full
+Snell capacity scope=6 alert=archive_failed
+Snell capacity scope=6 alert=protection_no_eligible
+PASS emergency holds, disabled policy, stale worker, effects digest, rollback, 50000 -> 49950 -> 49951 and exact replay
+Snell capacity scope=7 alert=critical
+LOAD hot=48000 moved=2000 wall=3.124s effective=640.2/s writer=76.8/s base_p95=15.92ms concurrent_p95=15.81ms delta=-0.7%
+Snell capacity scope=10 alert=full
+PASS backlog=100000 cap=50000 moved=2000 admitted=0
+Snell capacity scope=25 alert=full
+PASS backlog=250000 cap=50000 moved=2000 admitted=0
+Snell capacity scope=50 alert=full
+PASS backlog=500000 cap=50000 moved=2000 admitted=0
+PASS capacity UAT
+
+PASS locked RC2 actual bundle + generated scripts
+PASS native kernel observed, incompatible disabled, cancel, force and pending state
+PASS horizontal Machine action icons, native edit, tooltip, cancel and confirmed Snell-only disable
+PASS Snell dashboard, scoped user, rate, native daily check
+PASS approved versus actual build match, field difference and missing report
+PASS Snell unlink cancel, confirm, persistent pending, disabled activation and completed removal
+PASS mixed, native-only, Snell-only, scoped stop and partial inventory recovery
+PASS isolated Snell WSS toggle, persistence and unavailable worker
+PASS isolated Snell subscription labels toggle, fail-closed retry and race guard
+PASS enabled Snell V4 selection and HTTP obfs in add-node form
+PASS transport badges, editable draft and used node, disabled capability and V4 guards
+PASS detached Snell rebind desktop and mobile dark confirmation, cancel, conflict, single write and stopped/unpublished refresh
+PASS force retirement desktop and mobile dark dialog, exact name, cancellation, conflict, pending lock and refreshed Machine list
+PASS actual React sidebar, server form, ordinary/Snell node form split, Snell-only list, same-SID capability, credential clearing, tabs, Machine context, dark/mobile and RC1 fallback

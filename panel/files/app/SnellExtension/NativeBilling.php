@@ -210,7 +210,12 @@ final class NativeBilling
         // Do not debit it automatically. Isolation hands off all its rows.
         if($staged&&(!$isolate||$staged->state!=='pending'||($staged->isolated_user_ids??null)!==null))
             throw new \DomainException('Prior reconciliation requires review');
-        if(class_exists(NativeCapacity::class)&&NativeCapacity::enabled() ? NativeCapacity::full($scope) : DB::table('xse_native_receipts')->where('scope_id',$scope)->where('archived_at',0)->count()>=NativeReceipt::MAX_RECEIPTS)throw new \OverflowException('Receipt capacity exhausted');
+        $v2=class_exists(NativeCapacity::class)&&NativeCapacity::enabled();
+        $reserve=$v2&&NativeCapacity::full($scope);
+        if($reserve)NativeReceiptReserve::admit($scope,$payload);
+        elseif(!$v2&&
+            DB::table('xse_native_receipts')->where('scope_id',$scope)->where('archived_at',0)->count()>=NativeReceipt::MAX_RECEIPTS)
+            throw new \OverflowException('Receipt capacity exhausted');
         $node=Server::where('id',$nodeId)->lockForUpdate()->first();
         if(!$node)throw new \DomainException('Unknown node');
         $policy=self::requireGate($b,$node);
@@ -307,7 +312,8 @@ final class NativeBilling
             NativeReconciliation::setIsolatedUsersLocked($scope,$nodeId,$reportId,$digest,$payload,$isolated);
             $receipt['isolated_user_ids']=json_encode($isolated,JSON_THROW_ON_ERROR);
         }
-        DB::table('xse_native_receipts')->insert($receipt);
+        if($reserve)NativeReceiptReserve::store($receipt);
+        else DB::table('xse_native_receipts')->insert($receipt);
         if($isolated)return ['node_id'=>$nodeId,'report_id'=>$reportId,'digest'=>$digest,'status'=>'isolated','charged'=>false,'isolated_users'=>$isolated];
         return ['node_id'=>$nodeId,'report_id'=>$reportId,'digest'=>$digest,'status'=>'recorded','charged'=>true];
     }

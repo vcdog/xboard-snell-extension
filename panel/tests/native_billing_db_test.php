@@ -64,7 +64,7 @@ $trafficMigration=require $argv[1].'/database/migrations/2026_03_28_161536_add_t
 // Avoid unrelated Artisan backfill jobs in the isolated test harness.
 Schema::table('v2_user',function(Blueprint $t){$t->integer('device_limit')->nullable();$t->integer('reset_count')->default(0);$t->integer('last_reset_at')->nullable();});
 Schema::table('v2_server',function(Blueprint $t){$t->boolean('enabled')->default(false);$t->integer('machine_id')->nullable();$t->boolean('rate_time_enable')->default(false);$t->text('rate_time_ranges')->nullable();});
-foreach(['2026_12_01_000002_create_xse_native_tables.php','2026_12_01_000003_create_xse_billing_tables.php','2026_12_01_000004_add_xse_period_hash.php','2026_12_01_000005_archive_xse_receipts.php','2026_12_01_000006_create_xse_reconciliation.php','2026_12_02_000007_add_xse_isolated_outcomes.php','2026_12_02_000008_create_xse_reconciliation_decisions.php','2026_12_02_000009_create_xse_period_fences.php','2026_12_02_000010_create_xse_reset_barriers.php','2026_12_02_000011_create_xse_quota_reservations.php','2026_12_02_000012_bind_xse_quota_instance.php','2026_12_02_000013_create_xse_quota_handoffs.php','2026_12_02_000014_index_xse_quota_recovery.php','2026_12_02_000015_add_xse_settlement_effects.php','2026_12_02_000016_add_xse_review_effects.php','2026_12_29_000033_create_xse_capacity.php'] as $p){$m=require $argv[1].'/database/migrations/'.$p;$m->up();}
+foreach(['2026_12_01_000002_create_xse_native_tables.php','2026_12_01_000003_create_xse_billing_tables.php','2026_12_01_000004_add_xse_period_hash.php','2026_12_01_000005_archive_xse_receipts.php','2026_12_01_000006_create_xse_reconciliation.php','2026_12_02_000007_add_xse_isolated_outcomes.php','2026_12_02_000008_create_xse_reconciliation_decisions.php','2026_12_02_000009_create_xse_period_fences.php','2026_12_02_000010_create_xse_reset_barriers.php','2026_12_02_000011_create_xse_quota_reservations.php','2026_12_02_000012_bind_xse_quota_instance.php','2026_12_02_000013_create_xse_quota_handoffs.php','2026_12_02_000014_index_xse_quota_recovery.php','2026_12_02_000015_add_xse_settlement_effects.php','2026_12_02_000016_add_xse_review_effects.php','2026_12_29_000033_create_xse_capacity.php','2026_12_30_000034_create_xse_receipt_reserve.php'] as $p){$m=require $argv[1].'/database/migrations/'.$p;$m->up();}
 function check($v,$label){if(!$v)throw new RuntimeException($label);echo "PASS $label\n";}
 function reject(callable $fn,string $label){try{$fn();throw new RuntimeException('Accepted '.$label);}catch(DomainException $e){echo "PASS rejected $label\n";}}
 function totals(int $id):array{$u=DB::table('v2_user')->where('id',$id)->first();return [(int)$u->u,(int)$u->d];}
@@ -240,6 +240,10 @@ $first=settle(1,11,$report,[$b,$a],$g);
 $retry=settle(1,11,$report,[$a,$b],$g);
 check($first['charged']&&$retry['status']==='duplicate'&&$retry['digest']===$first['digest']&&totals(1)===[6,18]&&totals(2)===[14,38],'weighted debit and lost ACK identical retry');
 check(NativeBilling::monthly('user',1,$now)===['upload'=>6,'download'=>18]&&NativeBilling::monthly('server',11,$now)===['upload'=>10,'download'=>28],'daily native stats and monthly rollup');
+if($driver==='mysql'){
+    DB::statement("CREATE TRIGGER xse_reserve_fault BEFORE INSERT ON xse_native_receipt_reserve FOR EACH ROW
+        BEGIN IF @reserve_fault=1 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='reserve fault'; END IF; END");
+}
 // Replay a real two-user debit while the scope is full and immediately
 // after emergency archival. Roll back only the synthetic pressure fixture.
 $config->set('snell-extension.capacity_v2',true);
@@ -267,6 +271,68 @@ try {
         settle(1,11,md5('full-next-report'),[$a,$b],$grantsH);
         throw new RuntimeException('full scope accepted new debit');
     } catch(OverflowException) {}
+    // The reserve is a second destination for committed evidence, not a
+    // second debit. Exercise real quota/counter updates and a lost ACK.
+    DB::beginTransaction();
+    try {
+        $config->set('snell-reserve.enabled',true);
+        $reserveId=md5('reserve-full-paid');
+        if($driver==='mysql'){
+            DB::statement('SET @reserve_fault=1');
+            try {
+                settle(1,11,$reserveId,[$a,$b],$grantsH);
+                throw new RuntimeException('reserve insert fault accepted');
+            } catch(\Illuminate\Database\QueryException) {
+                DB::statement('SET @reserve_fault=0');
+            }
+            check([totals(1),totals(2)]===$priorH&&!(clone $scopeH)->where('report_id',$reserveId)->exists()
+                &&NativeBilling::monthly('server',11,$now)===['upload'=>10,'download'=>28],
+                'failed reserve write rolls back identity, two balances and stats');
+        }
+        $recorded=settle(1,11,$reserveId,[$a,$b],$grantsH);
+        check($recorded['status']==='recorded'&&$recorded['charged']===true&&
+            (clone $scopeH)->where('archived_at',0)->count()===10000,'reserve keeps hot ceiling');
+        $usage=\App\SnellExtension\NativeReceiptReserve::usage(1);
+        check($usage['rows']===1&&$usage['bytes']>0&&\App\SnellExtension\NativeReceiptReserve::usage(2)['rows']===0,'reserve isolated by scope');
+        $config->set('snell-reserve.enabled',false);
+        $replay=settle(1,11,$reserveId,[$a,$b],$grantsH);
+        check($replay['status']==='duplicate'&&$replay['digest']===$recorded['digest']&&
+            totals(1)===[12,36]&&totals(2)===[28,76],'reserve lost ACK and disabled-write replay debit once');
+        reject(fn()=>settle(1,11,$reserveId,[array_replace($a,['upload'=>4]),$b],$grantsH),'reserve changed digest');
+        $detailI=NativeLedger::detail(1,$reserveId);
+        check($detailI['rows']===$original['rows']&&$detailI['charged'],'reserve audit payload');
+        $config->set('snell-reserve.enabled',true);
+        $reserveTable=DB::table('xse_native_receipt_reserve');
+        $storedI=(clone $reserveTable)->first();
+        DB::beginTransaction();
+        try {
+            for($j=1;$j<2000;$j+=100){
+                $batchI=[];
+                for($k=$j;$k<min($j+100,2000);$k++)$batchI[]=['scope_id'=>1,'receipt_id'=>9000000+$k,
+                    'payload'=>'[]','payload_bytes'=>2,'archived_at'=>$now];
+                DB::table('xse_native_receipt_reserve')->insert($batchI);
+            }
+            try { settle(1,11,md5('reserve-over-rows'),[$a,$b],$grantsH);throw new RuntimeException('row cap bypass'); }
+            catch(OverflowException) {}
+            check(totals(1)===[12,36]&&totals(2)===[28,76]&&settle(1,11,$reserveId,[$a,$b],$grantsH)['status']==='duplicate',
+                'reserve row cap rejects new debit and allows duplicate');
+        } finally { DB::rollBack(); }
+        (clone $reserveTable)->update(['payload_bytes'=>67108864]);
+        try { settle(1,11,md5('reserve-over-bytes'),[$a,$b],$grantsH);throw new RuntimeException('byte cap bypass'); }
+        catch(OverflowException) {}
+        check(totals(1)===[12,36]&&totals(2)===[28,76],'reserve byte cap preserves balances');
+        (clone $reserveTable)->update(['payload_bytes'=>$storedI->payload_bytes,'payload'=>'[]']);
+        reject(fn()=>settle(1,11,$reserveId,[$a,$b],$grantsH),'reserve corrupt evidence on replay');
+        reject(fn()=>\App\SnellExtension\NativeReceiptReserve::drain(1),'reserve corrupt evidence on drain');
+        (clone $reserveTable)->update(['payload'=>$storedI->payload]);
+        check(\App\SnellExtension\NativeReceiptReserve::drain(1)===1&&
+            \App\SnellExtension\NativeReceiptReserve::drain(1)===0,'reserve idempotent drain');
+        check(NativeLedger::detail(1,$reserveId)===$detailI&&settle(1,11,$reserveId,[$a,$b],$grantsH)['status']==='duplicate'
+            &&totals(1)===[12,36]&&totals(2)===[28,76],'reserve after drain unchanged debit and audit');
+    } finally {
+        DB::rollBack();
+        $config->set('snell-reserve.enabled',false);
+    }
     check(NativeLedger::archiveDue(1,1,$policyH)===1,'urgent paid receipt archived');
     $archivedH=NativeLedger::detail(1,$report);
     check($archivedH['archived_at']>0&&$archivedH['digest']===$original['digest']&&$archivedH['rows']===$original['rows'],'immediate receipt audit');
@@ -283,6 +349,7 @@ try {
     DB::rollBack();
     $config->set('snell-extension.capacity_v2',false);
 }
+if($driver==='mysql')DB::statement('DROP TRIGGER xse_reserve_fault');
 $auditMonth=date('Y-m',$now);
 $ref=['node_id'=>11,'report_id'=>$report,'digest'=>$first['digest']];
 $audit=fn(array $refs=[])=>locked(1,fn()=>\App\SnellExtension\NativeBillingAudit::inspectLocked(1,[11],$auditMonth,$refs));

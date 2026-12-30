@@ -85,7 +85,11 @@ final class NativeLedger
                 'last_seen'=>(int)$s->last_seen];
         }
         if(class_exists(NativeCapacity::class)&&NativeCapacity::enabled()){
-            foreach($out as $key=>$item)$out[$key]=NativeCapacity::view($item['scope_id'],$item['hot'])+$item;
+            foreach($out as $key=>$item){
+                $view=NativeCapacity::view($item['scope_id'],$item['hot']);
+                $item['archived']=max(0,$item['archived']-($view['reserve']['rows']??0));
+                $out[$key]=$view+$item;
+            }
         }
         return $out;
     }
@@ -191,8 +195,8 @@ final class NativeLedger
     public static function verifiedPayload(object $r): string {
         $payload=$r->payload;
         if((int)$r->archived_at>0){
-            $a=DB::table('xse_native_receipt_archive')->where('receipt_id',$r->id)->first();
-            if(!$a)throw new \DomainException('Archived payload missing');
+            $a=NativeReceiptReserve::sidecars([(int)$r->id])->get($r->id);
+            if(!$a||(int)$a->archived_at!==(int)$r->archived_at||$r->payload!=='')throw new \DomainException('Archived payload missing');
             $payload=$a->payload;
         }
         if(!is_string($payload)||!hash_equals((string)$r->digest,hash('sha256',$payload)))throw new \DomainException('Receipt payload digest mismatch');

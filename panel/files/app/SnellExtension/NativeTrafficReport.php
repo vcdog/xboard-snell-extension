@@ -84,7 +84,7 @@ final class NativeTrafficReport
         foreach($receipts as $r){$byId[(int)$r->id]=$r;if((int)$r->archived_at>0)$archivedIds[]=(int)$r->id;}
         $archives=[];
         foreach(array_chunk($archivedIds,500) as $chunk){
-            foreach(DB::table('xse_native_receipt_archive')->whereIn('receipt_id',$chunk)->get(['receipt_id','payload','archived_at']) as $a){
+            foreach(NativeReceiptReserve::sidecars($chunk) as $a){
                 $r=$byId[(int)$a->receipt_id]??null;
                 if($r&&(int)$a->archived_at===(int)$r->archived_at)$archives[(int)$a->receipt_id]=$a->payload;
             }
