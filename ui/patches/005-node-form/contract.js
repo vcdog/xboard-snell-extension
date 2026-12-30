@@ -113,8 +113,15 @@ function XseRc2NodeContract(){
     }
     function create(values,context){
         if(values.id!==undefined&&values.id!==null)fail("不能将已有节点转换为 Snell");
-        if(values.shadowtls_enabled)fail("请先创建草稿，再单独配置 Shadow-TLS");
-        return {path:"/create",data:{scope_id:scopeFor(values,context),...common(values,context),...endpoint(values),network_mode:true,ingress_preview:false}};
+        const scope_id=scopeFor(values,context);
+        const data={scope_id,...common(values,context),...endpoint(values),network_mode:true,ingress_preview:false};
+        if(values.shadowtls_enabled){
+            const sni=context.scopes.find(s=>Number(s.id)===scope_id)?.shadowtls_remote_sni;
+            if(!sni||values.sni!==sni||String(values.handshake_port)!=="443")fail("服务器握手配置已变化，请重新选择并确认");
+            transportFields(values,{network_mode:true,shadowtls_available:true,native_machine_id:values.machine_id,port:values.port,shadowtls_remote_sni:sni});
+            data.inherit_shadowtls_sni=sni;
+        }
+        return {path:"/create",data};
     }
     function editDraft(values,context,row,expected){
         const key=identity(row,expected);

@@ -27,7 +27,7 @@ function XseRc2JoinMachines(native,catalog){
         const status=!machine.is_active||!item.machine_active||item.snell_runtime_status==="credential_disabled"?"inactive":
             item.snell_runtime_status==="never_seen"?"never":item.snell_runtime_status;
         rows.push({...machine,servers_count:item.snell_nodes_count,last_seen_at:item.snell_last_seen_at,
-            load_status:XseRc2SnellLoad(item.snell_load),xseSnellStatus:status,xseScopeId:item.scope_id});
+            load_status:XseRc2SnellLoad(item.snell_load),xseSnellStatus:status,xseScopeId:item.scope_id,xseBackend:item.shadowtls_backend??null,xseTLS:item.managed_tls??null});
         combined.push(XseRc2CombinedMachine(machine,rows[rows.length-1]));
     }
     if(seen.size!==byId.size)throw Error("服务器目录变更，请刷新");
@@ -56,7 +56,16 @@ async function XseRc2ServerInventory(only=true){
     }
 }
 function XseRc2ServerColumns(refetch,t,detail,navigate){
-    return h3t(refetch,t,detail).map(column=>column.id!=="actions"?column:{
+    return h3t(refetch,t,detail).map(column=>column.accessorKey==="name"?{
+        ...column,cell:props=>{
+            const backend=props.row.original.xseBackend;
+            const label=backend?(backend.handshake_port===443?"远端":"本地")+" TLS · "+backend.sni+":"+backend.handshake_port:"TLS 握手未上报";
+            return Q.jsxs("div",{className:"min-w-0 space-y-1",children:[
+                column.cell(props),Q.jsx("div",{className:"max-w-[260px] truncate text-xs text-muted-foreground",title:label,children:label}),
+                props.row.original.xseTLS?.allowed?.length>0&&Q.jsx(XseRc2TLSSettings,{machine:props.row.original,refetch})
+            ]});
+        }
+    }:column.id!=="actions"?column:{
         ...column,size:164,cell:({row})=>Q.jsx(XseRc2ServerActions,{machine:row.original,refetch,detail,navigate})
     });
 }
@@ -136,5 +145,45 @@ function XseRc2ExistingMachine({machines,refetch}){
             ]})
         ]}),
         Q.jsx(XseRc2CredentialDialog,{credential,onClose:()=>setCredential(null)})
+    ]});
+}
+
+function XseRc2TLSSettings({machine,refetch}){
+    const policy=machine.xseTLS,allowed=policy.allowed;
+    const [open,setOpen]=H.useState(false),[host,setHost]=H.useState(""),[confirm,setConfirm]=H.useState(""),[busy,setBusy]=H.useState(false);
+    const lock=H.useRef(false),pending=["probing","applying"].includes(policy.state);
+    const state=({idle:"未检测",probing:"检测中",applying:"等待节点确认",confirmed:"已确认",verified:"检测通过",failed:"任务失败"})[policy.state]||"未知";
+    const reason=({dns:"域名解析失败",certificate:"证书校验失败",timeout:"任务超时",tls:"TLS 握手失败",conflict:"配置冲突",policy:"目标不符合策略"})[policy.reason];
+    const actual=machine.xseBackend;
+    const status=[state,policy.sni,policy.probe_ms!=null?policy.probe_ms+" ms":"",reason].filter(Boolean).join(" · ");
+    H.useEffect(()=>{
+        if(!pending)return;
+        const timer=setInterval(()=>refetch(),10000);
+        return ()=>clearInterval(timer);
+    },[pending,policy.revision,refetch]);
+    async function submit(action){
+        if(lock.current||pending||(!allowed.includes(host)&&action!=="restore"))return;
+        if(action!=="probe"&&confirm!==action){setConfirm(action);return}
+        lock.current=true;setBusy(true);
+        try{
+            const v=await window.xseRc2MachineTLS(machine,action,action==="restore"?"":host);
+            if(v.machine_id!==machine.id||v.scope_id!==machine.xseScopeId||!(v.revision>policy.revision))throw Error();
+            setOpen(false);gE.success("任务已提交，请等待节点回报");
+        }catch(_){gE.error("提交失败，请刷新并检查是否存在使用 Shadow-TLS 的节点或维护任务")}
+        finally{setConfirm("");lock.current=false;setBusy(false);refetch()}
+    }
+    const button=(label,action)=>Q.jsx(Lf,{type:"button",size:"sm",variant:action==="apply"?"default":"outline",disabled:busy||pending,onClick:()=>submit(action),children:label},action);
+    return Q.jsxs(htt,{open,onOpenChange:value=>{
+        if(busy)return;
+        setOpen(value);setConfirm("");setHost(allowed.includes(policy.confirmed)?policy.confirmed:allowed[0])
+    },children:[
+        Q.jsx(gtt,{asChild:true,children:Q.jsx(Lf,{type:"button",size:"sm",variant:"link",className:"h-auto p-0 text-xs",children:"握手配置 · "+state})}),
+        Q.jsxs(ptt,{className:"max-w-md",children:[
+            Q.jsxs(mtt,{children:[Q.jsx(_tt,{children:"Shadow-TLS 远端握手"}),Q.jsx(vtt,{children:machine.name+" · 当前上报 "+(actual?actual.sni+":"+actual.handshake_port:"无")})]}),
+            Q.jsxs("label",{className:"block text-sm space-y-1",children:["本机允许的域名（443）",Q.jsx("select",{className:"w-full rounded border bg-background p-2","aria-label":"远端握手域名",value:host,disabled:busy||pending,onChange:e=>{setHost(e.target.value);setConfirm("")},children:allowed.map(name=>Q.jsx("option",{value:name,children:name},name))})]}),
+            Q.jsx("div",{role:"status",className:"break-all text-sm",children:status}),
+            Q.jsx("p",{className:"text-sm text-muted-foreground",children:confirm?(confirm==="restore"?"确认撤销面板设置并恢复本机配置？":"确认检测并应用 "+host+":443？"):"检测仅验证 TLS 1.3 和证书。已有 Shadow-TLS 节点或草稿时，切换与恢复需先维护。"}),
+            Q.jsx(ftt,{children:confirm?[Q.jsx(Lf,{variant:"outline",disabled:busy,onClick:()=>setConfirm(""),children:"取消"},"cancel"),button("确认操作",confirm)]:[button("测试握手","probe"),policy.confirmed&&button("恢复本机","restore"),button("检测并应用","apply")]})
+        ]})
     ]});
 }

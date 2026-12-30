@@ -13,7 +13,7 @@ machines.push(
     {id:15,name:'ordinary-only-fixture',notes:'Native only',is_active:true,last_seen_at:now,servers_count:4,load_status:null},
     {id:16,name:'snell-zero-fixture',notes:'Zero nodes',is_active:true,last_seen_at:now,servers_count:0,load_status:null}
 );
-const scopes=[{id:3,name:'SG Snell',kind:'machine',native_machine_id:14,enabled:true,machine_admission_enabled:true,last_seen:now}];
+const scopes=[{id:3,shadowtls_remote_sni:'tls.example.com',name:'SG Snell',kind:'machine',native_machine_id:14,enabled:true,machine_admission_enabled:true,last_seen:now}];
 const nodes=[
     {node_id:53,name:'sg-snell-02',native_machine_id:14,scope_id:3,host:'example.invalid',port:43311,version:6,mode:'default',rate:'1.00',group_ids:[3],state:'enabled',network_mode:true,network_ready:true,published:true,publication_enabled:true,revision:1,last_snapshot_at:now,traffic_upload:'100',traffic_download:'200',usage_reset_sequence:0,usage_baseline_upload:'0',usage_baseline_download:'0',transfer_enable:'0',runtime:{online_users:1,connections:2,observed_at:now,cache_ttl:1800,metrics:{kernel_status:true}}},
     {node_id:54,name:'historical-draft',native_machine_id:null,scope_id:7,host:'draft.example.invalid',port:43312,version:5,mode:'default',rate:'1.00',group_ids:[3],state:'draft',network_mode:false,published:false,publication_enabled:false,revision:2,last_snapshot_at:0,traffic_upload:'9007199254740993',traffic_download:'7',usage_baseline_upload:'3',usage_baseline_download:'2',transfer_enable:'9223372036854775807',runtime:null},
@@ -24,7 +24,7 @@ Object.assign(nodes[0],{native_machine_active:true,machine_admission_enabled:tru
 const state={machine_id:14,machine_active:true,native_last_seen_at:0,snell_enabled:true,admission_available:true,credential_available:true,credential_storage_ready:true,scope_id:3,snell_last_seen_at:now,snell_runtime_status:'online',communication:{watch_enabled:true,connected_nodes:1,eligible_nodes:1,last_watch_at:now,https_last_seen_at:now,refresh_seconds:15,report_seconds:60},maintenance:null,nodes:[{id:53,name:nodes[0].name}]};
 const syntheticSnellToken='c'.repeat(64);
 const catalog=[
-    {...state,snell_nodes_count:1,snell_load:{cpu_basis_points:2300,mem_used:100,mem_total:1000,disk_used:200,disk_total:1000,observed_at:now,cache_ttl:1800}},
+    {...state,managed_tls:{revision:0,state:'idle',allowed:['tls.example.com','other.example.com']},snell_nodes_count:1,snell_load:{cpu_basis_points:2300,mem_used:100,mem_total:1000,disk_used:200,disk_total:1000,observed_at:now,cache_ttl:1800}},
     {machine_id:15,machine_active:true,snell_enabled:false,scope_id:null,snell_nodes_count:0,snell_last_seen_at:0,snell_runtime_status:'not_configured',snell_load:null},
     {machine_id:16,machine_active:true,snell_enabled:true,scope_id:6,snell_nodes_count:0,snell_last_seen_at:0,snell_runtime_status:'never_seen',snell_load:null}
 ];
@@ -340,6 +340,11 @@ async function main(){
                 Object.assign(node,{association_state:'attached',revision:node.revision+1,native_machine_id:14});
                 return json({node_id:node.node_id,scope_id:node.scope_id,revision:node.revision,association_state:'attached'});
             }
+            if(req.method()==='POST'&&p===admin+'/snell/product/machine/tls-policy'){
+                assert.deepEqual(req.postDataJSON(),{machine_id:14,scope_id:3,revision:0,action:'probe',sni:'other.example.com'});
+                Object.assign(catalog[0].managed_tls,{revision:1,state:'verified',sni:'other.example.com',probe_ms:17});
+                return json({machine_id:14,scope_id:3,revision:1});
+            }
                 return route.fulfill({status:403,json:{message:'unexpected mutation denied in fixture'}});
             }
             if(p===admin+'/snell/product/context'){
@@ -482,6 +487,15 @@ async function main(){
         assert.equal(await page.getByRole('option',{name:/SG-server-01/}).count(),1);
         assert.equal(await page.getByRole('option',{name:/ordinary-only-fixture/}).count(),0);
         await page.getByRole('option',{name:/SG-server-01/}).click();
+        const newTls=nodeForm.locator('[data-xse-shadow-switch]');
+        await newTls.click({timeout:5000});
+        await nodeForm.getByText('远端 TLS 握手端口',{exact:true}).waitFor({timeout:5000});
+        for(const value of ['443','tls.example.com']){
+            const input=nodeForm.locator('input[value="'+value+'"]');
+            assert.equal(await input.evaluate(el=>el.readOnly),true);
+        }
+        await newTls.click();
+        assert.equal(await newTls.getAttribute('aria-checked'),'false');
         await nodeForm.locator('[data-xse-node-groups="true"]').click();
         await page.getByText('UAT',{exact:true}).last().click();
         await nodeForm.locator('[name="name"]').fill('snell-node-ci');
@@ -522,6 +536,13 @@ async function main(){
         };
         await checkActions();
         assert.equal(await serverHost.locator('button.text-destructive:not([data-xse-disable-snell])').count(),0);
+        await serverHost.getByRole('button',{name:'握手配置 · 未检测'}).click();
+        await page.getByLabel('远端握手域名',{exact:true}).selectOption('other.example.com');
+        await page.getByRole('button',{name:'检测并应用'}).click();
+        await page.getByRole('button',{name:'确认操作'}).waitFor({timeout:4000});
+        await page.getByRole('dialog').getByRole('button',{name:'取消',exact:true}).click();
+        await page.getByRole('button',{name:'测试握手'}).click();
+        await serverHost.getByRole('button',{name:'握手配置 · 检测通过'}).waitFor({timeout:7000});
         const beforeIcons=writes.length;
         await actions.getByRole('button',{name:'编辑服务器'}).click();
         const editMachine=page.locator('[data-xse-native-machine-form="true"]');

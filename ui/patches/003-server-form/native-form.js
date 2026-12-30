@@ -41,8 +41,8 @@ function XseRc2InstallFields({enabled,onEnabled,locked=false,options,onOptions,b
         ]}),
         enabled&&Q.jsxs(Q.Fragment,{children:[
             field("ip","监听 IPv4（候选安装器）","0.0.0.0"),
-            field("port","可选 Shadow-TLS 后端端口","44443"),
-            field("sni","可选本机 TLS 证书域名","tls.example.com"),
+            field("port","Shadow-TLS 握手端口（可选）","443 远端 / 1024–65535 本地"),
+            field("sni","TLS 证书域名（SNI）","例如 www.amazon.com"),
             Q.jsx("p",{className:"text-xs text-muted-foreground",children:"请确认防火墙及出口策略。原生组件安装命令与 Snell 命令独立，仅按需要执行。"})
         ]})
     ]});

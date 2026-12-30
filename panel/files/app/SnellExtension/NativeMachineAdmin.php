@@ -113,6 +113,8 @@ final class NativeMachineAdmin
             'scope_id'=>$scope?(int)$scope->id:null,
             'snell_last_seen_at'=>$last,
             'snell_runtime_status'=>$state,
+            'managed_tls'=>$enabled&&$scope?NativeMachineTLS::view((int)$scope->id,(int)$machine->id):null,
+            'shadowtls_backend'=>$enabled&&$scope?NativeShadowTLS::reportedBackend((int)$scope->id):null,
             'snell_load'=>NativeMachineRuntime::read($scope),
             'installer_url'=>$enabled?self::INSTALLER:null,
         ];
@@ -298,6 +300,20 @@ final class NativeMachineAdmin
     }
 
     /** Existing Machine capability management without creating another host. */
+    public function tlsPolicy(Request $r): JsonResponse
+    {
+        self::gate();
+        $v=$r->validate(['machine_id'=>'required|integer|min:1','scope_id'=>'required|integer|min:1',
+            'revision'=>'required|integer|min:0','action'=>'required|in:probe,apply,restore','sni'=>'nullable|string|max:253']);
+        $operator=(int)Auth::guard('sanctum')->id();
+        abort_unless($operator>0,403);
+        return DB::transaction(function()use($v,$operator){
+            $scope=self::scope((int)$v['machine_id'],true);
+            abort_unless($scope&&(int)$scope->id===(int)$v['scope_id'],409,'Scope changed');
+            $id=NativeMachineTLS::queue($scope,$operator,(int)$v['revision'],$v['action'],$v['sni']??'');
+            return self::reply(['machine_id'=>(int)$v['machine_id'],'scope_id'=>(int)$scope->id,'revision'=>$id]);
+        });
+    }
     public function capability(Request $r): JsonResponse
     {
         self::gate();

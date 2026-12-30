@@ -143,6 +143,24 @@
       "label": "protect Snell public port on used edit",
       "anchor": "Q.jsx(u8e,{placeholder:e(\"form.server_port.placeholder\"),className:\"h-9 font-mono text-xs\",...t})",
       "replace": "Q.jsx(u8e,{placeholder:e(\"form.server_port.placeholder\"),className:\"h-9 font-mono text-xs\",disabled:l===\"snell\"&&o&&[\"enabled\",\"stopped\"].includes(o.state),...t})"
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "watch selected Machine in Snell form",
+      "anchor": "Q.jsx(o5t,{serverType:l,value:w,onChange:L})",
+      "replace": "Q.jsx(o5t,{serverType:l,value:w,onChange:L,xseMachine:l===\"snell\"?x.watch(\"machine_id\"):null})"
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "pass selected Machine through protocol wrapper",
+      "anchor": "o5t=({serverType:e,value:t,onChange:n})",
+      "replace": "o5t=({serverType:e,value:t,onChange:n,xseMachine})"
+    },
+    {
+      "target": "public/assets/admin/assets/index-CEIYH7i8.js",
+      "label": "provide Machine to Snell fields only",
+      "anchor": "const c=o.component;return Q.jsx(Zot,{children:Q.jsx(c,{form:l,t:i})})",
+      "replace": "const c=o.component;return Q.jsx(Zot,{children:Q.jsx(c,{form:l,t:i,...(e===\"snell\"?{xseMachine}:{})})})"
     }
   ]
 }

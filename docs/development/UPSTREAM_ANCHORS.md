@@ -8,9 +8,9 @@
 | cedar2025/Xboard | e68fec50ef48d86f7666c5ff5e758f2a6e9fa313 |
 | cedar2025/xboard-admin-dist | ef5f43da335092cbff8fdf0ad7ff9b4d92d7d0d7 |
 | public/assets/admin/assets/index-CEIYH7i8.js | Git blob 5330d58c30fd553a57624eef6992bd2bbaa9f828 |
-| public/snell-extension/product.js | Git blob 893b284dc0caa729427dccb17c51850941ee9241 |
+| public/snell-extension/product.js | Git blob fc7cd974c1596cde29fe22ce12b658aab5e3c516 |
 | public/snell-extension/product.css | Git blob f424823f2806e57914d92fc129957842c712043c |
-| resources/views/snell-extension/product.blade.php | Git blob f78456b3ff57d818c66dd82566b3db921498e29e |
+| resources/views/snell-extension/product.blade.php | Git blob 1c2fd4cd1a3a536ebadfbd2622fc51764fa97fa3 |
 | config/snell-extension.php | Git blob 346811d929f3a27f6ddfabbe0ea534d56f9956dc |
 | app/Http/Controllers/V2/Admin/Server/MachineController.php | RC1 adapter 后 Git blob 292036105962ba68a9aa42507a84a791dbecee75；上游 3026fb6817a2e4a125b74e0d8013f3992106bf61 |
 

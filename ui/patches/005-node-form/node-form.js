@@ -4,19 +4,28 @@ function XseRc2NodeSchema(){
     return py({id:dy().optional().nullable(),xse_state:cy().default("new"),version:cy().default("6"),mode:cy().default("default"),
         obfs:cy().default(""),obfs_host:cy().default(""),shadowtls_enabled:uy().default(false),udp_relay:uy().default(false),udp_relay_active:uy().default(false),udp_relay_available:uy().default(false),sni:cy().default(""),handshake_port:cy().default(""),xse_remote:uy().default(false),xse_node_port:cy().default(""),xse_transport_available:uy().default(false)});
 }
-function XseRc2SnellFields({form:t}){
+function XseRc2SnellFields({form:t,xseMachine}){
+    const scope=window.__xseRc2NodeContext?.scopes?.find(s=>xseMachine&&Number(s.native_machine_id)===Number(xseMachine));
+    const inherited=scope?.shadowtls_remote_sni;
     const v45=window.__xseRc2NodeContext?.v45===true,obfs=t.watch("obfs")||"",version=String(t.watch("version")||"6"),tls=Boolean(t.watch("shadowtls_enabled")),state=t.watch("xse_state")||"new",
         policyEditable=state==="new"||state==="draft",used=state==="enabled"||state==="stopped",
         transportEditable=Boolean(t.watch("id"))&&(state==="draft"||used)&&t.watch("xse_transport_available")===true,
         transportBlocked=version==="4"?"Snell V4 不支持 Shadow-TLS v3，请使用 V5 或 V6。":
             obfs==="http"?"HTTP 混淆与 Shadow-TLS v3 不能同时启用。":
-            state==="new"?"请先保存草稿，再编辑启用 Shadow-TLS v3。":
+            state==="new"?(!xseMachine?"请先选择绑定服务器。":!inherited?"服务器未上报远端握手能力。请检查配置或保存草稿后配置本地 TLS。":""):
             !transportEditable?"当前托管网络未开放 Shadow-TLS v3。请检查面板开关和节点的 TLS 握手服务。":"",
-        listenPort=String(t.watch("xse_node_port")||""),handshake=String(t.watch("handshake_port")||""),remote=t.watch("xse_remote")===true,collision=Boolean(listenPort&&handshake&&Number(listenPort)===Number(handshake)),
+        listenPort=String(t.watch("xse_node_port")||""),handshake=String(t.watch("handshake_port")||""),remote=state==="new"?Boolean(inherited):t.watch("xse_remote")===true,collision=Boolean(listenPort&&handshake&&Number(listenPort)===Number(handshake)),
         udpRequested=t.watch("udp_relay")===true,udpActive=t.watch("udp_relay_active")===true,udpAvailable=window.__xseRc2NodeContext?.udp_relay_available===true,
         udpEligible=XseRc2NodeContract().udpRelayEligible({version,obfs,shadowtls_enabled:tls},{udp_relay_available:true}),udpEditable=policyEditable&&!used,
         udpReason=!udpAvailable?"面板开关未开放 UDP 中继。":tls?"Shadow-TLS 不支持 UDP 中继。":!udpEligible?"仅支持 V4/V5（可带 HTTP 混淆）及 plain V6。":used?"已使用节点请从节点操作中切换。":"";
     const udpStatus=!udpAvailable||!udpEligible?"不可用":udpRequested?(udpActive?"请求开启 · 已生效":"请求开启 · 待生效"):"请求关闭 · 未生效";
+    H.useEffect(()=>{
+        if(state==="new"&&tls&&(transportBlocked||udpRequested||t.getValues("sni")!==inherited)){
+            t.setValue("shadowtls_enabled",false);
+            t.setValue("sni","");
+            t.setValue("handshake_port","");
+        }
+    },[state,tls,transportBlocked,udpRequested,inherited,t]);
     return Q.jsxs("div",{"data-xse-snell-protocol-fields":"true",className:"space-y-4 rounded-lg border border-primary/20 bg-primary/5 p-4",children:[
         Q.jsxs("div",{className:"grid grid-cols-2 gap-3",children:[
             Q.jsx($y,{control:t.control,name:"version",render:({field:e})=>Q.jsxs(Gy,{children:[
@@ -45,11 +54,17 @@ function XseRc2SnellFields({form:t}){
         Q.jsx($y,{control:t.control,name:"shadowtls_enabled",render:({field:e})=>Q.jsxs(Gy,{children:[
             Q.jsxs("div",{className:"flex items-center justify-between",children:[
                 Q.jsxs("div",{children:[Q.jsx(Zy,{className:"font-mono text-[11px] text-foreground/80",children:"Shadow-TLS v3"}),
-                    Q.jsx("div",{className:"text-xs text-muted-foreground",children:transportBlocked||(used?"保存传输变更会暂停同一服务器的全部 Snell 节点。完成后需重新开启本节点的订阅显示。":remote?"已读取服务器指定的远端握手域名和端口。":"请填写节点已配置的本地 TLS 握手端口和证书域名。")})]}),
-                Q.jsx(oZt,{"aria-label":"Shadow-TLS v3","data-xse-shadow-switch":"true",checked:Boolean(e.value),onCheckedChange:e.onChange,disabled:Boolean(transportBlocked),className:"scale-90"})
+                    Q.jsx("div",{className:"text-xs text-muted-foreground",children:transportBlocked||(udpRequested?"请先关闭 UDP 中继。":used?"保存传输变更会暂停同一服务器的全部 Snell 节点。完成后需重新开启本节点的订阅显示。":remote?"已读取服务器指定的远端握手域名和端口。":"请填写节点已配置的本地 TLS 握手端口和证书域名。")})]}),
+                Q.jsx(oZt,{"aria-label":"Shadow-TLS v3","data-xse-shadow-switch":"true",checked:Boolean(e.value),onCheckedChange:enabled=>{
+                    if(state==="new"&&enabled){
+                        t.setValue("handshake_port","443");
+                        t.setValue("sni",inherited);
+                    }
+                    e.onChange(enabled);
+                },disabled:Boolean(transportBlocked||(!tls&&udpRequested)),className:"scale-90"})
             ]}),
             tls&&!transportBlocked&&Q.jsxs("div",{className:"grid grid-cols-2 gap-3",children:[
-                Q.jsx("p",{className:"col-span-2 text-xs text-muted-foreground",children:"节点公网端口 "+listenPort+(remote?" 保持不变。远端握手配置由服务器上报。":" 保持不变。请使用服务器本地的握手服务。")}),
+                Q.jsx("p",{className:"col-span-2 text-xs text-muted-foreground",children:"节点公网端口"+(listenPort?" "+listenPort:"")+(remote?" 保持不变。远端握手配置由服务器上报。":" 保持不变。请使用服务器本地的握手服务。")}),
                 collision&&Q.jsx("p",{role:"alert",className:"col-span-2 text-xs text-destructive",children:"本地 TLS 握手端口不能与 Snell 节点监听端口相同。"}),
                 Q.jsx($y,{control:t.control,name:"handshake_port",render:({field:e})=>Q.jsxs(Gy,{children:[Q.jsx(Zy,{className:"font-mono text-[11px]",children:remote?"远端 TLS 握手端口":"本地 TLS 握手端口"}),Q.jsx(Yy,{children:Q.jsx(u8e,{type:"number",min:remote?"443":"1024",max:"65535",readOnly:remote,"aria-invalid":collision,className:"h-8 font-mono text-xs",...e})})]})}),
                 Q.jsx($y,{control:t.control,name:"sni",render:({field:e})=>Q.jsxs(Gy,{children:[Q.jsx(Zy,{className:"font-mono text-[11px]",children:"TLS 证书域名（SNI）"}),Q.jsx(Yy,{children:Q.jsx(u8e,{placeholder:"tls.example.com",readOnly:remote,className:"h-8 font-mono text-xs",...e})})]})})
@@ -211,6 +226,10 @@ async function XseRc2NodeSubmit({form,serverType,editing,close,refetch,translate
         if(!row){
             const plan=contract.create(values,context);
             response=XseRc2NodeResponse(await window.xseRc2NodeRequest(plan.path,plan.data),null,"draft");
+            if(plan.data.inherit_shadowtls_sni&&response.shadowtls_inherited!==true){
+                close();refetch();window.xseRc2RefreshNodeResources?.();
+                throw Error("面板未确认远端握手，请核对草稿并升级面板，勿重复创建");
+            }
         }else if(["draft"].includes(row.state)){
             const expected={node_id:row.node_id,scope_id:row.scope_id,revision:row.revision};
             const plan=contract.editDraft(values,context,row,expected);

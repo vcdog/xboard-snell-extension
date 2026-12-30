@@ -87,6 +87,9 @@ test('publication switch is revision-bound and distinguishes intent from applied
     const ready={...base,network_mode:true,network_ready:true};
     const pending={...ready,publication_enabled:true,published:false,network_ready:false};
     assert.equal(c.publicationView(ready).canToggle,true);
+    const unavailable={...ready,network_ready:false,shadowtls:{enabled:true,handshake_port:443,sni:"a.example.com"}};
+    assert.match(c.publicationView(unavailable).reason,/握手配置/);
+    assert.match(c.publicationView({...unavailable,shadowtls_remote_sni:"a.example.com"}).reason,/授权/);
     assert.equal(c.publicationView(pending).checked,true);
     assert.equal(c.publicationView(pending).label,'待就绪');
     assert.equal(c.publicationView(pending).canToggle,true,'unpublish must remain available when readiness is lost');

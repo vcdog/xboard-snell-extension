@@ -30,7 +30,10 @@ use Illuminate\Support\Facades\Schema;
 
 $driver=$argv[2]??'sqlite';
 if(!in_array($driver,['sqlite','mysql'],true))throw new RuntimeException('Unsupported test driver');
-$c=new Container();Container::setInstance($c);$c->instance('app',$c);Facade::setFacadeApplication($c);
+$c=new class extends Container {
+    public function abort($code,$message='',$headers=[]){throw new Symfony\Component\HttpKernel\Exception\HttpException($code,$message);}
+};
+Container::setInstance($c);$c->instance('app',$c);Facade::setFacadeApplication($c);
 $config=new Repository(['database'=>['default'=>$driver],'snell-extension'=>['billing_mode'=>'strict','native_billing_preview'=>true,'native_billing_users'=>'1,2']]);
 $c->instance('config',$config);
 $db=new Manager($c);
@@ -1049,5 +1052,80 @@ try{
     check($reserved()&&NativeProductMachine::endpointReserved('fixture.invalid',41682)&&
         !NativeProductMachine::listenerReserved(1,[41682],$id),'old proof cannot release replacement');
 }finally{DB::rollBack();}
+// A never-published draft may inherit only its authenticated Machine's TLS endpoint.
+if(!Schema::hasTable('v2_server_machine'))Schema::create('v2_server_machine',function(Blueprint $t){
+    $t->integer('id')->primary();$t->boolean('is_active');
+});
+$config->set('app.debug',false);
+foreach(['native_network','native_machine_integration','native_shadowtls_network','native_preview','native_product_admin'] as $flag)
+    $config->set('snell-extension.'.$flag,true);
+Illuminate\Support\Facades\Cache::swap(new Illuminate\Cache\Repository(new Illuminate\Cache\ArrayStore()));
+Illuminate\Support\Facades\Crypt::swap(new Illuminate\Encryption\Encrypter(random_bytes(32),'AES-256-CBC'));
+(require $argv[1].'/database/migrations/2026_12_31_000035_create_xse_machine_tls_jobs.php')->up();
+$before=$evidence();
+DB::beginTransaction();
+try{
+    DB::table('v2_server_machine')->insert(['id'=>991,'is_active'=>true]);
+    $scope=DB::table('xse_native_scopes')->where('id',1)->lockForUpdate()->first();
+    $scope->machine_admission_enabled=true;$scope->enabled=true;
+    $row=(array)DB::table('v2_server')->where('id',11)->first();unset($row['id']);
+    $id=DB::table('v2_server')->insertGetId(array_replace($row,['host'=>'draft.example.com','port'=>'42999','server_port'=>42999,'type'=>'snell',
+        'show'=>false,'enabled'=>false,'parent_id'=>null,'machine_id'=>null,'u'=>0,'d'=>0,
+        'protocol_settings'=>json_encode(['backend'=>'native_preview','version'=>6,'mode'=>'default'])]));
+    DB::table('xse_native_nodes')->insert(['node_id'=>$id,'scope_id'=>1,'product_managed'=>true,'product_revision'=>1,'product_network'=>true,
+        'derivation_key_enc'=>Illuminate\Support\Facades\Crypt::encryptString(bin2hex(random_bytes(32))),
+        'endpoint_hash'=>hash('sha256','draft.example.com:42999')]);
+    $draft=Server::findOrFail($id);
+    $binding=DB::table('xse_native_nodes')->where('node_id',$id)->first();
+    $tls=App\SnellExtension\NativeShadowTLS::class;
+    $manager=App\SnellExtension\NativeMachineTLS::class;
+    $host='tls.example.com';$alt='other.example.com';
+    $report=['allowed'=>[$host,$alt],'base'=>null,'revision'=>0,'status'=>'','sni'=>null,'ms'=>12];
+    check($manager::exchange($scope,null,$report)===null,'no implicit change on enrollment');
+    $job=$manager::queue($scope,1,0,'apply',$host);
+    $report['sni']=$host;$report['status']='ok';
+    check($manager::exchange($scope,null,$report)['action']==='probe','stale success cannot commit');
+    $report['revision']=$job;
+    check($manager::exchange($scope,null,$report)['action']==='commit','successful probe permits commit');
+    $report['status']='applied';
+    check($manager::exchange($scope,null,$report)['action']==='commit','missing endpoint cannot confirm');
+    $actual=['handshake_port'=>443,'sni'=>$host];
+    check($manager::exchange($scope,$actual,$report)['action']==='sync'&&$manager::view(1,991)['confirmed']===$host,'actual backend confirmed');
+    $job=$manager::queue($scope,1,$job,'apply',$alt);
+    $report['revision']=$job;$report['sni']=$alt;$report['status']='certificate';
+    check($manager::exchange($scope,$actual,$report)['sni']===$host&&$manager::view(1,991)['reason']==='certificate','certificate failure preserves endpoint');
+    $job=$manager::queue($scope,1,$job,'probe',$alt);
+    $boot=$manager::exchange($scope,null,array_replace($report,['revision'=>0,'status'=>'','sni'=>null]));
+    check($boot['action']==='sync'&&$boot['sni']===$host&&$boot['revision']<$job,'restart during probe restores prior endpoint');
+    DB::table('xse_machine_tls_jobs')->where('id',$job)->update(['deadline'=>time()-1]);
+    check($manager::exchange($scope,$actual,$report)['sni']===$host&&$manager::view(1,991)['reason']==='timeout','expired job reverts');
+    $job=$manager::queue($scope,1,$job,'restore','');
+    $report['revision']=$job;$report['status']='synced';$report['sni']=null;
+    $manager::exchange($scope,$actual,$report);
+    check($manager::view(1,991)['state']==='applying','restore needs actual local endpoint');
+    $manager::exchange($scope,null,$report);
+    check($manager::view(1,991)['confirmed']===''&&$manager::view(1,991)['state']==='confirmed','restore original policy');
+    $tls::rememberBackend(1,['handshake_port'=>443,'sni'=>'tls.example.com']);
+    $result=$tls::copyDraft($scope,$binding,$draft,$tls::inheritedRemote(1,'tls.example.com'),1);
+    $tls::assertActivation($scope,$binding,$draft);
+    foreach([[$job,'apply',$alt,409,'Existing ShadowTLS nodes require maintenance'],
+             [$job,'probe','unknown.example.com',409,'Not approved by Machine'],
+             [0,'probe',$host,409,'Refresh Machine TLS state']] as [$rev,$action,$name,$code,$why]){
+        try{$manager::queue($scope,1,$rev,$action,$name);throw new RuntimeException('Unexpected policy write');}
+        catch(Symfony\Component\HttpKernel\Exception\HttpException $e){
+            check($e->getStatusCode()===$code&&$e->getMessage()===$why,'blocked: '.$why);
+        }
+    }
+    $probe=$manager::queue($scope,1,$job,'probe',$host);
+    $report['revision']=$probe;$report['sni']=$host;$report['status']='ok';
+    $manager::exchange($scope,$actual,$report);
+    check($manager::view(1,991)['state']==='verified'&&$manager::view(1,991)['confirmed']==='','probe cannot change active configuration');
+    check($result['revision']===1&&$result['shadowtls']['handshake_port']===443&&!$binding->product_publish&&!$binding->enabled,
+        'remote ShadowTLS inherits only verified endpoint on unpublished draft');
+    $tls::rememberBackend(1,null);
+    check($tls::reportedBackend(1)===null,'withdrawn Machine capability invalidates cached backend');
+}finally{DB::rollBack();}
+check($evidence()===$before&&!DB::table('xse_shadowtls_transport')->where('node_id',$id)->exists(),
+    'draft rollback preserves historical ledger and leaves no transport');
 echo "PASS $driver transactional billing suite\n";
 if($driver==='mysql'){echo "PASS actual database version $version\n";}

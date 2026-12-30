@@ -44,9 +44,22 @@ function runContractTests(C){
     test(()=>{eq(C.route("vless",{type:"vless"}),"native");eq(C.route("snell",null),"snell");eq(C.route("snell",{type:"snell"}),"snell");throws(()=>C.route("snell",{type:"vless"}));throws(()=>C.route("vless",{type:"snell"}));});
     test(()=>{eq(C.gibToBytes("1"),"1073741824");eq(C.gibToBytes("0.5"),"536870912");throws(()=>C.gibToBytes("9999999999"));});
     test(()=>{const ranges=[{start:"00:00",end:"12:00",rate:"1"},{start:"12:00",end:"23:59",rate:"2"}];throws(()=>C.create({...v,rate_time_enable:true,rate_time_ranges:ranges},ctx));eq(C.create({...v,rate_time_enable:true,rate_time_ranges:[{...ranges[1],start:"12:01"},ranges[0]]},ctx).data.rate_time_ranges[0].start,"00:00");});
+    test(()=>{
+        const sni="tls.example.com";
+        const selected={...ctx,scopes:ctx.scopes.map(s=>s.id===13?{...s,shadowtls_remote_sni:sni}:s),v45:true,udp_relay_available:true};
+        const draft={...v,shadowtls_enabled:true,sni,handshake_port:"443"};
+        for(const version of [5,6]){
+            const plan=C.create({...draft,version},selected);
+            eq(plan.data.inherit_shadowtls_sni,sni);
+            eq(plan.data.scope_id,13);
+        }
+        for(const change of [{sni:"other.example.com"},{handshake_port:"44443"},{version:4},{udp_relay:true},{version:5,obfs:"http"},{machine_id:8}])
+            throws(()=>C.create({...draft,...change},selected));
+        throws(()=>C.create(draft,ctx));
+    });
     return passed;
 }
-test('005 request planning: all bounded cases',()=>assert.equal(runContractTests(contract()),22));
+test('005 request planning: all bounded cases',()=>assert.equal(runContractTests(contract()),23));
 test('443 follows the authenticated Machine target, never a free-form destination',()=>{
     const C=contract(),key={scope_id:13,node_id:53,revision:4};
     const row={...key,network_mode:true,native_machine_id:7,state:'draft',version:6,port:41681,

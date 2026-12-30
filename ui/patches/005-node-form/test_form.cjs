@@ -65,6 +65,21 @@ test('Snell create uses only /create with exact planned payload',async()=>{
     assert.equal(events.closed,1);assert.equal(events.refreshed,1);assert.deepEqual(events.error,[]);
 });
 
+test('remote create is one request and older panels cannot report false success',async()=>{
+    const sni='tls.example.com';
+    for(const confirmed of [false,true]){
+        const {args,events}=harness({...values,protocol_settings:{...values.protocol_settings,shadowtls_enabled:true,sni,handshake_port:'443'}});
+        window.__xseRc2NodeContext={...context,scopes:[{...context.scopes[0],shadowtls_remote_sni:sni}]};
+        const original=window.xseRc2NodeRequest;
+        window.xseRc2NodeRequest=async(...params)=>({...await original(...params),shadowtls_inherited:confirmed});
+        await form.XseRc2NodeSubmit({...args,serverType:'snell',editing:null});
+        assert.equal(events.snell.length,1);
+        assert.equal(events.snell[0].data.inherit_shadowtls_sni,sni);
+        assert.equal(events.success.length,confirmed?1:0);
+        assert.equal(events.error.length,confirmed?0:1);
+    }
+});
+
 test('draft edit sequences revisioned /edit then changed transport',async()=>{
     const raw={...values,id:53,protocol_settings:{version:'6',mode:'default',id:53,xse_state:'draft',shadowtls_enabled:true,sni:'tls.example.com',handshake_port:'43312'}};
     const {events,args}=harness(raw);

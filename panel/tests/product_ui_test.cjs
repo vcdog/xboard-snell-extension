@@ -77,6 +77,7 @@ test('normal-network wrapper uses explicit operator TLS policy only',()=>{
     const command=xseCandidateInstallCommand('https://panel.example.invalid','c'.repeat(64),12,7,
         xseCandidateSettings('m6.9-uat-r5-test','a'.repeat(40),'b'.repeat(40)),'0.0.0.0',tls);
     assert.ok(command.includes("--shadowtls-handshake-port 44443 --shadowtls-sni 'tls.example.invalid'"));
-    for(const [port,sni] of [['443','tls.example.invalid'],['44443','127.0.0.1'],['44443','https://tls.example.invalid'],['44443','']])
+    assert.deepEqual(xseTLSBackend('443','tls.example.invalid'),{handshake_port:443,sni:'tls.example.invalid'});
+    for(const [port,sni] of [['442','tls.example.invalid'],['444','tls.example.invalid'],['1023','tls.example.invalid'],['443','127.0.0.1'],['44443','127.0.0.1'],['44443','https://tls.example.invalid'],['44443','']])
         assert.throws(()=>xseTLSBackend(port,sni));
 });

@@ -50,7 +50,10 @@ final class NativeProductController
             $item=(array)$row;$item['id']=(int)$row->id;
             if(isset($row->is_active))$item['is_active']=(bool)$row->is_active;
             if(isset($row->enabled))$item['enabled']=(bool)$row->enabled;
-            if(isset($row->native_machine_id))$item['native_machine_id']=(int)$row->native_machine_id;
+            if(isset($row->native_machine_id)){
+                $item['native_machine_id']=(int)$row->native_machine_id;
+                $item['shadowtls_remote_sni']=NativeShadowTLS::remoteSNI((int)$row->id);
+            }
             if(isset($row->last_seen))$item['last_seen']=(int)$row->last_seen;
             if(isset($row->machine_admission_enabled))$item['machine_admission_enabled']=(bool)$row->machine_admission_enabled;
             return $item;
@@ -249,7 +252,8 @@ final class NativeProductController
             abort_if(array_key_exists('udp_relay',$v)&&$udp&&(!$b->product_network||!NativeNetworkSubscription::udpEnabled()||NativeShadowTLS::publicView((int)$n->id)['enabled']),422,'Managed UDP relay unavailable');
             $n->protocol_settings=NativeNodeTrafficPeriod::preserve($n->protocol_settings,['backend'=>'native_preview','version'=>(int)$v['version'],'mode'=>$v['mode'],'udp_relay'=>$udp]+$transport);
             NativeProductPolicy::apply($n,$advanced);
-            NativeShadowTLS::assertActivation($s,$b,$n);
+            // Offline draft corrections must remain possible. Enabling requires fresh inventory.
+            NativeShadowTLS::assertActivation($s,$b,$n,false);
             $n->saveQuietly();
             DB::table('xse_native_nodes')->where('node_id',$n->id)->update(['product_revision'=>(int)$b->product_revision+1,'endpoint_hash'=>hash('sha256',$host.':'.$port)]);
             return self::reply(['node_id'=>(int)$n->id,'revision'=>(int)$b->product_revision+1,'state'=>'draft']);

@@ -15,3 +15,7 @@
         if(typeof enabled!=='boolean')throw Error('Snell 开关无效');
         return xseMachineRequest('/machine/capability',{machine_id:xsePositive(id),snell_enabled:enabled});
     };
+    window.xseRc2MachineTLS=(machine,action,sni)=>xseMachineRequest('/machine/tls-policy',{
+        machine_id:xsePositive(machine.id),scope_id:xsePositive(machine.xseScopeId),
+        revision:machine.xseTLS.revision,action,sni
+    });

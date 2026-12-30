@@ -84,7 +84,8 @@ final class NativeControlController
     public function productCreate(Request $r)
     {
         NativeProductController::gate();
-        return $this->createNode($r,true);
+        $remote=$r->validate(['inherit_shadowtls_sni'=>'sometimes|required|string|max:253']);
+        return $this->createNode($r,true,$remote['inherit_shadowtls_sni']??null);
     }
     /** Copy policy, not credentials or accounting; relocate only unused drafts. */
     public function productCopy(Request $r)
@@ -181,7 +182,7 @@ final class NativeControlController
         return $obfs==='http'?['obfs'=>'http','obfs_host'=>$host]:[];
     }
 
-    public function createNode(Request $r,bool $product=false)
+    public function createNode(Request $r,bool $product=false,?string $remoteSni=null)
     {
         self::gate();
         $v=$r->validate([
@@ -205,7 +206,7 @@ final class NativeControlController
         $udp=(bool)($v['udp_relay']??false);
         abort_if($udp&&(!$network||!NativeNetworkSubscription::udpEnabled()),422,'UDP relay requires the managed network profile');
         $advanced=$product?NativeProductPolicy::validate($r):[];
-        $id=DB::transaction(function()use($v,$product,$ingress,$advanced,$network,$transport,$udp){
+        $id=DB::transaction(function()use($v,$product,$ingress,$advanced,$network,$transport,$udp,$remoteSni){
             $s=DB::table('xse_native_scopes')->where('id',$v['scope_id'])->lockForUpdate()->first();
             abort_unless($s,404);
             $machineId=NativeProductMachine::id($s);
@@ -237,9 +238,17 @@ final class NativeControlController
                 'derivation_key_enc'=>Crypt::encryptString(bin2hex(random_bytes(32)))];
             if($product)$binding+=['product_managed'=>true,'product_revision'=>1,'product_ingress'=>$ingress,'product_network'=>$network];
             DB::table('xse_native_nodes')->insert($binding);
+            if($remoteSni!==null){
+                abort_unless($product&&$network&&!$udp&&empty($v['obfs'])&&in_array((int)$v['version'],[5,6],true),422,'Incompatible ShadowTLS draft');
+                $operator=(int)Auth::id();
+                abort_unless($operator>0,403);
+                $policy=NativeShadowTLS::inheritedRemote((int)$s->id,$remoteSni);
+                $fresh=DB::table('xse_native_nodes')->where('node_id',$n->id)->lockForUpdate()->first();
+                NativeShadowTLS::copyDraft($s,$fresh,$n,$policy,$operator);
+            }
             return (int)$n->id;
         });
-        return self::reply(['node_id'=>$id,'enabled'=>false,'published'=>false]+($product?['revision'=>1,'state'=>'draft']:[]));
+        return self::reply(['node_id'=>$id,'enabled'=>false,'published'=>false]+($remoteSni!==null?['shadowtls_inherited'=>true]:[])+($product?['revision'=>1,'state'=>'draft']:[]));
     }
     public function setEnabled(Request $r)
     {
@@ -279,6 +288,16 @@ final class NativeControlController
             if($r->input('listener_probe')===1&&NativeProductMachine::id($s)!==null){
                 if ($r->input('inventory_lease') === 1) {
                     $extra['lease_seconds'] = self::LEASE;
+                    if($network&&NativeShadowTLS::networkEnabled()&&$r->has('managed_tls')){
+                        $tls=NativeMachineTLS::exchange($s,$networkShadow,$r->input('managed_tls'));
+                        if($tls!==null){
+                            $extra['managed_tls']=$tls;
+                            // Suppress unconfirmed endpoints while a rollback or restart converges.
+                            $target=$tls['sni']?:($r->input('managed_tls.base')??'');
+                            if($tls['action']==='sync'&&($networkShadow['sni']??'')!==$target)
+                                NativeShadowTLS::rememberBackend((int)$s->id,null);
+                        }
+                    }
                 }
                 $probe=[(int)$s->id,$nodes,$r->input('settlement_faults',[]),$r->input('runtime_build')];
                 $retired=NativeProductMachine::reconcileListeners($s,$r->input('stopped_listeners',[]));

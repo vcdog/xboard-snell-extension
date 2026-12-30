@@ -49,7 +49,21 @@ namespace {
     rejects(fn()=>$proposal(['target_port'=>8443]+$policy));
     TLS::rememberBackend(4,$policy);
     check(TLS::remoteSNI(4)===$policy['sni']&&TLS::remoteSNI(5)===null);
+    check(TLS::inheritedRemote(4,$policy['sni'])['handshake_port']===443);
+    $conflict=function($id,$sni){
+        try{TLS::inheritedRemote($id,$sni);}catch(RuntimeException $e){check($e->getCode()===409);return;}
+        throw new LogicException('Stale or mismatched Machine accepted');
+    };
+    $conflict(5,$policy['sni']);
+    $conflict(4,'other.example.com');
     TLS::rememberBackend(4,null);
+    $conflict(4,$policy['sni']);
     check(TLS::remoteSNI(4)===null);
+    $local=['handshake_port'=>8443,'sni'=>'local.example.com'];
+    TLS::rememberBackend(4,$local);
+    check(TLS::reportedBackend(4)===$local&&TLS::remoteSNI(4)===null);
+    $conflict(4,$local['sni']);
+    TLS::rememberBackend(4,null);
+    check(TLS::reportedBackend(4)===null);
     echo "PASS authenticated Machine remote policy, local compatibility and scope isolation\n";
 }

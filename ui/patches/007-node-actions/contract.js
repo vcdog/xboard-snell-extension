@@ -108,8 +108,12 @@ function XseRc2NodeActionContract(){
         const checked=valid&&row.publication_enabled===true;
         const mutable=valid&&row.native_machine_id!=null&&row.state==="enabled"&&row.network_mode===true;
         const canToggle=mutable&&(checked||row.network_ready===true);
+        const tls=row.shadowtls;
+        const mismatch=tls?.enabled&&(Number(tls.handshake_port)===443
+            ? !row.shadowtls_remote_sni||tls.sni!==row.shadowtls_remote_sni
+            : Boolean(row.shadowtls_remote_sni));
         return {checked,canToggle,label:!valid?"状态未知":row.published?"已发布":checked?"待就绪":"未发布",
-            reason:!valid?"发布状态不可确认":!mutable?"仅支持已启用的托管网络节点":!canToggle?"节点最新授权尚未就绪":checked?"取消订阅发布":"发布至订阅"};
+            reason:!valid?"发布状态不可确认":!mutable?"仅支持已启用的托管网络节点":!canToggle?(mismatch?"Shadow-TLS 握手配置与服务器上报不一致或已过期，请刷新并核对服务器配置":"节点最新授权尚未就绪"):checked?"取消订阅发布":"发布至订阅"};
     }
     function publication(row,action){
         const key=identity(row),view=publicationView(row);

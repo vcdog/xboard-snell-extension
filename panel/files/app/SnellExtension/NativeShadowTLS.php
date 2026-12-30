@@ -22,7 +22,7 @@ final class NativeShadowTLS
             filter_var(config('snell-extension.native_preview',false),FILTER_VALIDATE_BOOLEAN)&&
             filter_var(config('snell-extension.native_product_admin',false),FILTER_VALIDATE_BOOLEAN);
     }
-    private static function validSNI(string $sni): bool {
+    public static function validSNI(string $sni): bool {
         return strlen($sni)<=253&&preg_match('/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D',$sni)&&
             !filter_var($sni,FILTER_VALIDATE_IP)&&!preg_match('/^[0-9.]+$/D',$sni);
     }
@@ -33,13 +33,28 @@ final class NativeShadowTLS
     // This hint expires. Every snapshot still has to match the operator policy.
     public static function rememberBackend(int $scope,?array $policy): void {
         $key="xse:shadowtls:remote:v1:$scope";
-        if(($policy['handshake_port']??null)===443)Cache::put($key,$policy['sni'],180);
-        else Cache::forget($key);
+        if($policy===null){Cache::forget($key);return;}
+        // Keep the previous string representation for remote backends during rolling upgrades.
+        Cache::put($key,$policy['handshake_port']===443?$policy['sni']:$policy,180);
+    }
+    public static function reportedBackend(int $scope): ?array {
+        if(!self::networkEnabled())return null;
+        try{$v=Cache::get("xse:shadowtls:remote:v1:$scope");}catch(\Throwable $e){return null;}
+        if(is_string($v))$v=['handshake_port'=>443,'sni'=>$v];
+        if(!is_array($v)||!is_int($v['handshake_port']??null)||!self::networkPort($v['handshake_port'])||
+            !is_string($v['sni']??null)||!self::validSNI($v['sni']))return null;
+        return ['handshake_port'=>$v['handshake_port'],'sni'=>$v['sni']];
     }
     public static function remoteSNI(int $scope): ?string {
-        if(!self::networkEnabled())return null;
-        $value=Cache::get("xse:shadowtls:remote:v1:$scope");
-        return is_string($value)&&self::validSNI($value)?$value:null;
+        $v=self::reportedBackend($scope);
+        return ($v['handshake_port']??null)===443?$v['sni']:null;
+    }
+    /** Pin the administrator's selection to this Machine's latest authenticated inventory. */
+    public static function inheritedRemote(int $scope,string $expected): array {
+        $sni=self::remoteSNI($scope);
+        abort_unless($sni!==null&&$sni===$expected,409,'Refresh the Machine remote TLS capability');
+        return ['enabled'=>true,'network_transport'=>true,'handshake_port'=>443,
+            'target_port'=>null,'sni'=>$sni,'rotate_password'=>false];
     }
     public static function networkPolicy(Request $r,object $s,bool $network): ?array {
         if(!$r->has('network_shadowtls'))return null;
@@ -124,6 +139,7 @@ final class NativeShadowTLS
         if($p['enabled']){
             abort_if(($n->protocol_settings['udp_relay']??false)===true,409,'Disable UDP relay before enabling ShadowTLS');
             if($network){
+                NativeMachineTLS::assertStable((int)$s->id,(int)$s->native_machine_id);
                 $remote=self::remoteSNI((int)$s->id);
                 abort_unless($p['handshake_port']===443?$remote===$p['sni']:$remote===null,
                     409,'Refresh the Machine inventory and match its approved TLS backend');
@@ -223,12 +239,14 @@ final class NativeShadowTLS
             (int)$r->handshake_port===$lab['handshake_port']&&(int)$r->target_port===$lab['target_port']&&
             self::portsAvailable($s,$node,$port,$lab['handshake_port'],$lab['target_port']);
     }
-    public static function assertActivation(object $s,object $b,Server $n): void {
+    public static function assertActivation(object $s,object $b,Server $n,bool $requireReport=true): void {
         $r=self::row((int)$n->id);
         if(!$r||!$r->enabled)return;
         $network=(bool)($b->product_network??false);
         $lab=$network?null:['handshake_port'=>(int)$r->handshake_port,'target_port'=>(int)$r->target_port];
         $policy=$network?self::configuredNetwork((int)$n->id):null;
+        if($network&&$requireReport)abort_unless($policy!==null&&$policy===self::reportedBackend((int)$s->id),
+            409,'Refresh the Machine inventory and match the TLS backend before activation');
         abort_unless(($network?($policy!==null&&NativeNetworkMode::validHost((string)$n->host)):($r->target_port!==null&&(string)$n->host==='127.0.0.1'))&&
             $b->product_managed&&!$b->product_ingress&&self::admissible($s,(int)$n->id,(int)$n->server_port,$lab,$policy),
             409,'Configured ShadowTLS transport unavailable');

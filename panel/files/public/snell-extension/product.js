@@ -68,8 +68,8 @@ function xseNetworkIP(ip){
 function xseTLSBackend(port,sni){
     if(!port&&!sni)return null;
     const p=xsePositive(port);
-    if(p<1024||p>65535||typeof sni!=='string'||sni.length>253||!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(sni)||/^[0-9.]+$/.test(sni))
-        throw Error('无效的本机 TLS 服务端口或证书域名');
+    if((p!==443&&p<1024)||p>65535||typeof sni!=='string'||sni.length>253||!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(sni)||/^[0-9.]+$/.test(sni))
+        throw Error('请使用远端 443 或本地 1024–65535 端口及有效的 TLS 证书域名');
     return {handshake_port:p,sni};
 }
 function xseCandidateInstallCommand(panel,token,scopeId,machineId,settings,ip,tls=null){
@@ -208,8 +208,8 @@ if(typeof document!=='undefined')(()=>{
                     const enabled=!row.shadowtls?.enabled;
                     let backend=null;
                     if(enabled){
-                        const port=window.prompt('本机 TLS 服务监听端口（须与安装参数一致）','44443');if(port===null)return;
-                        const sni=window.prompt('TLS 服务证书域名','');if(sni===null)return;
+                        const port=row.shadowtls_remote_sni?'443':window.prompt('本地 TLS 握手端口（须与服务器上报一致）','44443');if(port===null)return;
+                        const sni=row.shadowtls_remote_sni||window.prompt('TLS 服务证书域名','');if(sni===null)return;
                         backend=xseTLSBackend(port,sni.trim());if(!backend)throw Error('必须明确指定 TLS 后端');
                     }else if(!window.confirm('关闭此未使用草稿的 Shadow-TLS？'))return;
                     await request('/transport/draft',{scope_id:row.scope_id,node_id:row.node_id,revision:row.revision,shadowtls_enabled:enabled,network_transport:true,...(backend??{})});
