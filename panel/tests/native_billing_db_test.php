@@ -1080,6 +1080,7 @@ try{
     $tls=App\SnellExtension\NativeShadowTLS::class;
     $manager=App\SnellExtension\NativeMachineTLS::class;
     $host='tls.example.com';$alt='other.example.com';
+    if(getenv('XSE_CI_TLS_PAIR')==='1')require __DIR__.'/managed_tls_pair/pair.php';
     $report=['allowed'=>[$host,$alt],'base'=>null,'revision'=>0,'status'=>'','sni'=>null,'ms'=>12];
     check($manager::exchange($scope,null,$report)===null,'no implicit change on enrollment');
     $job=$manager::queue($scope,1,0,'apply',$host);

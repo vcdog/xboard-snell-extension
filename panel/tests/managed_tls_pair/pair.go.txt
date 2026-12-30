@@ -1,0 +1,57 @@
+// Inject via go test -overlay into the matching Xboard-Node internal/snell package.
+// Run in a dedicated test process with only TestP102Pair selected.
+package snell
+
+import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json"
+	"net"
+	"os"
+	"testing"
+	"time"
+)
+
+func TestP102Pair(t *testing.T) {
+	const name = "tls.example.com"
+	listener, cert := managedTLSTestServer(t, name)
+	defer listener.Close()
+	managedTLSLookupIP = func(context.Context, string) ([]net.IPAddr, error) {
+		return []net.IPAddr{{IP: net.ParseIP("8.8.8.8")}}, nil
+	}
+	managedTLSDialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "tcp", listener.Addr().String())
+	}
+	roots := x509.NewCertPool()
+	roots.AddCert(certLeaf(t, cert))
+	managedTLSConfig = func(s string) *tls.Config {
+		return &tls.Config{ServerName: s, RootCAs: roots, MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13}
+	}
+	fresh := func() *ManagedTLS { return NewManagedTLS(nil, []string{name, "other.example.com"}) }
+	m := fresh()
+	enc := json.NewEncoder(os.Stdout)
+	dec := json.NewDecoder(os.Stdin)
+	for {
+		report := m.Report()
+		for end := time.Now().Add(9 * time.Second); report.Status == "probing" && time.Now().Before(end); {
+			time.Sleep(time.Millisecond)
+			report = m.Report()
+		}
+		if err := enc.Encode(map[string]any{"managed_tls": report, "network_shadowtls": m.effective}); err != nil {
+			t.Fatal(err)
+		}
+		var msg json.RawMessage
+		if err := dec.Decode(&msg); err != nil {
+			t.Fatal(err)
+		}
+		if string(msg) == "null" {
+			return
+		}
+		if string(msg) == "true" {
+			m = fresh()
+			continue
+		}
+		m.Apply(context.Background(), msg, time.Now())
+	}
+}
