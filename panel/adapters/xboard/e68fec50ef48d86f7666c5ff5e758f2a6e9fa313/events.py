@@ -12,7 +12,9 @@ def apply(patch):
     patch('app/Console/Kernel.php',[
         ("        // reset\n", '''        // Snell preview maintenance: explicit opt-in only.
         if (filter_var(config('snell-extension.native_preview', false), FILTER_VALIDATE_BOOLEAN)) {
-            if (filter_var(config('snell-extension.native_archive', false), FILTER_VALIDATE_BOOLEAN)) {
+            if (filter_var(config('snell-extension.capacity_v2', false), FILTER_VALIDATE_BOOLEAN)) {
+                $schedule->command('snell:capacity')->everyFifteenSeconds()->withoutOverlapping(3)->runInBackground();
+            } elseif (filter_var(config('snell-extension.native_archive', false), FILTER_VALIDATE_BOOLEAN)) {
                 $schedule->command('snell:native-archive --days=30 --limit=200')->hourly()->onOneServer()->withoutOverlapping(60);
             }
             if (filter_var(config('snell-extension.native_quota_schedule', false), FILTER_VALIDATE_BOOLEAN)

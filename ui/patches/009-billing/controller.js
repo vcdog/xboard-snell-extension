@@ -29,7 +29,7 @@
     }
     function clearTraffic(){
         trafficSeq++;trafficNodes=[];resetReview();
-        for(const key of ['totals','trend','day-preview','traffic-rows','audit-rows','capacity'])$(key).replaceChildren();
+        for(const key of ['totals','trend','day-preview','traffic-rows','audit-rows','capacity','capacity-jobs'])$(key).replaceChildren();
         $('report').hidden=true;filters.scope_id.replaceChildren();filters.node_id.replaceChildren();
     }
     function auditLabel(code){
@@ -40,6 +40,22 @@
         const cell=$(target).lastElementChild.lastElementChild;
         cell.dataset.audit=status;
     }
+    const capacityNumber=value=>Number.isFinite(value)?value:'—';
+    const capacityInt=value=>Number.isInteger(value)?value:'—';
+    const capacityTime=value=>value>0?stamp(value):'—';
+    const capacityStatus=code=>({disabled:'已停用',idle:'空闲',archived:'已归档',no_eligible:'无可归档',failed:'失败',running:'执行中'})[code]||'未知';
+    const capacityMode=mode=>({fixed:'固定',recommend:'建议',auto:'自动'})[mode]||'—';
+    function capacityThresholds(policy){
+        if(!policy||typeof policy!=='object')return '—';
+        const labels={target:'目标',warning:'提醒',trigger:'持续归档',critical:'紧急',protect:'保护'};
+        const values=Object.keys(labels).filter(k=>Number.isFinite(policy[k])).map(k=>labels[k]+policy[k]+'%');
+        if(Number.isFinite(policy.max_limit))values.push('容量上界 '+policy.max_limit);
+        if(Number.isFinite(policy.retention_hours))values.push('保留: '+policy.retention_hours+'h');
+        return values.join(' · ')||'—';
+    }
+    function capacityForecast(seconds){
+        return Number.isFinite(seconds)?seconds+' 秒':'—';
+    }
     function renderTraffic(data){
         const {summary:s,nodes,period}=data;
         if(data.dashboard!==1||!Array.isArray(nodes)||!s||!period)throw Error('统计数据格式无效');
@@ -47,14 +63,35 @@
         $('zone').textContent=data.timezone+' · 只读';
         const capacity=$('capacity');
         capacity.replaceChildren();
+        const capacityJobs=$('capacity-jobs');
+        capacityJobs.replaceChildren();
         for(const c of data.capacity||[]){
-            const tier=({normal:'正常',notice:'提醒',warning:'预警',critical:'紧急',full:'已满'})[c.level]||'未知';
-            row(capacity,[c.name+' #'+c.scope_id,c.hot+' / '+c.limit,(100*c.hot/c.limit).toFixed(2)+'% · '+tier,
-                c.eligible,c.archived,c.latest?stamp(c.latest):'—',c.automatic?'已启用':'未启用']);
-            const cell=capacity.lastElementChild.cells[2];
-            cell.dataset.audit=c.level==='normal'?'balanced':c.level==='notice'?'incomplete':'mismatch';
+            const policy=c.policy&&typeof c.policy==='object'?c.policy:{};
+            const limit=Number.isFinite(c.limit)?c.limit:policy.limit;
+            const ratio=Number.isFinite(c.hot)&&Number.isFinite(limit)&&limit>0?100*c.hot/limit:null;
+            const level=c.level;
+            const tier=({normal:'正常',notice:'提醒',warning:'预警',critical:'紧急',full:'已满',protection:'保护'})[level]||'未知';
+            const latestJob=Array.isArray(c.jobs)&&c.jobs.length?c.jobs[0]:null;
+            const lastExecution=latestJob?.finished_at??c.latest;
+            const lastError=c.alert??latestJob?.error_code;
+            row(capacity,[c.name+' #'+c.scope_id,capacityNumber(c.hot)+' / '+capacityNumber(limit),
+                (ratio==null?'—':ratio.toFixed(2)+'%')+' · '+tier+(c.draining?' · 持续归档':'')+(c.policy?' · '+capacityThresholds(policy):''),
+                capacityInt(c.eligible),capacityInt(c.archived),capacityNumber(c.rate_hour)+' / '+capacityForecast(c.eta_seconds),
+                capacityInt(c.recommended),(c.status?capacityStatus(c.status):(c.automatic?'已启用':'未启用'))+' · '+capacityMode(policy.mode),
+                '完成 '+capacityTime(lastExecution)+(lastError?' · 告警 '+lastError:'')+' · 下次 '+capacityTime(c.next_at),capacityInt(c.failures)]);
+            const capacityRow=capacity.lastElementChild;
+            const cell=capacityRow.cells[2];
+            cell.dataset.audit=level==='normal'?'balanced':level==='notice'?'incomplete':'mismatch';
+            if(c.eligible===0&&c.draining){
+                capacityRow.cells[3].textContent='0 · 无可归档';
+                capacityRow.cells[3].dataset.audit='mismatch';
+            }
+            for(const job of (Array.isArray(c.jobs)?c.jobs:[]).slice(0,10))
+                row(capacityJobs,[c.name+' #'+c.scope_id,capacityTime(job.started_at),capacityTime(job.finished_at),
+                    capacityStatus(job.status),capacityInt(job.moved),capacityNumber(job.before_hot)+' / '+capacityNumber(job.after_hot),job.error_code||'—']);
         }
-        empty(capacity,7,'暂无容量数据');
+        empty(capacity,10,'暂无容量数据');
+        empty(capacityJobs,7,'暂无归档任务');
         const user=data.filters?.user_id;
         const msg=user?'UID '+user+' · 仅 Snell 流量':'全部用户 · 仅 Snell 流量';
         $('monthly-result').textContent=msg+' · '+period.from+' 至 '+period.to+' · '+nodes.length+' 个节点'+

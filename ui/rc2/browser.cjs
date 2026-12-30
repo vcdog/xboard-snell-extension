@@ -180,7 +180,9 @@ async function verifyForceRetirement(page){
     releaseRetirement();
     await page.getByText('服务器已强制退役并删除，历史账本已保留',{exact:true}).waitFor();
     await page.waitForURL(/\/server\/machine$/);
-    await page.getByText('snell-zero-fixture',{exact:true}).waitFor({state:'hidden'});
+    // Route transitions briefly render both the old drawer and the list.
+    await page.getByText('snell-zero-fixture',{exact:true}).filter({visible:true}).first().waitFor({state:'hidden'});
+    assert.equal(await page.getByText('snell-zero-fixture',{exact:true}).filter({visible:true}).count(),0);
     assert.deepEqual(writes.slice(beforeRetirement),Array(2).fill({p:admin+'/snell/product/force-retire',body:{machine_id:16,scope_id:6,confirm_name:'snell-zero-fixture',acknowledge:true}}));
     console.log('PASS force retirement desktop and mobile dark dialog, exact name, cancellation, conflict, pending lock and refreshed Machine list');
 }
@@ -361,7 +363,10 @@ async function main(){
                 const status=uid===43?'incomplete':uid===44?'mismatch':'balanced';
                 const stats={raw_upload:123,raw_download:456,weighted_upload:246,weighted_download:912,status,
                     all_protocol_upload:1024,all_protocol_download:1024,pending_reconciliation:0};
-                return json({dashboard:1,capacity:[{scope_id:4,name:'测试服务器',hot:9000,limit:10000,level:'critical',eligible:123,archived:8000,latest:0,automatic:true}],period:{from:'2026-12-01',to:'2026-12-07'},filters:{user_id:uid},timezone:'Asia/Shanghai',
+                return json({dashboard:1,capacity:[{scope_id:4,name:'测试服务器',hot:9000,limit:10000,level:'critical',eligible:123,archived:8000,latest:0,automatic:true},
+                    {scope_id:5,name:'容量样例',hot:48500,limit:50000,level:'protection',eligible:0,archived:7000,draining:true,
+                     rate_hour:1200,eta_seconds:9000,recommended:50000,policy:{mode:'recommend',target:60,protect:95},
+                     status:'no_eligible',failures:0,jobs:[{started_at:now-1,finished_at:now,status:'archived',before_hot:50500,after_hot:48500,moved:2000}]}],period:{from:'2026-12-01',to:'2026-12-07'},filters:{user_id:uid},timezone:'Asia/Shanghai',
                     summary:stats,nodes:[{...stats,node_id:53,rates:[{rate:'2.00'}],days:[{...stats,date:'2026-12-01',native_upload:123,native_download:456,
                         difference_upload:0,difference_download:0,audit_status:'balanced'}]}]});
             }
@@ -869,6 +874,10 @@ async function main(){
         await monthly.locator('[name="account"]').fill('demo@fixture.test');
         await monthly.locator('button[type=submit]').click();
         await page.locator('#xse-product-monthly-result').getByText(/UID 42/).waitFor({timeout:6000});
+        const capacityText=await page.locator('#xse-product-capacity').innerText();
+        assert.match(capacityText,/测试服务器.*紧急/s);
+        assert.match(capacityText,/容量样例.*保护.*持续归档.*无可归档.*1200.*9000.*50000/s);
+        assert.match(await page.locator('#xse-product-capacity-jobs').innerText(),/容量样例.*已归档.*2000.*50500.*48500/s);
         const trafficRow=page.locator('#xse-product-traffic-rows');
         assert.match(await trafficRow.innerText(),/sg-snell-renamed #53.*123 B.*456 B.*1\.13 KB.*2\.00×.*仅统计/s);
         assert.ok(calls.some(c=>c.query.includes('node_id=53')&&c.query.includes('dashboard=1')));

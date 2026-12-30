@@ -64,7 +64,7 @@ $trafficMigration=require $argv[1].'/database/migrations/2026_03_28_161536_add_t
 // Avoid unrelated Artisan backfill jobs in the isolated test harness.
 Schema::table('v2_user',function(Blueprint $t){$t->integer('device_limit')->nullable();$t->integer('reset_count')->default(0);$t->integer('last_reset_at')->nullable();});
 Schema::table('v2_server',function(Blueprint $t){$t->boolean('enabled')->default(false);$t->integer('machine_id')->nullable();$t->boolean('rate_time_enable')->default(false);$t->text('rate_time_ranges')->nullable();});
-foreach(['2026_12_01_000002_create_xse_native_tables.php','2026_12_01_000003_create_xse_billing_tables.php','2026_12_01_000004_add_xse_period_hash.php','2026_12_01_000005_archive_xse_receipts.php','2026_12_01_000006_create_xse_reconciliation.php','2026_12_02_000007_add_xse_isolated_outcomes.php','2026_12_02_000008_create_xse_reconciliation_decisions.php','2026_12_02_000009_create_xse_period_fences.php','2026_12_02_000010_create_xse_reset_barriers.php','2026_12_02_000011_create_xse_quota_reservations.php','2026_12_02_000012_bind_xse_quota_instance.php','2026_12_02_000013_create_xse_quota_handoffs.php','2026_12_02_000014_index_xse_quota_recovery.php','2026_12_02_000015_add_xse_settlement_effects.php','2026_12_02_000016_add_xse_review_effects.php'] as $p){$m=require $argv[1].'/database/migrations/'.$p;$m->up();}
+foreach(['2026_12_01_000002_create_xse_native_tables.php','2026_12_01_000003_create_xse_billing_tables.php','2026_12_01_000004_add_xse_period_hash.php','2026_12_01_000005_archive_xse_receipts.php','2026_12_01_000006_create_xse_reconciliation.php','2026_12_02_000007_add_xse_isolated_outcomes.php','2026_12_02_000008_create_xse_reconciliation_decisions.php','2026_12_02_000009_create_xse_period_fences.php','2026_12_02_000010_create_xse_reset_barriers.php','2026_12_02_000011_create_xse_quota_reservations.php','2026_12_02_000012_bind_xse_quota_instance.php','2026_12_02_000013_create_xse_quota_handoffs.php','2026_12_02_000014_index_xse_quota_recovery.php','2026_12_02_000015_add_xse_settlement_effects.php','2026_12_02_000016_add_xse_review_effects.php','2026_12_29_000033_create_xse_capacity.php'] as $p){$m=require $argv[1].'/database/migrations/'.$p;$m->up();}
 function check($v,$label){if(!$v)throw new RuntimeException($label);echo "PASS $label\n";}
 function reject(callable $fn,string $label){try{$fn();throw new RuntimeException('Accepted '.$label);}catch(DomainException $e){echo "PASS rejected $label\n";}}
 function totals(int $id):array{$u=DB::table('v2_user')->where('id',$id)->first();return [(int)$u->u,(int)$u->d];}
@@ -388,6 +388,9 @@ if(getenv('XSE_CI_REDIS')==='1'){
     check($members===[1,2]&&DB::table('xse_native_quota_pending')->count()===0,'real Redis deduped IDs and durable marker cleanup');
     \Illuminate\Support\Facades\Redis::del('traffic:pending_check');
 }
+$config->set('snell-extension.capacity_v2',true);
+\App\SnellExtension\NativeCapacity::configure(1,['limit'=>50000]);
+check(\App\SnellExtension\NativeCapacity::policy(1)['limit']===50000,'capacity enabled for charged ledger');
 // Archive old payloads while retaining identity and digest for exact retries.
 DB::table('xse_native_receipts')->where('scope_id',1)->update(['received_at'=>$now-172800]);
 $prior=totals(1);$prior2=totals(2);
@@ -402,6 +405,7 @@ check(settle(1,11,$report,[$a,$b],$archivedGrants)['status']==='duplicate','arch
 check(locked(1,fn()=>NativeReceipt::recordLocked(1,11,$obs,[$a]))['status']==='duplicate','archived observational retry');
 reject(fn()=>settle(1,11,$report,[array_replace($a,['upload'=>4]),$b],$archivedGrants),'archived receipt changed digest');
 check(totals(1)===$prior&&totals(2)===$prior2,'archived retries never debit again');
+$config->set('snell-extension.capacity_v2',false);
 // Scheduled sweep is bounded across scopes and preserves fresh reports.
 $oldScope2=DB::table('xse_native_receipts')->where('scope_id',2)->orderBy('id')->first();
 DB::table('xse_native_receipts')->where('id',$oldScope2->id)->update(['received_at'=>$now-172800]);

@@ -1,0 +1,19 @@
+*   *  * * * 15s  php artisan snell:capacity ............... Next Due: 8秒后
+Snell capacity scope=1 alert=notice
+PASS tier, policy, overflow, low water, duplicate and recovery
+Snell capacity scope=2 alert=full_no_eligible
+Snell capacity scope=3 alert=archive_failed
+PASS scope isolation, bounded growth, injected DB failure, digest, retry, lock, interrupted worker, held evidence
+Snell capacity scope=4 alert=critical
+CYCLES removed=4000 generated=144 wall=21.01s
+Snell capacity scope=6 alert=full_no_eligible
+PASS 50000 hard ceiling, auto cap, duplicate at full
+Snell capacity scope=7 alert=critical
+LOAD hot=48000 moved=2000 wall=3.137s effective=637.6/s writer=40.5/s base_p95=33.51ms concurrent_p95=39.84ms delta=18.9%
+Snell capacity scope=10 alert=full
+PASS backlog=100000 cap=50000 moved=2000 admitted=0
+Snell capacity scope=25 alert=full
+PASS backlog=250000 cap=50000 moved=2000 admitted=0
+Snell capacity scope=50 alert=full
+PASS backlog=500000 cap=50000 moved=2000 admitted=0
+PASS capacity UAT

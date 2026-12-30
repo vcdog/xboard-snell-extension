@@ -51,6 +51,10 @@ final class NativeLedger
                     $values[$id]=['reason'=>$code,'observed_at'=>$now];
             }
             $cache::put("xse:machine-faults:$scope",$values,75);
+            if(class_exists(NativeCapacity::class)&&NativeCapacity::enabled()){
+                if(in_array('capacity_507',array_column($values,'reason'),true))NativeCapacity::signal($scope);
+                return;
+            }
             if(!self::automatic()||!$cache::add("xse:capacity-check:$scope",1,60))return;
             $hot=DB::table('xse_native_receipts')->where('scope_id',$scope)->where('archived_at',0)->count();
             if(in_array(self::level($hot),['warning','critical','full'],true))
@@ -80,26 +84,40 @@ final class NativeLedger
                 'latest'=>(int)($r->latest??0),'automatic'=>self::automatic()&&$s->native_machine_id>0,
                 'last_seen'=>(int)$s->last_seen];
         }
+        if(class_exists(NativeCapacity::class)&&NativeCapacity::enabled()){
+            foreach($out as $key=>$item)$out[$key]=NativeCapacity::view($item['scope_id'],$item['hot'])+$item;
+        }
         return $out;
     }
 
     // Same lock as receipt writers. Keep the original unique identity
     // and digest forever; only move the payload to the archive.
-    public static function archive(int $scope,int $cutoff,int $limit=200): int {
+    public static function archive(int $scope,int $cutoff,int $limit=200,?array $expected=null): int {
         if($scope<1||$cutoff<1||$cutoff>time()-86400||$limit<1||$limit>500)
             throw new \InvalidArgumentException('Invalid archive scope, age or batch');
-        return DB::transaction(function()use($scope,$cutoff,$limit){
+        return DB::transaction(function()use($scope,$cutoff,$limit,$expected){
             self::requireTransactional(['xse_native_scopes','xse_native_receipts','xse_native_receipt_archive']);
             if(!DB::table('xse_native_scopes')->where('id',$scope)->lockForUpdate()->first())
                 throw new \DomainException('Unknown scope');
-            $rows=DB::table('xse_native_receipts')->where('scope_id',$scope)->where('archived_at',0)
+            $v2=class_exists(NativeCapacity::class)&&NativeCapacity::enabled();
+            if($v2){
+                $policy=NativeCapacity::policy($scope);
+                if($expected!==null&&$expected!==$policy)return 0;
+                $cutoff=min($cutoff,time()-3600*$policy['retention_hours']);
+            }
+            $rows=DB::table('xse_native_receipts')->when($v2,fn($q)=>$q->whereNull('isolated_user_ids'))->where('scope_id',$scope)->where('archived_at',0)
                 ->where('received_at','<=',$cutoff)->orderBy('received_at')->orderBy('id')->limit($limit)->lockForUpdate()->get();
             $now=time();
             foreach($rows as $r){
                 if(!is_string($r->payload)||!hash_equals((string)$r->digest,hash('sha256',$r->payload)))
                     throw new \DomainException('Receipt payload digest mismatch');
-                DB::table('xse_native_receipt_archive')->insert(['receipt_id'=>$r->id,'payload'=>$r->payload,'archived_at'=>$now]);
-                DB::table('xse_native_receipts')->where('id',$r->id)->update(['payload'=>'','archived_at'=>$now]);
+                $archive[]=['receipt_id'=>$r->id,'payload'=>$r->payload,'archived_at'=>$now];
+            }
+            if($rows->count()){
+                DB::table('xse_native_receipt_archive')->insert($archive);
+                $n=DB::table('xse_native_receipts')->whereIn('id',$rows->pluck('id'))->where('archived_at',0)
+                    ->update(['payload'=>'','archived_at'=>$now]);
+                if($n!==$rows->count())throw new \DomainException('Archive write mismatch');
             }
             return $rows->count();
         },3);

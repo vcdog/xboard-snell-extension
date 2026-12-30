@@ -58,7 +58,7 @@ final class NativeReceipt
         if (DB::table('xse_native_reconciliation')->where('scope_id',$scopeId)->where('report_id',$reportId)->exists()) {
             throw new \DomainException('Report identity reserved by billing reconciliation');
         }
-        if (DB::table('xse_native_receipts')->where('scope_id',$scopeId)->where('archived_at',0)->count() >= self::MAX_RECEIPTS) {
+        if (class_exists(NativeCapacity::class)&&NativeCapacity::enabled() ? NativeCapacity::full($scopeId) : DB::table('xse_native_receipts')->where('scope_id',$scopeId)->where('archived_at',0)->count() >= self::MAX_RECEIPTS) {
             throw new \OverflowException('Receipt capacity exhausted; export and reconcile');
         }
         DB::table('xse_native_receipts')->insert([

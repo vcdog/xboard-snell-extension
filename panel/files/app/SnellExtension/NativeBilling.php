@@ -210,7 +210,7 @@ final class NativeBilling
         // Do not debit it automatically. Isolation hands off all its rows.
         if($staged&&(!$isolate||$staged->state!=='pending'||($staged->isolated_user_ids??null)!==null))
             throw new \DomainException('Prior reconciliation requires review');
-        if(DB::table('xse_native_receipts')->where('scope_id',$scope)->where('archived_at',0)->count()>=NativeReceipt::MAX_RECEIPTS)throw new \OverflowException('Receipt capacity exhausted');
+        if(class_exists(NativeCapacity::class)&&NativeCapacity::enabled() ? NativeCapacity::full($scope) : DB::table('xse_native_receipts')->where('scope_id',$scope)->where('archived_at',0)->count()>=NativeReceipt::MAX_RECEIPTS)throw new \OverflowException('Receipt capacity exhausted');
         $node=Server::where('id',$nodeId)->lockForUpdate()->first();
         if(!$node)throw new \DomainException('Unknown node');
         $policy=self::requireGate($b,$node);

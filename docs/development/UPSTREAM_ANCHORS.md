@@ -11,7 +11,7 @@
 | public/snell-extension/product.js | Git blob 893b284dc0caa729427dccb17c51850941ee9241 |
 | public/snell-extension/product.css | Git blob f424823f2806e57914d92fc129957842c712043c |
 | resources/views/snell-extension/product.blade.php | Git blob f78456b3ff57d818c66dd82566b3db921498e29e |
-| config/snell-extension.php | Git blob e67b5f67954e2cf7a893e3b50a604292a76d7c4f |
+| config/snell-extension.php | Git blob 346811d929f3a27f6ddfabbe0ea534d56f9956dc |
 | app/Http/Controllers/V2/Admin/Server/MachineController.php | RC1 adapter 后 Git blob 292036105962ba68a9aa42507a84a791dbecee75；上游 3026fb6817a2e4a125b74e0d8013f3992106bf61 |
 
 ## 已定位
