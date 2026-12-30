@@ -45,12 +45,18 @@
     const capacityTime=value=>value>0?stamp(value):'—';
     const capacityStatus=code=>({disabled:'已停用',idle:'空闲',archived:'已归档',no_eligible:'无可归档',failed:'失败',running:'执行中'})[code]||'未知';
     const capacityMode=mode=>({fixed:'固定',recommend:'建议',auto:'自动'})[mode]||'—';
-    function capacityThresholds(policy){
+    function retentionLabel(seconds){
+        if(!Number.isInteger(seconds)||seconds<0)return '—';
+        if(seconds===0)return '即时安全归档';
+        return seconds%3600===0?(seconds/3600)+' 小时':Math.ceil(seconds/60)+' 分钟';
+    }
+    function capacityThresholds(policy,seconds){
         if(!policy||typeof policy!=='object')return '—';
         const labels={target:'目标',warning:'提醒',trigger:'持续归档',critical:'紧急',protect:'保护'};
         const values=Object.keys(labels).filter(k=>Number.isFinite(policy[k])).map(k=>labels[k]+policy[k]+'%');
         if(Number.isFinite(policy.max_limit))values.push('容量上界 '+policy.max_limit);
-        if(Number.isFinite(policy.retention_hours))values.push('保留: '+policy.retention_hours+'h');
+        if(Number.isInteger(seconds))values.push((policy.dynamic_retention?'动态保留 ':'固定保留 ')+retentionLabel(seconds));
+        else if(Number.isFinite(policy.retention_hours))values.push('保留 '+policy.retention_hours+' 小时');
         return values.join(' · ')||'—';
     }
     function capacityForecast(seconds){
@@ -75,7 +81,7 @@
             const lastExecution=latestJob?.finished_at??c.latest;
             const lastError=c.alert??latestJob?.error_code;
             row(capacity,[c.name+' #'+c.scope_id,capacityNumber(c.hot)+' / '+capacityNumber(limit),
-                (ratio==null?'—':ratio.toFixed(2)+'%')+' · '+tier+(c.draining?' · 持续归档':'')+(c.policy?' · '+capacityThresholds(policy):''),
+                (ratio==null?'—':ratio.toFixed(2)+'%')+' · '+tier+(c.draining?' · 持续归档':'')+(c.policy?' · '+capacityThresholds(policy,c.retention_seconds):''),
                 capacityInt(c.eligible),capacityInt(c.archived),capacityNumber(c.rate_hour)+' / '+capacityForecast(c.eta_seconds),
                 capacityInt(c.recommended),(c.status?capacityStatus(c.status):(c.automatic?'已启用':'未启用'))+' · '+capacityMode(policy.mode),
                 '完成 '+capacityTime(lastExecution)+(lastError?' · 告警 '+lastError:'')+' · 下次 '+capacityTime(c.next_at),capacityInt(c.failures)]);
@@ -88,7 +94,7 @@
             }
             for(const job of (Array.isArray(c.jobs)?c.jobs:[]).slice(0,10))
                 row(capacityJobs,[c.name+' #'+c.scope_id,capacityTime(job.started_at),capacityTime(job.finished_at),
-                    capacityStatus(job.status),capacityInt(job.moved),capacityNumber(job.before_hot)+' / '+capacityNumber(job.after_hot),job.error_code||'—']);
+                    capacityStatus(job.status),retentionLabel(job.retention_seconds),capacityInt(job.moved),capacityNumber(job.before_hot)+' / '+capacityNumber(job.after_hot),job.error_code||'—']);
         }
         empty(capacity,10,'暂无容量数据');
         empty(capacityJobs,7,'暂无归档任务');

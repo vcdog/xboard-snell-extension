@@ -11,7 +11,7 @@ final class NativeCapacity
     private const TABLE = 'xse_native_capacity';
     private const DEFAULTS = [
         'mode'=>'recommend', 'limit'=>self::MAX_HOT, 'max_limit'=>self::MAX_HOT,
-        'retention_hours'=>24, 'target'=>60, 'warning'=>70, 'trigger'=>85,
+        'retention_hours'=>24, 'dynamic_retention'=>true, 'target'=>60, 'warning'=>70, 'trigger'=>85,
         'critical'=>90, 'protect'=>95, 'batch'=>50, 'automatic'=>true,
     ];
 
@@ -31,6 +31,8 @@ final class NativeCapacity
         // policy and receipts intact. Never reopen admission above the cap.
         foreach(['limit','max_limit'] as $key)
             if(is_int($p[$key]??null))$p[$key]=min($p[$key],self::MAX_HOT);
+        // Preserve deliberately extended retention on pre-H policies.
+        if(!isset($p['dynamic_retention'])&&($p['retention_hours']??24)>24)$p['dynamic_retention']=false;
         return self::validate($p);
     }
 
@@ -53,10 +55,11 @@ final class NativeCapacity
 
     public static function configure(int $id,array $patch): array {
         return DB::transaction(function()use($id,$patch){
+            self::row($id)->lockForUpdate()->first();
             if(!DB::table('xse_native_scopes')->where('id',$id)->lockForUpdate()->first())
                 throw new \InvalidArgumentException('Unknown scope');
             $p=self::validate($patch+self::policy($id));
-            if($p['limit']<self::hot($id))throw new \InvalidArgumentException('Limit below occupancy');
+            if(isset($patch['limit'])&&$p['limit']<self::hot($id))throw new \InvalidArgumentException('Limit below occupancy');
             DB::table(self::TABLE)->updateOrInsert(['scope_id'=>$id],['policy'=>json_encode($p),'next_at'=>0]);
             return $p;
         },3);
@@ -100,6 +103,22 @@ final class NativeCapacity
         return [$level,$draining?min(60,$seconds):$seconds,$draining?2000:$budget,$draining];
     }
 
+    public static function retention(int $hot,array $p): int {
+        $base=$p['retention_hours']*3600;
+        if(!$p['dynamic_retention'])return $base;
+        $n=$hot*100;
+        $limit=$p['limit'];
+        return match(true){
+            $n>=100*$limit=>0,
+            $n>=$p['protect']*$limit=>300,
+            $n>=$p['critical']*$limit=>900,
+            $n>=$p['trigger']*$limit=>3600,
+            $n>=$p['warning']*$limit=>21600,
+            $n>=$p['target']*$limit=>43200,
+            default=>$base,
+        };
+    }
+
     private static function forecast(int $id,array $p,int $now): array {
         $hours=DB::table('xse_native_receipts')->where('scope_id',$id)
             ->whereBetween('received_at',[$now-86400,$now])
@@ -124,17 +143,17 @@ final class NativeCapacity
         $s=self::row($id)->first();
         $p=self::policy($id);
         $f=json_decode($s->forecast??'{}',true);
-        $eligible=self::eligible($id,$p)->count();
-        return ['limit'=>$p['limit'],'policy'=>$p,'automatic'=>$p['automatic'],
+        $eligible=self::eligible($id,$p,$hot)->count();
+        return ['limit'=>$p['limit'],'retention_seconds'=>self::retention($hot,$p),'policy'=>$p,'automatic'=>$p['automatic'],
             'level'=>self::tier($hot,$p,false)[0],'eligible'=>$eligible,
             'eta_seconds'=>self::eta($hot,$p,$f),'draining'=>(bool)($s->draining??false),
             'next_at'=>$s->next_at??0,'status'=>$s->status??'idle','failures'=>$s->failures??0,
             'alert'=>$s->alert??null,'jobs'=>json_decode($s->jobs??'[]',true)]+$f;
     }
 
-    private static function eligible(int $id,array $p) {
-        return DB::table('xse_native_receipts')->where('scope_id',$id)->where('archived_at',0)
-            ->whereNull('isolated_user_ids')->where('received_at','<=',time()-3600*$p['retention_hours']);
+    private static function eligible(int $id,array $p,int $hot) {
+        $now=time();
+        return NativeLedger::candidates($id,$now-self::retention($hot,$p),$now-3600*$p['retention_hours']);
     }
 
     // Shared cache leases limit parallel work. The DB scope lock remains
@@ -181,7 +200,7 @@ final class NativeCapacity
             $status=$p['automatic']?'idle':'disabled';
             while($p['automatic']&&$moved<$budget&&time()-$now<10){
                 $size=min($budget-$moved,$p['batch']);
-                $count=NativeLedger::archive($id,$now-3600*$p['retention_hours'],$size,$p);
+                $count=NativeLedger::archiveDue($id,$size,$p);
                 $moved+=$count;
                 if($count<$size)break;
                 // Leave a writer window after every commit. Never sleep with a scope lock.
@@ -192,13 +211,13 @@ final class NativeCapacity
             if($level!=='normal')$alert=$level;
             if($p['automatic']){
                 $status=$moved?'archived':'idle';
-                if($drain&&!self::eligible($id,$p)->exists()){
+                if($drain&&!self::eligible($id,$p,$after)->exists()){
                     $status='no_eligible';
                     $alert=$level.'_no_eligible';
                     if($p['mode']==='auto'&&$after*100>=$p['protect']*$p['limit']&&$p['limit']<$p['max_limit']){
                         $next=min($p['max_limit'],(int)ceil($p['limit']*1.25));
                         DB::transaction(function()use($id,$p,$next){
-                            DB::table('xse_native_scopes')->where('id',$id)->lockForUpdate()->first();
+                            self::row($id)->lockForUpdate()->first();
                             if(self::policy($id)===$p)self::configure($id,['limit'=>$next]);
                         });
                     }
@@ -217,6 +236,7 @@ final class NativeCapacity
         }
         $end=time();
         array_unshift($jobs,['started_at'=>$now,'finished_at'=>$end,'status'=>$status,'moved'=>$moved,
+            'retention_seconds'=>isset($p)?self::retention($before,$p):null,
             'before_hot'=>$before,'after_hot'=>$after,'error_code'=>$error]);
         $notify=$alert&&($alert!==($s->alert??null)||$now-($s->alert_at??0)>=900);
         self::row($id)->update(['status'=>$status,'failures'=>$failures,'draining'=>$drain,

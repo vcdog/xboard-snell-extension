@@ -1,0 +1,49 @@
+*   *  * * * 15s  php artisan snell:capacity ............... Next Due: 1秒后
+PASS dynamic and fixed age boundaries at 60/70/85/90/95/100 percent
+Snell capacity scope=1 alert=notice
+PASS tier, policy, overflow, low water, duplicate and recovery
+Snell capacity scope=2 alert=full_no_eligible
+Snell capacity scope=3 alert=archive_failed
+PASS scope isolation, bounded growth, injected DB failure, digest, retry, lock, interrupted worker, held evidence
+Snell capacity scope=4 alert=critical
+CYCLES removed=4000 generated=153 wall=21.06s
+Snell capacity scope=6 alert=full_no_eligible
+PASS 50000 hard ceiling, auto cap, duplicate at full
+Snell capacity scope=6 alert=archive_failed
+Snell capacity scope=6 alert=protection_no_eligible
+PASS emergency holds, disabled policy, stale worker, effects digest, rollback, 50000 -> 49950 -> 49951 and exact replay
+Snell capacity scope=7 alert=critical
+LOAD hot=48000 moved=2000 wall=3.050s effective=655.7/s writer=72.2/s base_p95=18.10ms concurrent_p95=16.15ms delta=-10.8%
+Snell capacity scope=10 alert=full
+PASS backlog=100000 cap=50000 moved=2000 admitted=0
+Snell capacity scope=25 alert=full
+PASS backlog=250000 cap=50000 moved=2000 admitted=0
+Snell capacity scope=50 alert=full
+PASS backlog=500000 cap=50000 moved=2000 admitted=0
+PASS capacity UAT
+
+MariaDB billing (selected checks)
+PASS full charged replay before archival
+PASS urgent paid receipt archived
+PASS immediate receipt audit
+PASS emergency lost ACK exact replay
+PASS rejected emergency digest conflict
+PASS full rejection and emergency replay preserve both balances
+PASS previously refused two-user report charged exactly once after capacity returns
+PASS emergency recovery native rollup exact
+PASS actual database version 11.4.14-MariaDB-ubu2404
+
+Chrome synthetic API
+PASS native kernel observed, incompatible disabled, cancel, force and pending state
+PASS horizontal Machine action icons, native edit, tooltip, cancel and confirmed Snell-only disable
+PASS Snell dashboard, scoped user, rate, native daily check
+PASS approved versus actual build match, field difference and missing report
+PASS Snell unlink cancel, confirm, persistent pending, disabled activation and completed removal
+PASS mixed, native-only, Snell-only, scoped stop and partial inventory recovery
+PASS isolated Snell WSS toggle, persistence and unavailable worker
+PASS isolated Snell subscription labels toggle, fail-closed retry and race guard
+PASS enabled Snell V4 selection and HTTP obfs in add-node form
+PASS transport badges, editable draft and used node, disabled capability and V4 guards
+PASS detached Snell rebind desktop and mobile dark confirmation, cancel, conflict, single write and stopped/unpublished refresh
+PASS force retirement desktop and mobile dark dialog, exact name, cancellation, conflict, pending lock and refreshed Machine list
+PASS actual React sidebar, server form, ordinary/Snell node form split, Snell-only list, same-SID capability, credential clearing, tabs, Machine context, dark/mobile and RC1 fallback

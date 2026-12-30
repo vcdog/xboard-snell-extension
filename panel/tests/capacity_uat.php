@@ -42,10 +42,14 @@ if(($argv[1]??'')==='worker'){
     exit;
 }
 $p=C::validate([]);
+foreach([[29999,86400],[30000,43200],[35000,21600],[42500,3600],[45000,900],[47500,300],[49999,300],[50000,0]] as [$hot,$seconds]){
+    check(C::retention($hot,$p)===$seconds&&C::retention($hot,['dynamic_retention'=>false]+$p)===86400,"retention $hot");
+}
+echo "PASS dynamic and fixed age boundaries at 60/70/85/90/95/100 percent\n";
 foreach([[59,'normal',600,500],[60,'normal',300,1000],[70,'notice',60,1000],[85,'warning',60,2000],
     [90,'critical',30,2000],[95,'protection',15,2000],[100,'full',15,2000]] as [$pct,$level,$delay,$budget])
     check(array_slice(C::tier($pct*500,$p,false),0,3)===[$level,$delay,$budget],"tier $pct");
-foreach([['limit'=>50001,'max_limit'=>50001],['max_limit'=>50001],['target'=>71],['mode'=>'fail'],['retention_hours'=>23],['batch'=>501],['limit'=>'50000'],['other'=>1]] as $patch){
+foreach([['limit'=>50001,'max_limit'=>50001],['max_limit'=>50001],['dynamic_retention'=>1],['target'=>71],['mode'=>'fail'],['retention_hours'=>23],['batch'=>501],['limit'=>'50000'],['other'=>1]] as $patch){
     try { C::validate($patch);throw new RuntimeException('bad policy accepted'); } catch(InvalidArgumentException) {}
 }
 seed(1,10000);
@@ -127,9 +131,43 @@ check(due(6)==='no_eligible'&&C::policy(6)['limit']===50000,'auto at hard ceilin
 try { writeReport(6,50001);throw new RuntimeException('50001 admitted'); } catch(OverflowException) {}
 check(writeReport(6,1)==='duplicate','duplicate at hard ceiling');
 echo "PASS 50000 hard ceiling, auto cap, duplicate at full\n";
+// The same five-second-old observational rows do not qualify. Mark a
+// synthetic completed subset, retaining an isolated row and a review hold.
+$recent=DB::table('xse_native_receipts')->where('scope_id',6);
+(clone $recent)->where('report_id','<=',sprintf('%032x',150))->update(['charged'=>true]);
+(clone $recent)->where('report_id',sprintf('%032x',1))->update(['isolated_user_ids'=>'[1]']);
+DB::table('xse_native_reconciliation')->insert(['scope_id'=>6,'node_id'=>6,'report_id'=>sprintf('%032x',2),
+    'digest'=>hash('sha256',R::canonical(rows())),'payload'=>R::canonical(rows()),'reason'=>'fixture',
+    'state'=>'pending','created_at'=>time()]);
+check(C::view(6,50000)['eligible']===148,'exclude held and observational');
+try { L::archive(6,time(),50);throw new RuntimeException('manual override'); } catch(InvalidArgumentException) {}
+$beforeRows=(clone $recent)->orderBy('id')->limit(152)->get()->keyBy('id');
+$oldPolicy=C::policy(6);
+C::configure(6,['dynamic_retention'=>false]);
+check(L::archiveDue(6,50,$oldPolicy)===0&&due(6)==='no_eligible','stale job and fixed retention');
+C::configure(6,['dynamic_retention'=>true]);
+$bad=(clone $recent)->where('report_id',sprintf('%032x',3));
+$bad->update(['settlement_effects'=>'{}','settlement_effects_digest'=>str_repeat('a',64)]);
+check(due(6)==='failed'&&hot(6)===50000,'effect digest blocks emergency');
+$bad->update(['settlement_effects'=>null,'settlement_effects_digest'=>null]);
+DB::statement("CREATE TRIGGER reject_emergency BEFORE UPDATE ON xse_native_receipts FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic'");
+$archiveCount=DB::table('xse_native_receipt_archive')->count();
+check(due(6)==='failed'&&hot(6)===50000&&DB::table('xse_native_receipt_archive')->count()===$archiveCount,'emergency rollback');
+DB::statement('DROP TRIGGER reject_emergency');
+check(due(6)==='no_eligible'&&hot(6)===49950,'release one batch then enforce five minutes');
+$view=C::view(6,49950);
+check($view['retention_seconds']===300&&$view['jobs'][0]['retention_seconds']===0&&$view['jobs'][0]['moved']===50,'audit cutoff change');
+foreach((clone $recent)->orderBy('id')->limit(152)->get() as $row){
+    $prior=$beforeRows[$row->id];
+    check($row->digest===$prior->digest&&$row->report_id===$prior->report_id&&L::verifiedPayload($row)===$prior->payload,'evidence intact');
+    if(in_array($row->report_id,[sprintf('%032x',1),sprintf('%032x',2)],true))check(!$row->archived_at,'hold preserved');
+}
+check(writeReport(6,50001)==='recorded'&&writeReport(6,50001)==='duplicate','automatic readmission');
+echo "PASS emergency holds, disabled policy, stale worker, effects digest, rollback, 50000 -> 49950 -> 49951 and exact replay\n";
 foreach([48000] as $count){
     $id=7;
-    seed($id,$count);
+    seed($id,$count,1800);
+    DB::table('xse_native_receipts')->where('scope_id',$id)->where('report_id','<>',sprintf('%032x',1))->update(['charged'=>true]);
     C::configure($id,['limit'=>50000,'max_limit'=>50000,'mode'=>'fixed']);
     sampleWrites($id,$count+1,10);
     [$base]=sampleWrites($id,$count+11,100);
@@ -146,7 +184,8 @@ foreach([48000] as $count){
     printf("LOAD hot=%d moved=%d wall=%.3fs effective=%.1f/s writer=%.1f/s base_p95=%.2fms concurrent_p95=%.2fms delta=%.1f%%\n",
         $count,$moved,$elapsed,$speed,$rate,$base,$loaded,100*($loaded/$base-1));
     check($moved===2000&&$speed>=2*$rate,'capacity throughput');
-    check(writeReport($id,1)==='duplicate','archived replay');
+    check(writeReport($id,1)==='duplicate','observational replay');
+    check(DB::table('xse_native_receipts')->where('scope_id',$id)->where('report_id',sprintf('%032x',2))->value('archived_at')>0,'young charged payload moved');
     $bad=DB::selectOne("SELECT COUNT(*) n FROM xse_native_receipts r LEFT JOIN xse_native_receipt_archive a ON a.receipt_id=r.id
         WHERE r.scope_id=? AND (r.digest<>SHA2(IF(r.archived_at=0,r.payload,a.payload),256)
         OR (r.archived_at>0 AND (a.receipt_id IS NULL OR r.payload<>'')) OR (r.archived_at=0 AND a.receipt_id IS NOT NULL))",[$id]);

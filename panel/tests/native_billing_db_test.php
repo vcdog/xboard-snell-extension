@@ -240,6 +240,49 @@ $first=settle(1,11,$report,[$b,$a],$g);
 $retry=settle(1,11,$report,[$a,$b],$g);
 check($first['charged']&&$retry['status']==='duplicate'&&$retry['digest']===$first['digest']&&totals(1)===[6,18]&&totals(2)===[14,38],'weighted debit and lost ACK identical retry');
 check(NativeBilling::monthly('user',1,$now)===['upload'=>6,'download'=>18]&&NativeBilling::monthly('server',11,$now)===['upload'=>10,'download'=>28],'daily native stats and monthly rollup');
+// Replay a real two-user debit while the scope is full and immediately
+// after emergency archival. Roll back only the synthetic pressure fixture.
+$config->set('snell-extension.capacity_v2',true);
+DB::beginTransaction();
+try {
+    $original=NativeLedger::detail(1,$report);
+    $grantsH=[1=>$original['rows'][0]['grant_id'],2=>$original['rows'][1]['grant_id']];
+    $priorH=[totals(1),totals(2)];
+    $scopeH=DB::table('xse_native_receipts')->where('scope_id',1);
+    (clone $scopeH)->update(['received_at'=>time()]);
+    (clone $scopeH)->where('report_id',$report)->update(['received_at'=>time()-1]);
+    $leftH=10000-(clone $scopeH)->count();
+    $payloadH=NativeReceipt::canonical([$a]);
+    for($k=0;$k<$leftH;$k+=100){
+        $fillH=[];
+        for($j=$k;$j<min($leftH,$k+100);$j++){
+            $fillH[]=['scope_id'=>1,'node_id'=>11,'report_id'=>md5("pressure-fixture-$j"),'received_at'=>time(),
+                'payload'=>$payloadH,'digest'=>hash('sha256',$payloadH),'charged'=>false];
+        }
+        DB::table('xse_native_receipts')->insert($fillH);
+    }
+    $policyH=\App\SnellExtension\NativeCapacity::configure(1,['limit'=>10000]);
+    check(settle(1,11,$report,[$a,$b],$grantsH)['status']==='duplicate','full charged replay before archival');
+    try {
+        settle(1,11,md5('full-next-report'),[$a,$b],$grantsH);
+        throw new RuntimeException('full scope accepted new debit');
+    } catch(OverflowException) {}
+    check(NativeLedger::archiveDue(1,1,$policyH)===1,'urgent paid receipt archived');
+    $archivedH=NativeLedger::detail(1,$report);
+    check($archivedH['archived_at']>0&&$archivedH['digest']===$original['digest']&&$archivedH['rows']===$original['rows'],'immediate receipt audit');
+    check(settle(1,11,$report,[$a,$b],$grantsH)['status']==='duplicate','emergency lost ACK exact replay');
+    reject(fn()=>settle(1,11,$report,[array_replace($a,['upload'=>4]),$b],$grantsH),'emergency digest conflict');
+    check([totals(1),totals(2)]===$priorH,'full rejection and emergency replay preserve both balances');
+    $nextH=settle(1,11,md5('full-next-report'),[$a,$b],$grantsH);
+    $againH=settle(1,11,md5('full-next-report'),[$a,$b],$grantsH);
+    check($nextH['status']==='recorded'&&$againH['status']==='duplicate'&&totals(1)===[12,36]&&totals(2)===[28,76],
+        'previously refused two-user report charged exactly once after capacity returns');
+    check(NativeBilling::monthly('user',1,$now)===['upload'=>12,'download'=>36]
+        &&NativeBilling::monthly('server',11,$now)===['upload'=>20,'download'=>56],'emergency recovery native rollup exact');
+} finally {
+    DB::rollBack();
+    $config->set('snell-extension.capacity_v2',false);
+}
 $auditMonth=date('Y-m',$now);
 $ref=['node_id'=>11,'report_id'=>$report,'digest'=>$first['digest']];
 $audit=fn(array $refs=[])=>locked(1,fn()=>\App\SnellExtension\NativeBillingAudit::inspectLocked(1,[11],$auditMonth,$refs));

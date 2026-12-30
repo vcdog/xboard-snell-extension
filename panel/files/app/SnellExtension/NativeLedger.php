@@ -90,27 +90,74 @@ final class NativeLedger
         return $out;
     }
 
-    // Same lock as receipt writers. Keep the original unique identity
-    // and digest forever; only move the payload to the archive.
+    // Only final, charged reports may leave hot storage early. Ordinary
+    // observational receipts keep the configured age floor even at 100%.
+    public static function candidates(int $scope,int $cutoff,int $ordinary) {
+        return DB::table('xse_native_receipts')->where('scope_id',$scope)->where('archived_at',0)
+            ->where('received_at','<=',$cutoff)->whereNull('isolated_user_ids')
+            ->where(fn($q)=>$q->where('charged',true)->orWhere('received_at','<=',$ordinary))
+            ->whereNotExists(fn($q)=>$q->selectRaw('1')->from('xse_native_reconciliation as review')
+                ->whereColumn('review.scope_id','xse_native_receipts.scope_id')
+                ->whereColumn('review.report_id','xse_native_receipts.report_id')
+                ->where('review.state','<>','settled'));
+    }
+
+    public static function archiveDue(int $scope,int $limit,array $expected): int {
+        if(!NativeCapacity::enabled()||!($expected['automatic']??false))return 0;
+        return self::move($scope,null,$limit,$expected);
+    }
+
+    // The manual and legacy API cannot request an emergency cutoff.
     public static function archive(int $scope,int $cutoff,int $limit=200,?array $expected=null): int {
-        if($scope<1||$cutoff<1||$cutoff>time()-86400||$limit<1||$limit>500)
-            throw new \InvalidArgumentException('Invalid archive scope, age or batch');
+        if($cutoff<1||$cutoff>time()-86400)
+            throw new \InvalidArgumentException('Invalid archive age');
+        return self::move($scope,$cutoff,$limit,$expected);
+    }
+
+    private static function move(int $scope,?int $cutoff,int $limit,?array $expected): int {
+        if($scope<1||$limit<1||$limit>500)
+            throw new \InvalidArgumentException('Invalid archive scope or batch');
         return DB::transaction(function()use($scope,$cutoff,$limit,$expected){
             self::requireTransactional(['xse_native_scopes','xse_native_receipts','xse_native_receipt_archive']);
-            if(!DB::table('xse_native_scopes')->where('id',$scope)->lockForUpdate()->first())
-                throw new \DomainException('Unknown scope');
             $v2=class_exists(NativeCapacity::class)&&NativeCapacity::enabled();
+            // Serialize all V2 movers on the policy row before counting. A
+            // concurrent writer can only raise occupancy, so the computed
+            // age remains conservative. Hold the billing lock only for the
+            // final locking read and atomic payload transfer.
+            $guard=$v2?DB::table('xse_native_capacity')->where('scope_id',$scope)->lockForUpdate()->first():null;
+            $lockScope=static function()use($scope){
+                if(!DB::table('xse_native_scopes')->where('id',$scope)->lockForUpdate()->first())
+                    throw new \DomainException('Unknown scope');
+            };
+            if(!$guard)$lockScope();
+            $now=time();
             if($v2){
                 $policy=NativeCapacity::policy($scope);
                 if($expected!==null&&$expected!==$policy)return 0;
-                $cutoff=min($cutoff,time()-3600*$policy['retention_hours']);
+                $ordinary=$now-3600*$policy['retention_hours'];
+                $ageLimit=min($ordinary,$cutoff??$ordinary);
+                if($cutoff===null&&$policy['dynamic_retention']){
+                    // Use the ordinary index range first. Only count occupancy
+                    // when this batch actually needs younger receipts.
+                    $old=self::candidates($scope,$ordinary,$ordinary)->orderBy('received_at')
+                        ->orderBy('id')->limit($limit)->pluck('id');
+                    if($old->count()<$limit){
+                        $hot=DB::table('xse_native_receipts')->where('scope_id',$scope)->where('archived_at',0)->count();
+                        $ageLimit=$now-NativeCapacity::retention($hot,$policy);
+                    }
+                }
+                $query=self::candidates($scope,$ageLimit,$ordinary);
+            }else{
+                if($cutoff===null)return 0;
+                $query=DB::table('xse_native_receipts')->where('scope_id',$scope)->where('archived_at',0)
+                    ->where('received_at','<=',$cutoff);
             }
-            $rows=DB::table('xse_native_receipts')->when($v2,fn($q)=>$q->whereNull('isolated_user_ids'))->where('scope_id',$scope)->where('archived_at',0)
-                ->where('received_at','<=',$cutoff)->orderBy('received_at')->orderBy('id')->limit($limit)->lockForUpdate()->get();
-            $now=time();
+            if($guard)$lockScope();
+            $rows=$query->orderBy('received_at')->orderBy('id')->limit($limit)->lockForUpdate()->get();
             foreach($rows as $r){
                 if(!is_string($r->payload)||!hash_equals((string)$r->digest,hash('sha256',$r->payload)))
                     throw new \DomainException('Receipt payload digest mismatch');
+                if($v2)self::effects($r);
                 $archive[]=['receipt_id'=>$r->id,'payload'=>$r->payload,'archived_at'=>$now];
             }
             if($rows->count()){
