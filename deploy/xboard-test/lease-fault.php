@@ -13,7 +13,7 @@ if (PHP_SAPI!=='cli'||getenv('XSE_TEST_LEASE_FAULT')!=='scope4-503'||
 $s=DB::table('xse_native_scopes')->where('id',4)->where('native_machine_id',15)->sole();
 $build=App\SnellExtension\NativeBuildVersion::view(4)['actual'];
 if (!$s->enabled||!$s->machine_admission_enabled||time()-$s->last_seen>18||
-    ($build['node']??'')!=='b00ed2a796a2428647c13c90e570fac770f351cd')exit(3);
+    ($build['node']??'')!=='44ba790320a0a635a02f7383dc1715eb2c547e3c')exit(3);
 $path=storage_path('framework/down');
 $marker=getenv('XSE_TEST_FAULT_MARKER');
 if (!is_string($marker)||!preg_match('/^[0-9a-f]{32}$/D',$marker)||file_exists($path))exit(4);
